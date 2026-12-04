@@ -5,6 +5,7 @@
 //   (then ◀ ▶ move the whole file) or to EXPAND it again (then ◀ ▶ move single pages). Collapsed and expanded files can be mixed.
 //   Moving: every page / folded file has "⤵ Move": type a page number and it is put right AFTER that page (take page 3, type 7 -> 1 2 4 5 6 7 3 8). Adding new pages: ＋ on a page, or the top button "＋ Add pages at a position…". No ◀ ▶ swap buttons (dragging still works).
 (function(){
+var projId=null,blobN=0,savedN=0,pjT=0,pjBusy=false,pjDirty=false;   // saved projects (see the block before peOpen)
 var PE=[],SRC=[],peDrag=-1,peUid=0,peFlash=[],peImgN=0,peAt=0,peName="file",peView=-1,peTok=0,PE_MAX=1000,peObs=null,peRel=null,H=[],peW=105,peRank={},peCol=0;
 var COLORS=["#8a4dff","#e67e22","#16a085","#d63384","#2980b9","#b8960b","#27ae60","#c0392b"],PHOTO_COL="#7f8c8d";
 var st=document.createElement("style");
@@ -310,7 +311,74 @@ $("peFit").onclick=function(){var g=$("peGrid"),W=g.clientWidth||320,U=peUnits()
  peW=pick;peRender();g.scrollIntoView({block:"start",behavior:"smooth"})};
 $("peCA").onclick=function(){SRC.forEach(function(x){x.col=true});peRender()};
 $("peEA").onclick=function(){SRC.forEach(function(x){x.col=false});peRender()};
-$("peOpen").onclick=function(){peReset();say("errPe","");busy("");peRender();show(["se"]);$("peFile").click();needPdfLib().catch(function(){})};
+
+// ===== SAVED PROJECTS: your work is kept for 7 days in THIS browser (nothing is uploaded), so you can come back after downloading / closing =====
+// The big parts (the PDFs, the photos) are stored ONCE; a small change like moving a page only rewrites a few bytes. window.__proj is also used by photos-pdf.js.
+var PJ_DAYS=7,PJ_MAX=5,PJ_LIMIT=150*1024*1024;
+function pjDb(){if(window.__pjDb)return window.__pjDb;
+ window.__pjDb=new Promise(function(res,rej){try{var r=indexedDB.open("notezone-projects",1);r.onupgradeneeded=function(){var d=r.result;d.createObjectStore("m",{keyPath:"id"});d.createObjectStore("p",{keyPath:"id"});d.createObjectStore("b",{keyPath:"k"})};r.onsuccess=function(){res(r.result)};r.onerror=function(){rej(r.error)};r.onblocked=function(){rej(new Error("blocked"))}}catch(e){rej(e)}});
+ window.__pjDb.catch(function(){window.__pjDb=null});return window.__pjDb}
+function pjReq(q){return new Promise(function(res,rej){q.onsuccess=function(){res(q.result)};q.onerror=function(){rej(q.error)}})}
+function pjDone(tx){return new Promise(function(res,rej){tx.oncomplete=function(){res()};tx.onerror=tx.onabort=function(){rej(tx.error||new Error("abort"))}})}
+function pjAB(b){return b.arrayBuffer?b.arrayBuffer():new Promise(function(res,rej){var f=new FileReader();f.onload=function(){res(f.result)};f.onerror=function(){rej(f.error)};f.readAsArrayBuffer(b)})}
+function pjMB(n){return n>=1048576?(n/1048576).toFixed(1)+" MB":Math.max(1,Math.round(n/1024))+" KB"}
+function pjAgo(t){var m=Math.round((Date.now()-t)/60000);return m<1?"just now":m<60?m+" min ago":m<1440?Math.round(m/60)+" h ago":Math.round(m/1440)+" day"+(Math.round(m/1440)>1?"s":"")+" ago"}
+function pjEsc(t){return String(t).replace(/[&<>"]/g,function(c){return{"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c]})}
+window.__proj={
+ ago:pjAgo,mb:pjMB,esc:pjEsc,days:PJ_DAYS,
+ save:async function(meta,payload,blobs,keep){   // blobs = only the NEW big parts [{k,data}]; keep = every key this project still uses (the others are cleaned away)
+  var recs=[];for(var i=0;i<blobs.length;i++){var d=blobs[i].data,isF=!!(d&&typeof d==="object"&&"size" in d&&"type" in d);recs.push(isF?{k:blobs[i].k,ab:await pjAB(d),file:1,name:d.name||"",type:d.type||"",lm:d.lastModified||0}:{k:blobs[i].k,ab:d})}
+  var db=await pjDb(),tx=db.transaction(["m","p","b"],"readwrite"),b=tx.objectStore("b");recs.forEach(function(r){b.put(r)});
+  var pl={};for(var q in payload)pl[q]=payload[q];pl.id=meta.id;pl.keys=keep;tx.objectStore("p").put(pl);tx.objectStore("m").put(meta);await pjDone(tx);
+  var tx2=db.transaction("b","readwrite"),st=tx2.objectStore("b"),ks=await pjReq(st.getAllKeys(IDBKeyRange.bound(meta.id+":",meta.id+":\uffff")));ks.forEach(function(k){if(keep.indexOf(k)<0)st["delete"](k)});await pjDone(tx2)},
+ list:async function(type){var db=await pjDb(),all=await pjReq(db.transaction("m","readonly").objectStore("m").getAll()),now=Date.now(),n={},keepL=[],drop=[];
+  all.sort(function(a,b){return b.t-a.t});all.forEach(function(m){n[m.type]=(n[m.type]||0)+1;if(now-m.t>PJ_DAYS*864e5||n[m.type]>PJ_MAX)drop.push(m.id);else keepL.push(m)});   // old ones (7 days) and more than 5 per kind are removed
+  for(var i=0;i<drop.length;i++)await window.__proj.del(drop[i]);return type?keepL.filter(function(m){return m.type===type}):keepL},
+ load:async function(id){var db=await pjDb(),tx=db.transaction(["p","b"],"readonly"),p=await pjReq(tx.objectStore("p").get(id));if(!p)return null;var blobs={};
+  for(var i=0;i<p.keys.length;i++){var r=await pjReq(tx.objectStore("b").get(p.keys[i]));if(r)blobs[r.k]=r.file?new File([r.ab],r.name||"photo.jpg",{type:r.type||"image/jpeg",lastModified:r.lm||Date.now()}):r.ab}
+  return{p:p,blobs:blobs}},
+ del:async function(id){var db=await pjDb(),tx=db.transaction(["m","p","b"],"readwrite");tx.objectStore("m")["delete"](id);tx.objectStore("p")["delete"](id);tx.objectStore("b")["delete"](IDBKeyRange.bound(id+":",id+":\uffff"));await pjDone(tx)}
+};
+function pjStatus(t,warn){var e=$("peSaveSt");if(!e)return;e.textContent=t;e.style.color=warn?"#b45309":"";}
+function pjLabel(){var n=SRC.length?SRC[0].name:(PE[0]&&PE[0].img?PE[0].img.name:"project");return String((peName&&peName!=="file"&&peName!=="merged"?peName:n)||"project").replace(/\.[A-Za-z0-9]+$/,"").slice(0,40)+(SRC.length+PE.filter(function(x){return x.img&&x.s===undefined}).length>1&&peName==="merged"?" + more":"")}
+function pjSoon(now){clearTimeout(pjT);pjT=setTimeout(pjSave,now?0:1500)}
+async function pjSave(){
+ if(!window.__proj||!PE.length)return;if(pjBusy){pjDirty=true;return}pjBusy=true;pjDirty=false;var marks=[];
+ try{if(!projId)projId="pe"+Date.now().toString(36)+Math.random().toString(36).slice(2,5);
+  var puts=[],keep=[],bytes=0;
+  var sm=SRC.map(function(x,k){if(!x.pk){x.pk=projId+":s"+k;marks.push(function(){x.pk=null});puts.push({k:x.pk,data:x.buf})}keep.push(x.pk);bytes+=x.buf.byteLength;return{name:x.name,c:x.c,col:!!x.col,k:x.pk}});
+  var im=PE.map(function(it){var o={s:it.s,i:it.i,o:it.o,og:it.og,u:it.u,rot:it.rot||0,rm:!!it.rm};
+   if(it.img){if(it.ikf!==it.img){var oldK=it.ik,oldF=it.ikf;it.ik=projId+":i"+(++blobN);it.ikf=it.img;marks.push(function(){it.ik=oldK;it.ikf=oldF});puts.push({k:it.ik,data:it.img})}keep.push(it.ik);o.k=it.ik;bytes+=it.img.size||0}return o});
+  if(bytes>PJ_LIMIT){marks.forEach(function(f){f()});pjStatus("⚠️ Too big to keep a saved copy here ("+pjMB(bytes)+", the limit is "+pjMB(PJ_LIMIT)+").",1);return}
+  await window.__proj.save({id:projId,type:"pe",name:pjLabel(),t:Date.now(),pages:PE.length,bytes:bytes},{SRC:sm,PE:im,peName:peName,peUid:peUid,peImgN:peImgN,peCol:peCol,blobN:blobN},puts,keep);
+  savedN=Math.max(savedN,1);
+  pjStatus("💾 Saved on this device and kept "+PJ_DAYS+" days. You can continue it later from the first screen, even after closing this page.");
+ }catch(e){marks.forEach(function(f){f()});pjStatus("⚠️ Could not keep a saved copy here (the browser blocked it, or its storage is full).",1)}
+ finally{pjBusy=false;if(pjDirty)pjSoon()}}
+async function pjRender(){var box=$("peSaved");if(!box||!window.__proj)return;
+ try{var L=await window.__proj.list("pe");savedN=L.length;if(!L.length){box.classList.add("hidden");box.innerHTML="";return}
+  box.classList.remove("hidden");
+  box.innerHTML='<div class="pjh">💾 Continue where you stopped <small>(kept '+PJ_DAYS+' days, on this device only)</small></div>'+L.map(function(m){return'<div class="pjr"><div class="pjt"><b>'+pjEsc(m.name)+'</b><small>'+m.pages+' page'+(m.pages===1?'':'s')+' · saved '+pjAgo(m.t)+' · '+pjMB(m.bytes)+'</small></div><button type="button" class="p" data-pj="'+pjEsc(m.id)+'">Continue</button><button type="button" class="s" data-pjx="'+pjEsc(m.id)+'" aria-label="Delete this saved project">✕</button></div>'}).join("")}
+ catch(e){savedN=0;box.classList.add("hidden")}}
+async function pjRestore(id){
+ busy("⏳ Opening your saved project…");say("errPe","");
+ try{var r=await window.__proj.load(id);if(!r){busy("");say("errPe","That saved project is gone.");pjRender();return}
+  var p=r.p;peReset();projId=id;blobN=p.blobN||0;
+  for(var k=0;k<p.SRC.length;k++){var sr=p.SRC[k],buf=r.blobs[sr.k];if(!buf)throw new Error("A saved file is missing, so this project cannot be opened.");var doc=await openPdf(buf);SRC.push({buf:buf,doc:doc,name:sr.name,c:sr.c,col:sr.col,pk:sr.k})}
+  PE=p.PE.map(function(o){var it={s:o.s,i:o.i,o:o.o,og:o.og,u:o.u,rot:o.rot,rm:o.rm};if(o.k){var f=r.blobs[o.k];if(!f)throw new Error("A saved picture is missing, so this project cannot be opened.");it.img=f;it.url=URL.createObjectURL(f);it.ik=o.k;it.ikf=f}return it});
+  peName=p.peName||"file";peUid=Math.max(peUid,p.peUid||0);peImgN=p.peImgN||0;peCol=p.peCol||0;H=[];
+  busy("");show(["se"]);peRender();peNote("📂 Your saved project is back ("+PE.length+" pages)")}
+ catch(e){busy("");peReset();peRender();say("errPe",(e&&e.message)||"Could not open the saved project.")}}
+// small boxes on the screen: the saved projects (top of the first screen) and a line that says it is saved
+var pjCss=document.createElement("style");pjCss.textContent=".pjh{font-weight:700;margin:2px 0 6px}.pjh small{font-weight:400;opacity:.7}.pjr{display:flex;align-items:center;gap:6px;padding:8px;margin:0 0 6px;border:2px solid var(--accent,#8a4dff);border-radius:12px;background:var(--panel,#fff)}.pjr .pjt{flex:1;min-width:0}.pjr .pjt b{display:block;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.pjr .pjt small{opacity:.7}.pjr button{margin:0;flex:none;min-height:38px}";document.head.appendChild(pjCss);
+(function(){var pk=$("pePick"),sv=document.createElement("div");sv.id="peSaved";sv.className="hidden";sv.style.margin="0 0 10px";pk.insertBefore(sv,pk.firstChild);
+ $("peInfo").insertAdjacentHTML("afterend",'<div class="tiny" id="peSaveSt"></div>');
+ sv.addEventListener("click",function(e){var b=e.target.closest&&e.target.closest("button");if(!b)return;var o=b.getAttribute("data-pj"),x=b.getAttribute("data-pjx");
+  if(o)pjRestore(o);else if(x&&confirm("Delete this saved project from this device?"))window.__proj.del(x).then(pjRender,pjRender)});
+ var _r=peRender;peRender=function(){_r.apply(this,arguments);pjSoon()};   // every change is saved a moment later
+ var _s=peReset;peReset=function(){_s.apply(this,arguments);projId=null;blobN=0;pjStatus("")};   // new files = a new project
+ setTimeout(pjRender,400)})();
+$("peOpen").onclick=function(){peReset();say("errPe","");busy("");peRender();show(["se"]);pjRender();if(!savedN)$("peFile").click();needPdfLib().catch(function(){})};   // with a saved project the file window is not forced open: the saved project is shown first
 $("peBack").onclick=function(){show(["s1"])};
 $("peFile").onchange=function(){var fs=Array.prototype.slice.call(this.files);this.value="";peOpenFile(fs)};
 $("peIns").onchange=function(){var fs=Array.prototype.slice.call(this.files);this.value="";peInsert(fs,peAt)};
@@ -327,7 +395,7 @@ $("peGrid").addEventListener("click",function(e){var t=e.target.closest("button"
  else if(g("data-a")!==null){peAt=g("data-a")+1;$("peIns").click()}});
 $("peStart").onclick=function(){peAt=0;$("peIns").click()};
 $("peDl").onclick=async function(){var b=this;b.disabled=true;b.textContent="⏳ Making your PDF…";say("errPe","");
- try{var f=await peBuild();await save(f,f.name);$("peOk").classList.remove("hidden");bearReact("cheer")}
+ try{var f=await peBuild();await save(f,f.name);pjSoon(1);$("peOk").classList.remove("hidden");bearReact("cheer")}
  catch(e){say("errPe",e&&e.message==="blocked"?"Could not load the PDF maker here. Open this page in your browser and try again.":(e&&e.message)||"Could not make the PDF.")}
  finally{b.textContent="📥 Download PDF";b.disabled=!kept()}};
 $("pePrint").onclick=async function(){var b=this;b.disabled=true;say("errPe","");

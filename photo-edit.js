@@ -2,7 +2,8 @@
    window.photoEdit(file, {title}) -> Promise of the edited photo as a JPG File (or null if cancelled / nothing changed).
    Tools: pen, marker, eraser (paints white), text, shapes, SELECT (cut / copy / delete an area and move it), CROP, SIZE (drag the edges outward to add space on any side, inward to remove it, like MS Paint),
    PICTURE (add another photo on top) and PASTE (Ctrl+V of a screenshot), rotate, undo / redo, reset.
-   Two fingers = zoom and move the picture. One finger = the tool.
+   Moving the view: HAND tool, or drag with Space held / middle mouse button, mouse wheel or two fingers on the touchpad = move, Ctrl + wheel or pinch = zoom, + / − / Fit buttons.
+   Two fingers on a phone = zoom and move the picture. One finger = the tool.
    HOW IT WORKS (so it stays light on a phone): the photo is shrunk to 1800 px once; every change is stored as a small "operation" and the picture is drawn again from them,
    so undo / redo cost almost no memory (no copies of the whole picture). */
 (function () {
@@ -22,10 +23,14 @@ var IC = {
   redo: '<path d="M15 14l5-5-5-5M4 20v-7a4 4 0 0 1 4-4h12"/>',
   ok: '<path d="M20 6L9 17l-5-5"/>',
   x: '<path d="M18 6L6 18M6 6l12 12"/>',
+  hand: '<path d="M18 11V6a2 2 0 0 0-4 0M14 10V4a2 2 0 0 0-4 0v2M10 10.5V6a2 2 0 0 0-4 0v8M18 8a2 2 0 1 1 4 0v6a8 8 0 0 1-8 8h-2c-2.8 0-4.5-.86-5.99-2.34l-3.6-3.6a2 2 0 0 1 2.83-2.82L7 15"/>',
   sel: '<rect x="3" y="3" width="18" height="18" rx="1" stroke-dasharray="3 3"/>',
   size: '<path d="M15 3h6v6M9 21H3v-6M21 3l-7 7M3 21l7-7"/>',
   paste: '<path d="M16 4h2a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2h2"/><rect x="8" y="2" width="8" height="4" rx="1"/>'
 };
+function esc(t) { return String(t).replace(/[&<>"]/g, function (c) { return { "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]; }); }
+var MC = document.createElement("canvas").getContext("2d");   // only used to measure text
+function txBox(o) { MC.font = "bold " + o.fs + "px system-ui,'Segoe UI','Noto Sans Bengali',sans-serif"; var ls = String(o.s).split("\n"), w = 0; ls.forEach(function (l) { w = Math.max(w, MC.measureText(l).width); }); return { x: o.x - o.fs * 0.25, y: o.y - o.fs * 0.15, w: w + o.fs * 0.5, h: o.fs * 1.25 * ls.length + o.fs * 0.1 }; }
 function svg(n, s) { return '<svg viewBox="0 0 24 24" width="' + (s || 22) + '" height="' + (s || 22) + '" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">' + IC[n] + "</svg>"; }
 function el(tag, cls, html) { var e = document.createElement(tag); if (cls) e.className = cls; if (html != null) e.innerHTML = html; return e; }
 function mk(w, h) { var c = document.createElement("canvas"); c.width = Math.max(1, Math.round(w)); c.height = Math.max(1, Math.round(h)); return c; }
@@ -53,7 +58,11 @@ function css() {
     ".pxe-hint{font-size:12px;opacity:.75}" +
     ".pxe-modal{position:absolute;inset:0;background:rgba(0,0,0,.6);display:flex;align-items:center;justify-content:center;padding:12px;z-index:5}" +
     ".pxe-box{background:#2b2540;border-radius:14px;padding:14px;width:min(420px,100%);display:flex;flex-direction:column;gap:10px}.pxe-box textarea{width:100%;box-sizing:border-box;font:inherit;font-size:16px;padding:8px;border-radius:8px;border:1px solid #666;background:#111;color:#fff;-webkit-user-select:text;user-select:text}" +
-    ".pxe-row{display:flex;gap:8px;justify-content:flex-end}";
+    ".pxe-row{display:flex;gap:8px;justify-content:flex-end}" +
+    ".pxe-zoom{position:absolute;right:8px;top:8px;display:flex;flex-direction:column;gap:6px;z-index:3}.pxe-zoom button{width:38px;height:38px;border-radius:10px;border:1px solid #666;background:rgba(0,0,0,.6);font-size:20px;line-height:1;cursor:pointer}.pxe-zoom button.f{font-size:12px}" +
+    ".pxe-opt textarea{flex:1 1 220px;min-width:140px;max-width:420px;font:inherit;font-size:15px;padding:6px 8px;border-radius:8px;border:1px solid #777;background:#222;color:#fff;resize:vertical;min-height:34px;max-height:120px;-webkit-user-select:text;user-select:text}" +
+    ".pxe canvas,.pxe-wrap{-webkit-user-drag:none;user-select:none;-webkit-user-select:none}" +
+    "@media (min-width:700px) and (min-aspect-ratio:1/1){.pxe{display:grid;grid-template-columns:auto minmax(0,1fr);grid-template-rows:auto minmax(0,1fr) auto}.pxe-top{grid-column:1/-1;grid-row:1}.pxe-tools{grid-column:1;grid-row:2/4;flex-direction:column;align-items:stretch;overflow-x:hidden;overflow-y:auto;padding:6px 4px}.pxe-stage{grid-column:2;grid-row:2}.pxe-opt{grid-column:2;grid-row:3}.pxe-tools .pxe-b{min-width:58px}}";   /* wide screens: the tools stand in a column on the left like MS Paint, so the picture gets the height */
   document.head.appendChild(s);
 }
 
@@ -111,19 +120,21 @@ function apply(c, o, P) {
 function open(src, opts) {
   opts = opts || {}; css();
   return new Promise(function (resolve) {
-    var S = { base: src, ops: [], redo: [], pieces: [], tool: opts.startTool || "pen", col: { pen: "#e53935", hl: "#fdd835", shape: "#e53935", text: "#111111", size: "#ffffff" }, size: 6, tsize: 36, shape: "rect", border: true, crop: null, place: null, act: null, v: { s: 1, tx: 0, ty: 0 }, dims: "" };
+    var S = { base: src, ops: [], redo: [], pieces: [], tool: opts.startTool || "pen", col: { pen: "#e53935", hl: "#fdd835", shape: "#e53935", text: "#111111", size: "#ffffff" }, size: 6, tsize: 36, tbg: true, txt: null, shape: "rect", border: true, crop: null, place: null, act: null, v: { s: 1, tx: 0, ty: 0 }, dims: "" };
     var R = el("div", "pxe"); R.style.zIndex = ++ZTOP;
     R.innerHTML =
       '<div class="pxe-top"><button type="button" class="pxe-b" data-a="close">' + svg("x") + "<i>Cancel</i></button><div class=\"pxe-title\"></div>" +
       '<button type="button" class="pxe-b" data-a="undo">' + svg("undo") + "<i>Undo</i></button>" + '<button type="button" class="pxe-b" data-a="redo">' + svg("redo") + "<i>Redo</i></button>" +
       '<button type="button" class="pxe-b go" data-a="done">' + svg("ok") + "<i>" + (opts.doneLabel || "Done") + "</i></button></div>" +
-      '<div class="pxe-stage"><div class="pxe-wrap"><canvas class="pxe-cv"></canvas><canvas class="pxe-ov"></canvas></div></div><div class="pxe-opt"></div>' +
-      '<div class="pxe-tools">' + [["pen", "Pen"], ["hl", "Marker"], ["erase", "Eraser"], ["text", "Text"], ["shape", "Shape"], ["sel", "Select"], ["crop", "Crop"], ["size", "Size"], ["img", "Picture"], ["paste", "Paste"]].map(function (t) { return '<button type="button" class="pxe-b" data-t="' + t[0] + '">' + svg(t[0]) + "<i>" + t[1] + "</i></button>"; }).join("") +
+      '<div class="pxe-stage"><div class="pxe-wrap"><canvas class="pxe-cv"></canvas><canvas class="pxe-ov"></canvas></div><div class="pxe-zoom"><button type="button" data-z="in" aria-label="Zoom in">+</button><button type="button" data-z="out" aria-label="Zoom out">−</button><button type="button" class="f" data-z="fit" aria-label="Fit to screen">Fit</button></div></div><div class="pxe-opt"></div>' +
+      '<div class="pxe-tools">' + [["hand", "Move view"], ["pen", "Pen"], ["hl", "Marker"], ["erase", "Eraser"], ["text", "Text"], ["shape", "Shape"], ["sel", "Select"], ["crop", "Crop"], ["size", "Size"], ["img", "Picture"], ["paste", "Paste"]].map(function (t) { return '<button type="button" class="pxe-b" data-t="' + t[0] + '">' + svg(t[0]) + "<i>" + t[1] + "</i></button>"; }).join("") +
       '<button type="button" class="pxe-b" data-a="rot">' + svg("rot") + "<i>Rotate</i></button><button type=\"button\" class=\"pxe-b\" data-a=\"reset\">" + svg("reset") + "<i>Reset</i></button></div>";
     document.body.appendChild(R); STACK.push(R);
+    ["selectstart", "dragstart", "contextmenu"].forEach(function (n) { R.addEventListener(n, function (e) { if (/TEXTAREA|INPUT/.test((e.target || {}).tagName || "")) return; e.preventDefault(); }); });   // no text selecting, no browser drag-and-drop, no right-click menu: they fought with moving things
+    try { var sel0 = window.getSelection && window.getSelection(); if (sel0 && sel0.removeAllRanges) sel0.removeAllRanges(); } catch (x0) {}
     R.querySelector(".pxe-title").textContent = opts.title || "Edit photo";
     var stage = R.querySelector(".pxe-stage"), wrap = R.querySelector(".pxe-wrap"), cv = R.querySelector(".pxe-cv"), ov = R.querySelector(".pxe-ov"), optb = R.querySelector(".pxe-opt"), tools = R.querySelector(".pxe-tools");
-    var ptrs = {}, nptr = 0, pinch = null, lock = false;
+    var ptrs = {}, nptr = 0, pinch = null, lock = false, spaceDown = false;
     var szBg = el("div"), szFg = el("div");   // the new size while you drag the edges (drawn with plain page elements, so it can go outside the picture)
     szBg.style.cssText = "position:absolute;display:none;pointer-events:none"; szFg.style.cssText = "position:absolute;display:none;pointer-events:none;border:2px dashed #fff;box-sizing:border-box;box-shadow:0 0 0 1px #000";
     [["nw", 0, 0], ["n", 50, 0], ["ne", 100, 0], ["e", 100, 50], ["se", 100, 100], ["s", 50, 100], ["sw", 0, 100], ["w", 0, 50]].forEach(function (h) { var d = el("div"); d.style.cssText = "position:absolute;width:16px;height:16px;background:#fff;border:2px solid #000;border-radius:50%;box-sizing:border-box;left:" + h[1] + "%;top:" + h[2] + "%;transform:translate(-50%,-50%)"; szFg.appendChild(d); });
@@ -172,6 +183,11 @@ function open(src, opts) {
         var p = S.place; x.save(); if (p.src && p.cut) { x.fillStyle = "#fff"; x.fillRect(p.src.x, p.src.y, p.src.w, p.src.h); } x.drawImage(p.cv, p.x, p.y, p.w, p.h); x.strokeStyle = "#fff"; x.lineWidth = 2 * k; x.setLineDash([8 * k, 6 * k]); x.strokeRect(p.x, p.y, p.w, p.h); x.setLineDash([]); x.fillStyle = "#fff";
         hpts(p, true).forEach(function (h) { x.fillRect(h[1] - 8 * k, h[2] - 8 * k, 16 * k, 16 * k); }); x.restore();
       }
+      if (S.tool === "text" && S.txt) {   // the text is drawn LIVE while you type, with its real size
+        var tt = S.txt, o2 = { t: "tx", x: tt.x, y: tt.y, s: tt.s, c: tt.c, fs: tt.fs, bg: tt.bg ? 1 : 0 };
+        if (!tt.s) o2 = { t: "tx", x: tt.x, y: tt.y, s: "Type here", c: "#888888", fs: tt.fs, bg: 0 };
+        apply(ov, o2); var tb = txBox(o2); x.save(); x.lineWidth = 2 * k; x.strokeStyle = "#000"; x.strokeRect(tb.x, tb.y, tb.w, tb.h); x.strokeStyle = "#fff"; x.setLineDash([8 * k, 6 * k]); x.strokeRect(tb.x, tb.y, tb.w, tb.h); x.restore();
+      }
     }
     function hpts(r, corners) { var a = [["nw", r.x, r.y], ["ne", r.x + r.w, r.y], ["sw", r.x, r.y + r.h], ["se", r.x + r.w, r.y + r.h]]; return corners ? a : a.concat([["n", r.x + r.w / 2, r.y], ["s", r.x + r.w / 2, r.y + r.h], ["w", r.x, r.y + r.h / 2], ["e", r.x + r.w, r.y + r.h / 2]]); }
     function hit(r, p, corners) { var k = kpx(), best = null, bd = 30 * k; hpts(r, corners).forEach(function (h) { var d = Math.hypot(p.x - h[1], p.y - h[2]); if (d < bd) { bd = d; best = h[0]; } }); if (best) return best; return (p.x >= r.x && p.x <= r.x + r.w && p.y >= r.y && p.y <= r.y + r.h) ? "move" : null; }
@@ -183,15 +199,19 @@ function open(src, opts) {
       if (t === "pen" || t === "hl") h = sw() + '<input type="range" min="1" max="40" value="' + S.size + '" data-sz aria-label="Size">';
       else if (t === "erase") h = '<span class="pxe-hint">Paints white. Size:</span><input type="range" min="1" max="40" value="' + S.size + '" data-sz aria-label="Size">';
       else if (t === "shape") h = ["line", "arrow", "rect", "ellipse"].map(function (k) { return '<button type="button" class="pxe-btn' + (S.shape === k ? " on" : "") + '" data-sh="' + k + '">' + { line: "Line", arrow: "Arrow", rect: "Box", ellipse: "Oval" }[k] + "</button>"; }).join("") + sw() + '<input type="range" min="1" max="30" value="' + S.size + '" data-sz aria-label="Size">';
-      else if (t === "text") h = '<span class="pxe-hint">Tap the picture where the text should go.</span>' + sw();
+      else if (t === "hand") h = '<span class="pxe-hint">Drag to move the picture. Mouse wheel or two fingers on the touchpad move it; Ctrl + wheel (or pinch) zooms. Holding Space lets you drag with any tool.</span>';
+      else if (t === "text") h = '<textarea data-tx rows="1" placeholder="Type your text here…">' + esc(S.txt ? S.txt.s : "") + '</textarea><label class="pxe-hint">Size <input type="range" min="12" max="120" value="' + S.tsize + '" data-tsz></label>' + sw() + '<label><input type="checkbox" data-tb' + (S.tbg ? " checked" : "") + '> White box</label>' + (S.txt ? '<button type="button" class="pxe-btn p" data-a="txok">Add text</button><button type="button" class="pxe-btn" data-a="txx">Cancel</button>' : '<span class="pxe-hint">Tap the picture where it should go, then type. Drag the text to move it.</span>');
       else if (t === "sel") h = S.crop ? '<button type="button" class="pxe-btn p" data-a="selcut">Cut &amp; move</button><button type="button" class="pxe-btn" data-a="selcopy">Copy &amp; move</button><button type="button" class="pxe-btn" data-a="seldel">Delete</button><button type="button" class="pxe-btn" data-a="selx">Deselect</button>' : '<span class="pxe-hint">Drag on the picture to select an area.</span>';
       else if (t === "crop") h = '<span class="pxe-hint">Drag the corners or sides, then:</span><button type="button" class="pxe-btn p" data-a="cropok">Crop</button><button type="button" class="pxe-btn" data-a="cropx">Cancel crop</button>';
       else if (t === "size") h = '<span class="pxe-hint">Drag the round handles: outward adds space, inward cuts.</span><b class="pxe-hint" id="pxeSz"></b><span class="pxe-hint">Space colour:</span>' + sw() + '<button type="button" class="pxe-btn p" data-a="cropok">Apply</button><button type="button" class="pxe-btn" data-a="cropx">Cancel</button>';
       else if (t === "place") h = '<span class="pxe-hint">Drag it to move, drag a corner to resize.</span>' + (S.place && !S.place.src ? '<button type="button" class="pxe-btn" data-a="placecrop">Crop first</button>' : '') + '<label><input type="checkbox" data-bd' + (S.place && S.place.b ? " checked" : "") + '> Border</label><button type="button" class="pxe-btn p" data-a="placeok">Place here</button><button type="button" class="pxe-btn" data-a="placex">Cancel</button>';
       optb.innerHTML = h;
+      if (t === "text" && S.txt) { var ta = optb.querySelector("textarea"); if (ta) setTimeout(function () { try { ta.focus(); ta.setSelectionRange(ta.value.length, ta.value.length); } catch (x) {} }, 0); }
     }
     function setTool(t) {
+      if (S.txt && S.tool === "text" && t !== "text") textOk();   // a typed text is never lost when you pick another tool
       S.tool = t; S.act = null; S.place = t === "place" ? S.place : null;
+      stage.style.cursor = { hand: "grab", pen: "crosshair", hl: "crosshair", erase: "crosshair", shape: "crosshair", sel: "crosshair", text: "text" }[t] || "default";
       if (t === "crop") S.crop = { x: cv.width * 0.05, y: cv.height * 0.05, w: cv.width * 0.9, h: cv.height * 0.9 }; else if (t === "size") S.crop = { x: 0, y: 0, w: cv.width, h: cv.height }; else S.crop = null;
       options(); buttons(); drawOv();
     }
@@ -222,39 +242,46 @@ function open(src, opts) {
         if (!found) alert("There is no picture in the clipboard. Copy or screenshot one first.");
       }).catch(function () { alert("Your browser did not allow reading the clipboard. Press Ctrl+V instead."); });
     }
-    function askText(p) {
-      var m = el("div", "pxe-modal", '<div class="pxe-box"><b>Text</b><textarea rows="3" placeholder="Type here…"></textarea><label>Size <input type="range" min="12" max="120" value="' + S.tsize + '" data-ts></label><label><input type="checkbox" checked data-tb> White box behind the text</label><div class="pxe-row"><button type="button" class="pxe-btn" data-k="x">Cancel</button><button type="button" class="pxe-btn p" data-k="ok">Add</button></div></div>');
-      R.appendChild(m); var ta = m.querySelector("textarea"); setTimeout(function () { try { ta.focus(); } catch (e) {} }, 30);
-      m.addEventListener("click", function (e) {
-        var k = e.target.getAttribute && e.target.getAttribute("data-k"); if (!k) return;
-        if (k === "ok") { var s = ta.value.replace(/\s+$/, ""); if (s) { S.tsize = +m.querySelector("[data-ts]").value; commit({ t: "tx", x: p.x, y: p.y, s: s, c: S.col.text, fs: Math.round(S.tsize * cv.width / 900), bg: m.querySelector("[data-tb]").checked ? 1 : 0 }); } }
-        m.remove();
-      });
+    function textOk() {   // put the typed text on the picture
+      var t = S.txt; if (!t) return; S.txt = null;
+      if (t.s.replace(/\s+/g, "")) commit({ t: "tx", x: Math.round(t.x), y: Math.round(t.y), s: t.s.replace(/\s+$/, ""), c: t.c, fs: t.fs, bg: t.bg ? 1 : 0 });
+      options(); drawOv();
     }
+    function zoomBy(k) {
+      if (k === "fit") { fit(); return; }
+      var z = vsize(), cx = z.w / 2, cy = z.h / 2, s0 = S.v.s, s = Math.max(0.15, Math.min(10, s0 * (k === "in" ? 1.3 : 1 / 1.3)));
+      S.v = { s: s, tx: cx - (cx - S.v.tx) / s0 * s, ty: cy - (cy - S.v.ty) / s0 * s }; applyView();
+    }
+    function panAct(e) { return { kind: "pan", sx: e.clientX, sy: e.clientY, tx: S.v.tx, ty: S.v.ty }; }
     function undo() { var o = S.ops.pop(); if (!o) return; S.redo.push(o); S.crop = null; render(true); if (S.tool === "crop" || S.tool === "size") setTool(S.tool); }
     function redo() { var o = S.redo.pop(); if (!o) return; S.ops.push(o); render(true); }
     function close(res) {
-      document.removeEventListener("keydown", key, true); window.removeEventListener("paste", onPaste, true);
+      document.removeEventListener("keydown", key, true); document.removeEventListener("keyup", keyup, true); window.removeEventListener("paste", onPaste, true);
       STACK.splice(STACK.indexOf(R), 1); R.remove(); resolve(res);
     }
-    function done() { var out = copy(cv); close(S.ops.length || opts.always ? out : null); }
+    function done() { if (S.place) placeOk(); if (S.txt) textOk(); var out = copy(cv); close(S.ops.length || opts.always ? out : null); }
     function key(e) {
       if (STACK[STACK.length - 1] !== R) return;
-      if (e.key === "Escape") { e.preventDefault(); e.stopPropagation(); R.querySelector('[data-a="close"]').click(); }
+      var tg = ((e.target || {}).tagName || "");
+      if (e.key === "Escape") { e.preventDefault(); e.stopPropagation(); if (S.txt) { S.txt = null; options(); drawOv(); } else R.querySelector('[data-a="close"]').click(); }
+      else if (e.key === "Enter" && (e.ctrlKey || e.metaKey) && S.txt) { e.preventDefault(); textOk(); }
+      else if (e.key === " " && !/TEXTAREA|INPUT|BUTTON/.test(tg)) { spaceDown = true; e.preventDefault(); }
       else if ((e.ctrlKey || e.metaKey) && /^[zy]$/i.test(e.key) && !/TEXTAREA|INPUT/.test((e.target || {}).tagName || "")) { e.preventDefault(); (e.key.toLowerCase() === "z" && !e.shiftKey) ? undo() : redo(); }
     }
+    function keyup(e) { if (e.key === " ") spaceDown = false; }
     function onPaste(e) {   // Ctrl+V of a copied picture = add it on top
       if (STACK[STACK.length - 1] !== R) return; var cd = e.clipboardData; if (!cd) return; var f = null;
       if (cd.files && cd.files.length) f = cd.files[0]; else if (cd.items) [].forEach.call(cd.items, function (it) { if (!f && it.kind === "file") f = it.getAsFile(); });
-      if (f && /^image\//.test(f.type || "")) { e.preventDefault(); pickPiece(f); }
+      if (f && /^image\//.test(f.type || "")) { e.preventDefault(); e.stopPropagation(); e.stopImmediatePropagation(); pickPiece(f); }   // the pages behind (PDF editor, Photos to PDF) must NOT also add it as a new page
     }
 
     // ----- clicks -----
     R.addEventListener("click", function (e) {
       var b = e.target.closest && e.target.closest("button,input"); if (!b) return;
+      var zz = b.getAttribute("data-z"); if (zz) { zoomBy(zz); return; }
       var a = b.getAttribute("data-a"), t = b.getAttribute("data-t"), c = b.getAttribute("data-c"), sh = b.getAttribute("data-sh");
       if (t) { if (t === "paste") { pasteBtn(); return; } if (t === "img") { var fi = el("input"); fi.type = "file"; fi.accept = "image/*"; fi.onchange = function () { if (fi.files[0]) pickPiece(fi.files[0]); }; fi.click(); return; } setTool(t); return; }
-      if (c) { S.col[S.tool === "erase" ? "pen" : S.tool] = c; options(); layoutSize(); return; }
+      if (c) { S.col[S.tool === "erase" ? "pen" : S.tool] = c; if (S.txt && S.tool === "text") S.txt.c = c; options(); layoutSize(); drawOv(); return; }
       if (sh) { S.shape = sh; options(); return; }
       if (a === "close") { if (S.ops.length && !confirm("Throw away your changes?")) return; close(null); }
       else if (a === "done") done();
@@ -267,23 +294,32 @@ function open(src, opts) {
       else if (a === "selcut" || a === "selcopy") { var c0 = S.crop; if (!c0) return; var r0 = { x: Math.round(c0.x), y: Math.round(c0.y), w: Math.max(1, Math.round(c0.w)), h: Math.max(1, Math.round(c0.h)) }, pc = mk(r0.w, r0.h); pc.getContext("2d").drawImage(cv, -r0.x, -r0.y); startPlace(pc, r0, a === "selcut"); }
       else if (a === "seldel") { var c2 = S.crop; if (!c2) return; commit({ t: "fill", x: Math.round(c2.x), y: Math.round(c2.y), w: Math.round(c2.w), h: Math.round(c2.h), c: "#fff" }); S.crop = null; options(); drawOv(); }
       else if (a === "selx") { S.crop = null; options(); drawOv(); }
+      else if (a === "txok") textOk(); else if (a === "txx") { S.txt = null; options(); drawOv(); }
     });
     R.addEventListener("input", function (e) {
       var t = e.target;
-      if (t.hasAttribute("data-sz")) S.size = +t.value;
-      else if (t.hasAttribute("data-cc")) { S.col[S.tool === "erase" ? "pen" : S.tool] = t.value; [].forEach.call(optb.querySelectorAll(".sw"), function (s) { s.classList.remove("on"); }); layoutSize(); }
+      if (t.hasAttribute("data-tx")) { if (S.txt) { S.txt.s = t.value; drawOv(); } }
+      else if (t.hasAttribute("data-tsz")) { S.tsize = +t.value; if (S.txt) S.txt.fs = Math.round(S.tsize * cv.width / 900); drawOv(); }
+      else if (t.hasAttribute("data-tb")) { S.tbg = t.checked; if (S.txt) S.txt.bg = S.tbg; drawOv(); }
+      else if (t.hasAttribute("data-sz")) S.size = +t.value;
+      else if (t.hasAttribute("data-cc")) { S.col[S.tool === "erase" ? "pen" : S.tool] = t.value; if (S.txt && S.tool === "text") { S.txt.c = t.value; drawOv(); } [].forEach.call(optb.querySelectorAll(".sw"), function (s) { s.classList.remove("on"); }); layoutSize(); }
       else if (t.hasAttribute("data-bd")) { if (S.place) S.place.b = t.checked; }
     });
 
     // ----- fingers: one finger = the tool, two fingers = zoom and move -----
     function down(e) {
       var p = pt(e), t = S.tool;
+      if (t === "hand" || spaceDown) { S.act = panAct(e); return; }
       if (t === "pen" || t === "hl" || t === "erase") S.act = { kind: "stroke", k: t, pts: [[p.x, p.y]] };
       else if (t === "shape") S.act = { kind: "shape", a: p, b: p };
-      else if (t === "text") { askText(p); return; }
+      else if (t === "text") {
+        if (S.txt) { var tb2 = txBox(S.txt.s ? S.txt : { x: S.txt.x, y: S.txt.y, s: "Type here", fs: S.txt.fs }); if (p.x >= tb2.x && p.x <= tb2.x + tb2.w && p.y >= tb2.y && p.y <= tb2.y + tb2.h) S.act = { kind: "tmove", p0: p, o: { x: S.txt.x, y: S.txt.y } }; else { S.act = panAct(e); S.act.kind = "tclick"; S.act.p0 = p; S.act.moved = false; } }   // drag the text to move it; a plain tap elsewhere puts the text there; dragging empty space moves the view
+        else { S.txt = { x: p.x, y: p.y, s: "", fs: Math.round(S.tsize * cv.width / 900), c: S.col.text, bg: S.tbg }; options(); }
+      }
       else if ((t === "crop" || t === "size") && S.crop) { var h = hit(S.crop, p); if (t === "size" && h === "move") h = null; if (h) S.act = { kind: "crop", mode: t === "size" ? "size" : "crop", m: h, p0: p, r0: { x: S.crop.x, y: S.crop.y, w: S.crop.w, h: S.crop.h } }; }
       else if (t === "sel") { var hs = S.crop ? hit(S.crop, p) : null; if (hs) S.act = { kind: "crop", mode: "crop", m: hs, p0: p, r0: { x: S.crop.x, y: S.crop.y, w: S.crop.w, h: S.crop.h } }; else { S.crop = null; S.act = { kind: "newsel", p0: p }; options(); } }
       else if (t === "place" && S.place) { var h2 = hit(S.place, p, true); if (h2) S.act = { kind: "place", m: h2, p0: p, r0: { x: S.place.x, y: S.place.y, w: S.place.w, h: S.place.h } }; }
+      if (!S.act && (t === "crop" || t === "size" || t === "place")) S.act = panAct(e);   // pressing on empty space moves the view
       drawOv();
     }
     function move(e) {
@@ -292,6 +328,9 @@ function open(src, opts) {
       else if (a.kind === "shape") a.b = p;
       else if (a.kind === "crop") dragRect(S.crop, a, p, a.mode);
       else if (a.kind === "place") dragRect(S.place, a, p, "place");
+      else if (a.kind === "pan") { S.v.tx = a.tx + (e.clientX - a.sx); S.v.ty = a.ty + (e.clientY - a.sy); applyView(); return; }
+      else if (a.kind === "tmove") { S.txt.x = a.o.x + (p.x - a.p0.x); S.txt.y = a.o.y + (p.y - a.p0.y); }
+      else if (a.kind === "tclick") { if (!a.moved && Math.hypot(e.clientX - a.sx, e.clientY - a.sy) > 6) a.moved = true; if (a.moved) { S.v.tx = a.tx + (e.clientX - a.sx); S.v.ty = a.ty + (e.clientY - a.sy); applyView(); return; } }
       else if (a.kind === "newsel") { var x1 = Math.max(0, Math.min(a.p0.x, p.x)), y1 = Math.max(0, Math.min(a.p0.y, p.y)), x2 = Math.min(cv.width, Math.max(a.p0.x, p.x)), y2 = Math.min(cv.height, Math.max(a.p0.y, p.y)); S.crop = { x: x1, y: y1, w: x2 - x1, h: y2 - y1 }; }
       drawOv();
     }
@@ -314,6 +353,7 @@ function open(src, opts) {
     function up() {
       var a = S.act; S.act = null; if (!a) return;
       if (a.kind === "stroke") commit({ t: "s", k: a.k, c: S.col[a.k === "erase" ? "pen" : a.k], w: lw(), pts: a.pts });
+      else if (a.kind === "tclick") { if (!a.moved && S.txt) { S.txt.x = a.p0.x; S.txt.y = a.p0.y; } }
       else if (a.kind === "newsel") { if (S.crop && (S.crop.w < 8 || S.crop.h < 8)) S.crop = null; options(); }
       else if (a.kind === "shape") { if (Math.hypot(a.b.x - a.a.x, a.b.y - a.a.y) > 4 * kpx()) commit({ t: "sh", k: S.shape, c: S.col.shape, w: S.size * cv.width / 900, x1: a.a.x, y1: a.a.y, x2: a.b.x, y2: a.b.y }); }
       drawOv();
@@ -322,7 +362,8 @@ function open(src, opts) {
     function dist() { var k = Object.keys(ptrs); return Math.hypot(ptrs[k[0]].x - ptrs[k[1]].x, ptrs[k[0]].y - ptrs[k[1]].y); }
     function mid() { var k = Object.keys(ptrs), r = stage.getBoundingClientRect(); return { x: (ptrs[k[0]].x + ptrs[k[1]].x) / 2 - (r.left || 0), y: (ptrs[k[0]].y + ptrs[k[1]].y) / 2 - (r.top || 0) }; }
     stage.addEventListener("pointerdown", function (e) {
-      if (e.pointerType === "mouse" && e.button > 0) return;
+      if (!/TEXTAREA|INPUT|BUTTON/.test((e.target || {}).tagName || "")) e.preventDefault();   // stops the browser from selecting text or starting a drag-and-drop
+      if (e.pointerType === "mouse" && e.button > 0) { if (e.button === 1 || e.button === 2) { try { stage.setPointerCapture(e.pointerId); } catch (x) {} ptrs[e.pointerId] = { x: e.clientX, y: e.clientY }; lock = false; S.act = panAct(e); } return; }
       try { stage.setPointerCapture(e.pointerId); } catch (x) {}
       ptrs[e.pointerId] = { x: e.clientX, y: e.clientY };
       if (pcount() === 2) { cancelAct(); var m = mid(); pinch = { d0: dist(), s0: S.v.s, px: (m.x - S.v.tx) / S.v.s, py: (m.y - S.v.ty) / S.v.s }; lock = true; return; }
@@ -339,8 +380,14 @@ function open(src, opts) {
       if (!lock) up();
     }
     stage.addEventListener("pointerup", end); stage.addEventListener("pointercancel", end);
-    stage.addEventListener("wheel", function (e) { e.preventDefault(); var r = stage.getBoundingClientRect(), mx = e.clientX - (r.left || 0), my = e.clientY - (r.top || 0), s0 = S.v.s, s = Math.max(0.15, Math.min(10, s0 * Math.exp(-e.deltaY / 300))); S.v = { s: s, tx: mx - (mx - S.v.tx) / s0 * s, ty: my - (my - S.v.ty) / s0 * s }; applyView(); }, { passive: false });
-    document.addEventListener("keydown", key, true); window.addEventListener("paste", onPaste, true);
+    stage.addEventListener("wheel", function (e) {
+      e.preventDefault(); var r = stage.getBoundingClientRect(), mx = e.clientX - (r.left || 0), my = e.clientY - (r.top || 0), k = e.deltaMode === 1 ? 16 : 1;
+      if (e.ctrlKey || e.metaKey) { var s0 = S.v.s, s = Math.max(0.15, Math.min(10, s0 * Math.exp(-e.deltaY * k / 150))); S.v = { s: s, tx: mx - (mx - S.v.tx) / s0 * s, ty: my - (my - S.v.ty) / s0 * s }; }   // Ctrl + wheel, or a pinch on the touchpad
+      else if (e.shiftKey && !e.deltaX) S.v.tx -= e.deltaY * k;
+      else { S.v.tx -= e.deltaX * k; S.v.ty -= e.deltaY * k; }   // wheel / two fingers on the touchpad move the picture
+      applyView();
+    }, { passive: false });
+    document.addEventListener("keydown", key, true); document.addEventListener("keyup", keyup, true); window.addEventListener("paste", onPaste, true);
 
     render(true); setTool(S.tool);
     setTimeout(function () { if (S.dims) fit(); }, 60);   // once the screen has its real size
