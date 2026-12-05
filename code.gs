@@ -44,9 +44,12 @@ function doGet(e) {
   if (p.role) return json_({ role: String(p.pin || "") === ADMIN_PIN ? "admin" : (VIEW_PIN !== "" && String(p.pin || "") === VIEW_PIN ? "viewer" : "") });
   if (p.pwlist)  return json_(pwList_(String(p.pin || "")));
   if (p.front)   return json_(getFront_());
+  if (p.home)    return json_(getHome_());   // the editable buttons of the Home screen (everybody may read)
+  if (p.tfold)   return json_(getTfold_());   // the folders of the Tools list (everybody may read)
   if (p.nm)      return json_(getName_(String(p.nm)));
   if (p.folder)  return json_(listFolder_(String(p.folder)));
   if (p.tree)    return json_(fmPublic_(p));   // the notes folder tree from Drive (everybody may read it; ?tree=1&fresh=1&pin=ADMINPIN rebuilds it now)
+  if (p.libtext) return json_(ltPublic_());   // own tabs / texts of folders (typed on the website) keyed by Drive id
   if (p.lib)     return json_(libPublic_());   // library settings (Show as, order, icons, colours...) keyed by Drive id
   if (p.dfile)   return ContentService.createTextOutput(getDriveFileB64_(String(p.dfile)));
   if (p.gmlist)  return json_(spList_(String(p.pin || "")));   // seat plan from Gmail: list of the mails (admin only)
@@ -82,6 +85,7 @@ function doPost(e) {
   if (b.action === "fm") return json_(fmAct_(b));   // admin: rename / move / delete / new folder / shortcut / upload from the website (see FILE MANAGER at the bottom)
   if (b.action === "lib") return json_(libSet_(b));
   if (b.action === "libclean") return json_(libClean_(b));
+  if (b.action === "libtext") return json_(ltSet_(b));
 
   var lock = LockService.getScriptLock();
   lock.waitLock(20000);
@@ -89,6 +93,8 @@ function doPost(e) {
     if (b.action === "front")  return json_(setFront_(b));
     if (b.action === "name")   return json_(saveName_(b));
     if (b.action === "topics") return json_(setTopics_(b));
+    if (b.action === "home")   return json_(setHome_(b));   // admin: save the Home screen buttons
+    if (b.action === "tfold")  return json_(setTfold_(b));   // admin: save the folders of the Tools list
     if (b.action === "visit")  return json_(logVisit_(b));
     if (b.action === "ai")     return json_(logAi_(b));
     if (b.action === "login")  return json_(logLogin_(b));
@@ -1432,7 +1438,7 @@ function fmReal_(id) { return String(id).split("~")[0]; }   // a folder reached 
 
 // reads the whole tree: nodes {i: node id, p: parent node id, n: name, f: 1 folder, sc: 1 shortcut, r: shortcut target id, m: mime type, s: size, t: modified}
 function fmBuild_() {
-  var root = fmRoot_(), kids = {}, seen = {}, queue = [root], count = 0, FIELDS = "nextPageToken,files(id,name,mimeType,parents,size,modifiedTime,shortcutDetails(targetId,targetMimeType))";
+  var root = fmRoot_(), kids = {}, seen = {}, viaSc = {}, queue = [root], count = 0, FIELDS = "nextPageToken,files(id,name,mimeType,parents,size,modifiedTime,shortcutDetails(targetId,targetMimeType))";
   seen[root] = 1;
   while (queue.length && count < 6000) {
     var batch = queue.splice(0, 12), q = "(" + batch.map(function (id) { return "'" + id + "' in parents"; }).join(" or ") + ") and trashed=false", tok = "";
@@ -1442,11 +1448,16 @@ function fmBuild_() {
         count++;
         (f.parents || []).forEach(function (pid) { if (batch.indexOf(pid) >= 0) (kids[pid] = kids[pid] || []).push(f); });
         var sd = f.shortcutDetails || {}, next = f.mimeType === FM_FOLDER ? f.id : (f.mimeType === FM_SHORT && /folder/.test(sd.targetMimeType || "") ? sd.targetId : "");
+        if (f.mimeType === FM_SHORT && next) viaSc[next] = 1;
         if (next && !seen[next]) { seen[next] = 1; queue.push(next); }   // a shortcut to a folder: its contents are shown as that tab's contents
       });
       tok = r.nextPageToken || "";
     } while (tok);
   }
+  // folders the Drive API could not list (a link from another account): read them the old way
+  Object.keys(viaSc).forEach(function (id) {
+    try { fmFill_(DriveApp.getFolderById(id), kids, 0); } catch (e) { Logger.log("fmFill_ " + id + ": " + e); }
+  });
   var nodes = [], used = {};
   function walk(realId, nodeId, depth, path) {
     if (depth > 10) return;
@@ -1464,6 +1475,23 @@ function fmBuild_() {
   }
   walk(root, root, 0, [root]);
   return { root: root, nodes: nodes, t: Date.now() };
+}
+// reads a folder with DriveApp (works for link-shared folders of OTHER accounts, like the old "Drive link")
+function fmFill_(folder, kids, depth) {
+  var pid = folder.getId(), list = (kids[pid] = kids[pid] || []), have = {};
+  list.forEach(function (x) { have[x.id] = 1; });
+  var it = folder.getFiles();
+  while (it.hasNext() && list.length < 1000) {
+    var f = it.next(); if (have[f.getId()]) continue; have[f.getId()] = 1;
+    list.push({ id: f.getId(), name: f.getName(), mimeType: f.getMimeType(), parents: [pid], size: f.getSize(), modifiedTime: f.getLastUpdated().toISOString() });
+  }
+  if (depth >= 6) return;
+  var fs = folder.getFolders();
+  while (fs.hasNext()) {
+    var sub = fs.next();
+    if (!have[sub.getId()]) { have[sub.getId()] = 1; list.push({ id: sub.getId(), name: sub.getName(), mimeType: FM_FOLDER, parents: [pid], modifiedTime: sub.getLastUpdated().toISOString() }); }
+    fmFill_(sub, kids, depth + 1);
+  }
 }
 function fmTree_(force) {
   var key = "fmtree:" + fmVer_(), s = force ? "" : spCacheGet_(key);
@@ -1639,4 +1667,144 @@ function libClean_(b) {
     if (removed) { sh.getRange(2, 1, last - 1, 3).clearContent(); if (keep.length) sh.getRange(2, 1, keep.length, 3).setValues(keep); libBump_(); }
     return { ok: true, removed: removed };
   } finally { lock.releaseLock(); }
+}
+
+// ===== OWN TABS / TEXTS on a folder (sheet "LibText", created by itself): [ folder id | tabs JSON | updated ] =====
+// tabs = [{id, t: title, b: text}]. Typed on the website (admin), shown to everybody as tabs of that folder. Keyed by the Drive id, so renaming / moving keeps them.
+function ltVer_() { return String(PropertiesService.getScriptProperties().getProperty("LT_V") || "0"); }
+function ltBump_() { PropertiesService.getScriptProperties().setProperty("LT_V", Date.now() + "." + Math.random().toString(36).slice(2, 7)); }
+function ltSheet_() {
+  var ss = SpreadsheetApp.getActiveSpreadsheet(), sh = ss.getSheetByName("LibText") || ss.insertSheet("LibText");
+  if (sh.getLastRow() === 0) { sh.getRange(1, 1, 1, 3).setValues([["Folder id", "Tabs (JSON)", "Updated"]]); sh.setFrozenRows(1); }
+  return sh;
+}
+function ltAll_() {
+  var key = "lt:" + ltVer_(), hit = spCacheGet_(key);
+  if (hit) return JSON.parse(hit);
+  var sh = ltSheet_(), n = sh.getLastRow(), out = {};
+  if (n > 1) sh.getRange(2, 1, n - 1, 2).getValues().forEach(function (r) { var id = String(r[0] || ""); if (!id) return; try { var d = JSON.parse(r[1]); if (Array.isArray(d) && d.length) out[id] = d; } catch (e) {} });
+  try { spCachePut_(key, JSON.stringify(out), 3600); } catch (e) {}
+  return out;
+}
+function ltPublic_() {
+  if (!fmOn_()) return { ok: false, error: "off" };
+  try { return { ok: true, items: ltAll_() }; } catch (e) { return { ok: false, error: String(e && e.message || e) }; }
+}
+// b = {pin, id, tabs:[{id,t,b}]}  replaces ALL own tabs of that folder (an empty list removes them)
+function ltSet_(b) {
+  if (String(b.pin || "") !== ADMIN_PIN) return { ok: false, error: "pin" };
+  if (!fmOn_()) return { ok: false, error: "off" };
+  var id = String(b.id || "").split("~")[0]; if (!/^[\w-]{6,120}$/.test(id)) return { ok: false, error: "id" };
+  var tabs = (Array.isArray(b.tabs) ? b.tabs : []).slice(0, 12).map(function (x, i) {
+    return { id: String(x && x.id || ("t" + i)).replace(/[^\w-]/g, "").slice(0, 20) || ("t" + i), t: String(x && x.t || "").slice(0, 60), b: String(x && x.b || "").slice(0, 20000) };
+  }).filter(function (x) { return x.t || x.b; });
+  var js = tabs.length ? JSON.stringify(tabs) : "";
+  if (js.length > 48000) return { ok: false, error: "Too much text for one folder (limit about 48,000 characters)." };
+  var lock = LockService.getScriptLock(); lock.waitLock(20000);
+  try {
+    var sh = ltSheet_(), last = sh.getLastRow(), data = last > 1 ? sh.getRange(2, 1, last - 1, 3).getValues() : [], found = -1, now = new Date().toISOString();
+    data.forEach(function (r, i) { if (String(r[0]) === id) found = i; });
+    if (found < 0) { if (js) data.push([id, js, now]); } else data[found] = [id, js, now];
+    var keep = data.filter(function (r) { return r[1]; });
+    if (last > 1) sh.getRange(2, 1, last - 1, 3).clearContent();
+    if (keep.length) sh.getRange(2, 1, keep.length, 3).setValues(keep);
+    ltBump_();
+    return { ok: true, n: tabs.length };
+  } finally { lock.releaseLock(); }
+}
+
+// run this in the editor (Run > fmDebug) to see what THE SCRIPT'S ACCOUNT can see inside a folder. Paste the folder id (the part after /folders/ in its link).
+function fmDebug() {
+  var id = "1_6mWooNun-AhI7Fim3RfT9ZMBlng8yMT";
+  var f = DriveApp.getFolderById(id), out = ["Folder: " + f.getName() + "  (opened as " + Session.getEffectiveUser().getEmail() + ")"], fs = f.getFolders(), n = 0;
+  while (fs.hasNext()) { var s = fs.next(); n++; var c = 0, it = s.getFiles(); while (it.hasNext()) { it.next(); c++; } out.push("  [folder] " + s.getName() + " - " + c + " files directly inside"); }
+  var fi = f.getFiles(), m = 0; while (fi.hasNext()) { fi.next(); m++; }
+  out.push(n + " folders and " + m + " files directly inside.");
+  Logger.log(out.join("\n"));
+}
+
+// =====================================================================================================
+//  HOME SCREEN BUTTONS (editable from the website, no code change).  Tab "HomeButtons": cell A2 = the whole list as JSON.
+//  items = [{ id, i (icon), l (label), t (type: url | go | tool | item | ai), v (value), nt (1 = open in a new browser tab), p (place on Home: top | end | b:<id> above a part | a:<id> under a part) }]
+//  items = null means "never edited": the site then shows no buttons.
+// =====================================================================================================
+function homeSheet_() {
+  var ss = SpreadsheetApp.getActiveSpreadsheet(), sh = ss.getSheetByName("HomeButtons");
+  if (!sh) { sh = ss.insertSheet("HomeButtons"); sh.getRange("A:B").setNumberFormat("@"); sh.getRange(1, 1, 1, 2).setValues([["Json", "Updated"]]); sh.setFrozenRows(1); }
+  return sh;
+}
+function getHome_() {
+  var cache = CacheService.getScriptCache(), hit = cache.get("home");
+  if (hit) return JSON.parse(hit);
+  var sh = SpreadsheetApp.getActiveSpreadsheet().getSheetByName("HomeButtons"), items = null;
+  if (sh && sh.getLastRow() >= 2) { try { var j = JSON.parse(String(sh.getRange(2, 1).getValue())); if (Array.isArray(j)) items = j; } catch (e) {} }
+  var out = { ok: true, items: items };
+  try { cache.put("home", JSON.stringify(out), 60); } catch (e) {}
+  return out;
+}
+function cleanHome_(a) {
+  var out = [], seen = {};
+  (Array.isArray(a) ? a : []).slice(0, 100).forEach(function (x) {
+    if (!x || !/^[A-Za-z0-9]{3,24}$/.test(String(x.id || "")) || seen[x.id]) return;
+    var t = String(x.t || ""), v = String(x.v == null ? "" : x.v).trim().slice(0, 500), l = String(x.l || "").trim().slice(0, 40);
+    if (!l) return;
+    if (t === "url") { if (!v || /^\s*(javascript|data|vbscript):/i.test(v)) return; }
+    else if (t === "go") { if (["home", "notes", "saved", "print", "tools"].indexOf(v) < 0) return; }
+    else if (t === "tool") { if (["ppOpen", "peOpen", "spGo"].indexOf(v) < 0) return; }
+    else if (t === "item") { if (!/^[-\w]{1,60}$/.test(v)) return; }
+    else if (t === "ai") { v = ""; }
+    else return;
+    seen[x.id] = 1;
+    out.push({ id: String(x.id), i: Array.from(String(x.i || "")).slice(0, 4).join(""), l: l, t: t, v: v, nt: x.nt ? 1 : 0, p: /^(top|end|[ab]:[A-Za-z0-9_-]{1,40})$/.test(String(x.p || "")) ? String(x.p) : "a:nOpen" });
+  });
+  return out;
+}
+// admin only. b = {pin, items:[...]}  (the whole list; the order of the list is the order on the screen)
+function setHome_(b) {
+  if (b.pin !== ADMIN_PIN) return { ok: false, error: "pin" };
+  var items = cleanHome_(b.items), sh = homeSheet_(), rg = sh.getRange(2, 1, 1, 2);
+  rg.setNumberFormat("@"); rg.setValues([[JSON.stringify(items), Utilities.formatDate(new Date(), "Asia/Dhaka", "d MMM yyyy, h:mm a")]]);
+  CacheService.getScriptCache().remove("home");
+  return { ok: true, items: items };
+}
+
+// =====================================================================================================
+//  TOOLS FOLDERS (editable from the website, no code change).  Tab "ToolFolders": cell A2 = the whole list as JSON.
+//  items = [{ id, n (folder name), i (icon), h (1 = hidden from students, the admin still sees it), items: [id of a Tools file, ...] }]
+//  items = null means "never edited": the site then shows its built-in start folder "Deleted".
+//  A file inside a folder is NOT deleted: it only moves out of the main list, so old print orders still match.
+// =====================================================================================================
+function tfoldSheet_() {
+  var ss = SpreadsheetApp.getActiveSpreadsheet(), sh = ss.getSheetByName("ToolFolders");
+  if (!sh) { sh = ss.insertSheet("ToolFolders"); sh.getRange("A:B").setNumberFormat("@"); sh.getRange(1, 1, 1, 2).setValues([["Json", "Updated"]]); sh.setFrozenRows(1); }
+  return sh;
+}
+function getTfold_() {
+  var cache = CacheService.getScriptCache(), hit = cache.get("tfold");
+  if (hit) return JSON.parse(hit);
+  var sh = SpreadsheetApp.getActiveSpreadsheet().getSheetByName("ToolFolders"), items = null;
+  if (sh && sh.getLastRow() >= 2) { try { var j = JSON.parse(String(sh.getRange(2, 1).getValue())); if (Array.isArray(j)) items = j; } catch (e) {} }
+  var out = { ok: true, items: items };
+  try { cache.put("tfold", JSON.stringify(out), 60); } catch (e) {}
+  return out;
+}
+function cleanTfold_(a) {
+  var out = [], seen = {};
+  (Array.isArray(a) ? a : []).slice(0, 30).forEach(function (f) {
+    if (!f || !/^[A-Za-z0-9]{3,24}$/.test(String(f.id || "")) || seen[f.id]) return;
+    var n = String(f.n || "").trim().slice(0, 40); if (!n) return;
+    var its = [], got = {};
+    (Array.isArray(f.items) ? f.items : []).slice(0, 300).forEach(function (x) { x = String(x); if (/^[-\w]{1,60}$/.test(x) && !got[x]) { got[x] = 1; its.push(x); } });
+    seen[f.id] = 1;
+    out.push({ id: String(f.id), n: n, i: Array.from(String(f.i || "")).slice(0, 4).join(""), h: f.h ? 1 : 0, items: its });
+  });
+  return out;
+}
+// admin only. b = {pin, items:[...]}  (the whole list of folders; the order of the list is the order on the screen)
+function setTfold_(b) {
+  if (b.pin !== ADMIN_PIN) return { ok: false, error: "pin" };
+  var items = cleanTfold_(b.items), sh = tfoldSheet_(), rg = sh.getRange(2, 1, 1, 2);
+  rg.setNumberFormat("@"); rg.setValues([[JSON.stringify(items), Utilities.formatDate(new Date(), "Asia/Dhaka", "d MMM yyyy, h:mm a")]]);
+  CacheService.getScriptCache().remove("tfold");
+  return { ok: true, items: items };
 }

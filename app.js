@@ -425,12 +425,14 @@ function fit(){var w=$("stage").querySelector(".docx-wrapper");if(!w)return;w.st
 window.addEventListener("resize",fit);
 
 function renderOpts(){$("opts").innerHTML="";var optN=0;OPTIONS.forEach(function(o){if(o.upload||o.hid)return;var n=optN++,b=document.createElement("button");b.className="opt";b.setAttribute("data-oid",o.id);b.innerHTML='<img class="thumb" data-t="'+esc(o.id)+'" alt="" hidden><span class="tx"><b class="n">'+(n+1)+'.</b> '+esc(o.title)+'<small>'+esc(o.desc)+'</small></span>';
- b.onclick=function(){if(o.kind==="file"){window.__frontDl&&window.__frontDl(o,b);return}cur.opt=o;if(window.__frontFields)window.__frontFields(o);if(o.kind==="cover"&&window.__frontTpl)window.__frontTpl(o).catch(function(){});cur.tab=o.tabs?o.tabs[0]:null;cur.file=null;cur.pages=1;$("note").value="";if(o.img&&mode==="dl"){cur.skip=true;proceed("-","-");return}   // photo + Download only: no personal info needed -> skip "About you"
+ b.onclick=function(){if(o.kind==="file"){window.__frontDl&&window.__frontDl(o,b);return}cur.opt=o;if(window.__frontFields)window.__frontFields(o);if(o.kind==="cover"&&window.__frontTpl)window.__frontTpl(o).catch(function(){});cur.tab=o.tabs?o.tabs[0]:null;cur.file=null;cur.pages=1;$("note").value="";cur.late=false;
+  if(o.img){cur.skip=true;cur.late=true;proceed("-","-");return}   // photo (exam routine): no personal info up front; the ID is asked only when "send to print" is pressed (and not at all when logged in)
   cur.skip=false;
+  if(o.kind!=="cover"){var kw=knownWho();if(kw&&kw.name&&kw.sec){$("sid").value=kw.id;$("sname").value=kw.name;$("ssec").value=kw.sec;proceed(kw.id,kw.name);return}}   // logged in: the cover page uses the logged-in ID and name, nothing to type
   show(["s2"]);$("sid").focus()};$("opts").appendChild(b)});if(window.__frontAdmin)window.__frontAdmin($("opts"))}renderOpts();
 $("back1").onclick=function(){show([cur.opt&&cur.opt.upload?"su":"s1"])};
 $("suBack").onclick=function(){show(["s1"])};
-$("suNext").onclick=function(){if(!cur.file){say("errSu","Please choose your file first.");return}say("errSu","");show(["s2"]);$("sid").focus()};$("back2").onclick=function(){show([cur.skip?"s1":"s2"])};
+$("suNext").onclick=function(){if(!cur.file){say("errSu","Please choose your file first.");return}say("errSu","");needWho(openWarn)};$("back2").onclick=function(){show([cur.skip?"s1":"s2"])};
 // ----- ID + name step: both boxes always shown, mismatch warning at the end -----
 function same(a,b){return String(a).replace(/\s+/g," ").trim().toLowerCase()===String(b).replace(/\s+/g," ").trim().toLowerCase()}
 function findIdByName(n){for(var k in STUDENTS)if(same(STUDENTS[k],n))return k;return null}
@@ -769,7 +771,7 @@ async function downloadUp(fromWarn){   // saves the chosen file straight from th
  if(!cur.file)return;
  var bs=atob(cur.file.b64),u8=new Uint8Array(bs.length);for(var i=0;i<bs.length;i++)u8[i]=bs.charCodeAt(i);
  await save(new Blob([u8],{type:cur.file.mime||"application/octet-stream"}),cur.file.name);
- var b=fromWarn?$("next"):$("suDl"),t=b.textContent;b.textContent="✅ Downloaded. Look in your Downloads folder (or the Files app)";setTimeout(function(){b.textContent=t},2500)}
+ var b=fromWarn?$("suNext"):$("suDl"),t=b.textContent;b.textContent="✅ Downloaded. Look in your Downloads folder (or the Files app)";setTimeout(function(){b.textContent=t},2500)}
 async function startUpload(f){mode="print";cur.opt=OPTIONS.filter(function(o){return o.upload})[0];cur.tab=null;cur.skip=false;show(["su"]);renderUpload();await readUpload(f)}
 $("upPick").onchange=async function(){var fs=Array.prototype.slice.call(this.files);this.value="";if(!fs.length)return;if(fs.length===1)startUpload(fs[0]);else{await startUpload(null);await pickMany(fs,false)}};
 // ----- Drop a file anywhere on the page -----
@@ -797,8 +799,9 @@ async function get(q){return parse(await fetch(SCRIPT_URL+"?"+new URLSearchParam
 // Uploads must use plain fetch() (see post()). Because of that a real percentage is not possible, so a moving bar + seconds is shown.
 var progT=null;
 function startProg(){var t0=Date.now();$("upProg").classList.remove("hidden");$("pbBar").classList.add("ind");
- function tick(){var sec=Math.round((Date.now()-t0)/1000);$("pbTxt").textContent="⬆️ Uploading "+sizeTxt(cur.file.size)+"… "+sec+" s. Please keep this page open.";$("next").textContent="Uploading… "+sec+" s"}
+ function tick(){var sec=Math.round((Date.now()-t0)/1000);$("pbTxt").textContent="⬆️ Uploading "+sizeTxt(cur.file.size)+"… "+sec+" s. Please keep this page open.";$("suNext").textContent="Uploading… "+sec+" s"}
  tick();clearInterval(progT);progT=setInterval(tick,1000)}
+(function(){var p=$("upProg"),b=$("suNext");if(p&&b&&b.parentNode&&b.parentNode.parentNode)b.parentNode.parentNode.insertBefore(p,b.parentNode)})();   // the progress bar sits on the upload card, above its buttons
 function stopProg(){clearInterval(progT);progT=null;$("upProg").classList.add("hidden")}
 async function post(b){return parse(await fetch(SCRIPT_URL,{method:"POST",headers:{"Content-Type":"text/plain;charset=utf-8"},body:JSON.stringify(b)}))}
 var _show=show;show=function(ids){_show(ids);var m=ids[0]==="c1",dl=mode==="dl";$("tabNew").classList.toggle("on",!m);$("tabMine").classList.toggle("on",m);
@@ -814,17 +817,17 @@ $("tabMine").onclick=function(){showMine($("cid").value.trim()||cur.id||sessionS
 $("dlPrev").onclick=async function(){var b=this,t=b.textContent;await dlFile(cur.opt,curRec(copiesNow()),cur.tab);b.textContent="✅ Downloaded. Look in your Downloads folder (or the Files app)";setTimeout(function(){b.textContent=t},2500)};
 $("dlMain").onclick=async function(){await dlFile(cur.opt,curRec(1),cur.tab);$("dlOk").classList.remove("hidden");bearReact("cheer")};
 function uploadFail(detail){
- var box=$("errS2");box.classList.remove("hidden");
+ var box=$("errSu");box.classList.remove("hidden");
  box.innerHTML='<div class="fail"><b>⚠️ Upload failed</b><div class="frow"><button type="button" class="p" id="fTry">🔁 Try again</button>'+
   (IAB&&!IOS?'<button type="button" class="s" id="fChrome">🌐 Open in Chrome</button><button type="button" class="s" id="fOther">🌍 Other browser</button>':'')+(IAB?'<button type="button" class="s" id="fCopy">📋 Copy link</button>':'')+
   (MESSENGER_LINK?'<a class="lnkbtn" href="'+esc(MESSENGER_LINK)+'" target="_blank" rel="noopener">💬 Message '+esc(OWNER_NAME)+'</a>':'')+
   '</div>'+(IAB?guideSteps():'')+'<details class="fdet"><summary>Why?</summary><div class="tiny">'+esc(detail)+'</div></details></div>';
- $("fTry").onclick=function(){say("errS2","");sendOrder()};
+ $("fTry").onclick=function(){say("errSu","");sendOrder()};
  if($("fChrome"))$("fChrome").onclick=function(){location.href=chromeUrl()};if($("fOther"))$("fOther").onclick=function(){location.href=browserUrl()};
  if($("fCopy"))$("fCopy").onclick=function(){copyLink(this)};
  flashBad(box)}
 async function sendOrder(){
- var EID=cur.opt.upload?"errS2":"errS3",btn=cur.opt.upload?$("next"):$("confirm"),o={time:nowStr(),id:cur.id,name:cur.name,section:cur.section||"A",option:cur.opt.img?cur.opt.title+" – "+cur.tab.label:cur.opt.title,copies:copiesNow()};
+ var EID=cur.opt.upload?"errSu":"errS3",btn=cur.opt.upload?$("suNext"):$("confirm"),o={time:nowStr(),id:cur.id,name:cur.name,section:cur.section||"A",option:cur.opt.img?cur.opt.title+" – "+cur.tab.label:cur.opt.title,copies:copiesNow()};
  btn.disabled=true;say(EID,"");var oldTxt=btn.textContent;btn.textContent=cur.opt.upload?"Uploading…":"Sending…";
  try{
   if(cur.opt.upload){
@@ -844,7 +847,35 @@ function openWarn(){
  $("warnDl").style.display="";if(cur.opt.upload)$("warnDl").textContent="📥 No, just download my "+upWord();
  $("warn").classList.remove("hidden");$("warnYes").focus();buzz([40,40,40])}
 function closeWarn(){$("warn").classList.add("hidden")}
-$("confirm").onclick=openWarn;
+$("confirm").onclick=function(){if(cur.late)needWho(openWarn);else openWarn()};
+/* ----- Who is printing? Taken from the login when possible, otherwise asked once, right before sending ----- */
+function knownWho(){
+ var id="";try{id=(window.__askId&&window.__askId())||(window.__askCore&&__askCore.getId&&__askCore.getId())||""}catch(e){}
+ id=String(id).trim();if(!/^\d{8}$/.test(id))return null;
+ var me=null;try{me=JSON.parse(localStorage.getItem("me")||"null")}catch(e){}if(me&&me.id!==id)me=null;
+ return{id:id,name:STUDENTS[id]||(me&&me.name)||"",sec:String(SECTION_OF[id]||(me&&me.sec)||"").toUpperCase()}}
+function setWho(w,typed){cur.id=w.id;cur.name=w.name;cur.section=w.sec;
+ try{var m=JSON.parse(localStorage.getItem("me")||"null");if(typed&&(!m||m.id!==w.id)&&window.__askCore)__askCore.post({action:"login",id:w.id,via:"print-form"}).catch(function(){});localStorage.setItem("me",JSON.stringify({id:w.id,name:w.name,sec:w.sec}))}catch(e){}}
+function needWho(cb){var k=knownWho();if(k&&k.name&&k.sec){setWho(k,false);cb();return}askWho(k,cb)}
+function askWho(k,cb){
+ var old=$("idAsk");if(old)old.remove();
+ var m=document.createElement("div");m.id="idAsk";m.className="modal";m.setAttribute("role","dialog");m.setAttribute("aria-modal","true");
+ m.innerHTML='<div class="mbox"><div class="micon">🪪</div><h3>Who is this print for?</h3><p>'+esc(OWNER_NAME)+' needs your ID to know whose print it is.</p><label for="qId">Registration number</label><input id="qId" inputmode="numeric" placeholder="e.g. 25101000"><label for="qName">Full name</label><input id="qName" placeholder="Your full name"><label for="qSec">Section</label><input id="qSec" placeholder="e.g. A" maxlength="3" autocapitalize="characters"><div class="errmsg hidden" id="qErr"></div><button class="p wide" id="qGo">🖨️ Continue</button><button class="s wide" id="qBack">← Go back</button></div>';
+ document.body.appendChild(m);
+ var me=null;try{me=JSON.parse(localStorage.getItem("me")||"null")}catch(e){}var src=k||me||{};
+ $("qId").value=src.id||"";$("qName").value=src.name||"";$("qSec").value=src.sec||"";
+ function bad(t,el){var e=$("qErr");e.textContent=t;e.classList.remove("hidden");el.focus()}
+ $("qId").addEventListener("input",function(){var id=this.value.trim(),n=STUDENTS[id];$("qErr").classList.add("hidden");if(n){$("qName").value=n;if(SECTION_OF[id])$("qSec").value=SECTION_OF[id]}});
+ ["qId","qName","qSec"].forEach(function(i){$(i).addEventListener("keydown",function(e){if(e.key==="Enter"){e.preventDefault();$("qGo").click()}})});
+ $("qBack").onclick=function(){m.remove()};
+ m.addEventListener("click",function(e){if(e.target===m)m.remove()});
+ $("qGo").onclick=function(){var id=$("qId").value.trim(),name=$("qName").value.trim(),sec=$("qSec").value.trim().toUpperCase();
+  if(!id)return bad("Please type your registration number.",$("qId"));
+  if(STUDENTS[id]){name=STUDENTS[id];sec=SECTION_OF[id]||sec}
+  if(!name)return bad("Please type your full name.",$("qName"));
+  if(!sec)return bad("Please type your section.",$("qSec"));
+  m.remove();setWho({id:id,name:name,sec:sec},true);cb()};
+ setTimeout(function(){try{($("qId").value?$("qName").value?$("qSec"):$("qName"):$("qId")).focus()}catch(e){}},40)}
 $("warnYes").onclick=function(){closeWarn();sendOrder()};
 $("warnDl").onclick=function(){closeWarn();if(cur.opt.upload)downloadUp(true);else $("dlPrev").click()};
 $("warnBack").onclick=closeWarn;

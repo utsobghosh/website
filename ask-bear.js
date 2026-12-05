@@ -649,6 +649,7 @@ function paintHeader() {
 }
 // bear button / viewer pill -> the compact bar (tap again to close it); profile "Chat history" or the 💬 in the bar -> the full window
 window.__askOpen = function (o) { if (o && o.hist) openWindow(o); else if (barOpen) closeBar(); else openBar(); };
+window.__askFull = function () { openWindow({}); setMode("max"); };   // sidebar menu "AI": the chat window, maximized
 function openWindow(o) {
   build(); if (!conv) newConv(); if (win.parentNode !== host()) host().appendChild(win); closeBar();
   win.classList.remove("hidden"); applyGeo(); paintHeader(); wantHist = !!(o && o.hist);

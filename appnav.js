@@ -22,6 +22,7 @@ st.textContent =
   "body:has(.nv:not(.hidden)) #nBar,body:has(#admin:not(.hidden)) #nBar{display:none}" +
   /* which parts of the old first card show in which view */
   "body[data-v=home] #s1 .g-tools,body[data-v=home] #s1 .g-print,body[data-v=print] #s1 .g-home,body[data-v=print] #s1 .g-tools,body[data-v=tools] #s1 .g-home,body[data-v=tools] #s1 .g-print{display:none!important}" +
+  "body[data-v=home] #s1 .g-tp{display:none!important}body[data-v=print] #s1:not(.hidden){display:flex;flex-direction:column}" +
   "body:not([data-v=home]) #student>h1,body:not([data-v=home]) #student>.sub{display:none}body:not([data-v=home]) #spWrap{display:none!important}body:not([data-v=home]) #iab{display:none}" +
   "body[data-v=print].s1on #c1.hidden{display:block!important}body[data-v=tools] #c1.hidden,body[data-v=home] #c1.hidden{display:none}" +
   "#c1 .cidauto,#c1 .cidauto+#cid,#c1 label[for=cid].cidauto{display:none}" +
@@ -49,9 +50,10 @@ function tag() {
   [].forEach.call(c.children, function (e) {
     if (e.__g) return; var id = e.id || "", t = (e.textContent || "").slice(0, 80), g = "";
     if (/^(nStripBox|nPins|nOpen|nSyl|nOrg)$/.test(id) || id === "spWrap") g = "g-home";
-    else if (/^(s1t|modeHint|opts|ppBlock|peBlock)$/.test(id)) g = "g-tools";
-    else if (id === "upBlock") g = "g-print";
-    else if (e.classList.contains("tiny") && /Your own file/.test(t)) g = "g-print";
+    else if (id === "opts") { g = "g-tp"; e.style.order = 4; }
+    else if (/^(s1t|modeHint|ppBlock|peBlock)$/.test(id)) g = "g-tools";
+    else if (id === "upBlock") { g = "g-print"; e.style.order = 2; }
+    else if (e.classList.contains("tiny") && /Your own file/.test(t)) { g = "g-print"; e.style.order = 1; }
     else if (e.classList.contains("tiny") && /PDF tools/.test(t)) g = "g-tools";
     else if (e.querySelector && (e.querySelector("button") && /Edit list|Done editing|Add to list/.test(t))) g = "g-tools";
     if (g) { e.classList.add(g); e.__g = g; }
@@ -88,6 +90,7 @@ function toolsMenu(btn) {
   m.innerHTML = '<span class="mh">Jump to…</span>';
   var items = [];   // the ready-made files come from the editable list, so ✏️ Edit list changes this menu too
   [].forEach.call($("opts") ? $("opts").querySelectorAll(".opt") : [], function (o) {
+    var tfe = o.closest && o.closest(".tfold"); if (o.classList.contains("tfh") || (tfe && (tfe.style.display === "none" || o.closest(".tfb.tfc")))) return;   // folders: skip the folder line, and files in a closed / hidden folder
     var t = (o.querySelector(".tx") ? o.querySelector(".tx").firstChild && o.querySelector(".tx").textContent : o.textContent) || "";
     var nm = (o.querySelector(".tx") && o.querySelector(".tx").childNodes[1] ? o.querySelector(".tx").childNodes[1].textContent : t).trim().slice(0, 40);
     items.push(["📄 " + (nm || "File"), function () { flash(o); }]);
@@ -102,14 +105,14 @@ function toolsMenu(btn) {
   d.body.appendChild(m);
   var r = btn.getBoundingClientRect(); m.style.top = Math.round(r.bottom + 4) + "px"; m.style.left = Math.max(8, Math.min(innerWidth - m.offsetWidth - 8, r.right - m.offsetWidth)) + "px";
 }
-d.addEventListener("pointerdown", function (e) { var m = d.querySelector(".tmenu"); if (m && !(e.target.closest && (e.target.closest(".tmenu") || e.target.closest("#tlMore")))) m.remove(); });
+d.addEventListener("pointerdown", function (e) { var m = d.querySelector(".tmenu"); if (m && !(e.target.closest && (e.target.closest(".tmenu") || e.target.closest("#tlMore") || e.target.closest("#nBar")))) m.remove(); });
 /* ----- Print: header, "print a ready file" shortcut, and My prints for the logged-in ID ----- */
 function printHead() {
   var c = s1(); if (!c || $("prH")) return;
   var h = d.createElement("div"); h.id = "prH"; h.className = "prh g-print";
-  h.innerHTML = '<b>🖨 Print</b><small>Send a file to be printed, and see your prints below.</small><button type="button" class="prgo" id="prReady">📄 Print a ready-made file (cover page, routine…) ›</button>';
+  h.innerHTML = '<b>🖨 Print</b><small>Send a file to be printed, and see your prints below.</small>';
   c.insertBefore(h, c.firstChild); h.__g = 1;
-  $("prReady").onclick = function () { go("tools"); };
+  var rl = d.createElement("div"); rl.id = "prRL"; rl.className = "tiny g-print"; rl.style.cssText = "order:3;margin:16px 0 6px;padding-top:10px;border-top:1px solid #8884;font-weight:600"; rl.textContent = "📄 Ready-made files (cover page, routine…)"; c.insertBefore(rl, h.nextSibling); rl.__g = 1;
   var up = $("upBlock"); if (up) { var dz = up.querySelector(".dz b"); if (dz) dz.textContent = "＋ Upload a file to print"; }
   var t = $("c1") && $("c1").querySelector("b"); if (t && /Print status/.test(t.textContent)) t.textContent = "📋 My prints";
 }
@@ -125,6 +128,395 @@ function myPrints() {
   var note = $("prNote"); if (!note) { note = d.createElement("div"); note.id = "prNote"; note.className = "tiny"; note.style.margin = "4px 0 6px"; var b0 = c1.querySelector("b"); b0.parentNode.insertBefore(note, b0.nextSibling); }
   note.textContent = auto ? "Showing prints of ID " + id + " (you are logged in)." : "Log in with your ID (picture at the top-right) to see them automatically, or type it here.";
   if (auto && inp && lastAuto !== id) { lastAuto = id; inp.value = id; if (btn) btn.click(); }
+}
+/* ----- sidebar actions: AI full screen, PDF editors menu, any page by url ----- */
+var sx = d.createElement("style");
+sx.textContent = ".sfov{position:fixed;inset:0;z-index:9600;background:var(--bg,#fff);display:flex;flex-direction:column}.sfov iframe{flex:1;border:0;width:100%;background:var(--bg,#fff)}.sfov .sfx{align-self:flex-start;margin:8px;padding:7px 14px;border:2px solid var(--accent,#ff9ec4);border-radius:999px;background:var(--panel,#fff);color:var(--text,inherit);font:700 14px system-ui,sans-serif;cursor:pointer}";
+d.head.appendChild(sx);
+function leaveAll() { closeViewer(); closeMine(); var m = d.querySelector(".tmenu"); if (m) m.remove(); }
+function openAI() { leaveAll(); if (window.__askFull) window.__askFull(); }   // ask-bear.js opens its chat window maximized
+/* ===== SLIDE-OUT MENU (☰, top-left): the place for extra buttons. The 5-tab bar stays as it is.
+   The order of this list = the order in the menu (move a line to reorder it). To ADD a button, add a line:
+     { icon: "🧪", label: "Name", desc: "small text", url: "page.html" }      -> opens that page full screen (← Back closes it)
+     { icon: "🧰", label: "Name", go: "tools" }                              -> jumps to Home / Notes / Saved / Print / Tools
+     { icon: "📄", label: "Name", tool: "peOpen" }                            -> opens a tool of the Tools page (by its button id)
+     { icon: "🤖", label: "AI",   act: "ai" }                                -> built-in: AI full screen
+     { icon: "📑", label: "Group", sub: [ { icon:"📄", label:"Item", url:"x.html" }, ... ] }   -> a folder that opens inside the menu */
+var MENU_ITEMS = [
+  { icon: "🤖", label: "AI", desc: "Ask the AI, full screen", act: "ai" },
+  { icon: "📑", label: "PDF editors", desc: "Make, merge and arrange PDFs", sub: [
+      { icon: "🖼️", label: "Photos → PDF", tool: "ppOpen" },
+      { icon: "📄", label: "Merge & arrange PDF", tool: "peOpen" } ] }
+];
+var sd = d.createElement("style");
+sd.textContent = "#nMenuBtn{position:fixed;left:15px;top:66px;z-index:8995;width:42px;height:42px;padding:0;margin:0;border-radius:50%;border:1px solid var(--line,rgba(0,0,0,.12));background:color-mix(in srgb,var(--panel,#fff) 94%,transparent);-webkit-backdrop-filter:blur(8px);backdrop-filter:blur(8px);color:var(--text,#222);font-size:20px;line-height:1;cursor:pointer;box-shadow:0 3px 10px rgba(0,0,0,.25)}" +
+  "body:has(.nv:not(.hidden)) #nMenuBtn,body:has(#admin:not(.hidden)) #nMenuBtn{display:none}" +
+  "@media (max-width:760px){.wrap{margin-top:48px}}" +
+  ".sdb{position:fixed;inset:0;z-index:9700;background:rgba(0,0,0,.4);opacity:0;transition:opacity .2s}.sdb.on{opacity:1}" +
+  ".sdw{position:fixed;top:0;bottom:0;left:0;z-index:9710;width:min(300px,86vw);box-sizing:border-box;transform:translateX(-100%);transition:transform .22s;background:var(--panel,#fff);color:var(--text,#222);padding:calc(14px + env(safe-area-inset-top,0px)) 12px calc(16px + env(safe-area-inset-bottom,0px));overflow:auto;border-radius:0 20px 20px 0;box-shadow:6px 0 30px rgba(0,0,0,.35);font-family:system-ui,sans-serif}.sdw.on{transform:none}" +
+  ".sdw .sdh{display:flex;align-items:center;margin:0 0 8px}.sdw .sdh b{flex:1;font-size:18px;padding-left:6px}.sdw .sdh button{margin:0;width:36px;height:36px;padding:0;border-radius:50%;border:2px solid var(--line,#ccc);background:none;color:inherit;font-size:16px;cursor:pointer;box-shadow:none}" +
+  ".sdw button.si{display:flex;align-items:center;gap:12px;width:100%;text-align:left;margin:2px 0;padding:11px 12px;border:0;border-radius:12px;background:none;color:inherit;font:600 15px system-ui,sans-serif;cursor:pointer;box-shadow:none;transform:none}.sdw button.si:hover,.sdw button.si:active{background:color-mix(in srgb,var(--accent,#ff9ec4) 28%,transparent)}" +
+  ".sdw .ic{font-size:22px;width:28px;text-align:center;flex:none}.sdw .si small{display:block;font-weight:400;font-size:12px;color:var(--muted,#777)}.sdw .car{margin-left:auto;transition:transform .15s}.sdw .si.open .car{transform:rotate(90deg)}.sdw .sub{display:none;margin:0 0 4px 22px;padding-left:8px;border-left:2px solid var(--line,#ddd)}.sdw .sub.open{display:block}.sdw .sub button.si{font-size:14px;padding:9px 10px}";
+d.head.appendChild(sd);
+var mb = d.createElement("button"); mb.type = "button"; mb.id = "nMenuBtn"; mb.setAttribute("aria-label", "Menu"); mb.textContent = "☰"; d.body.appendChild(mb);
+function closeDrawer(now) { var w = d.querySelector(".sdw"), k = d.querySelector(".sdb"); if (!w) return false; if (now) { w.remove(); if (k) k.remove(); return true; } w.classList.remove("on"); if (k) k.classList.remove("on"); setTimeout(function () { w.remove(); if (k) k.remove(); }, 230); return true; }
+function runItem(it) {
+  closeDrawer(true);
+  if (it.act === "ai") openAI(); else if (it.url) openUrl(it);
+  else if (it.tool) { go("tools"); setTimeout(function () { click($(it.tool)); }, 30); }
+  else if (it.go) click(bar.querySelector('button[data-g="' + it.go + '"]'));
+}
+function drawerBtn(it, host) {
+  var b = d.createElement("button"); b.type = "button"; b.className = "si";
+  b.innerHTML = '<span class="ic"></span><span class="tx"></span>' + (it.sub ? '<span class="car">›</span>' : '');
+  b.querySelector(".ic").textContent = it.icon || "•";
+  var tx = b.querySelector(".tx"); tx.appendChild(d.createTextNode(it.label)); if (it.desc) { var sm = d.createElement("small"); sm.textContent = it.desc; tx.appendChild(sm); }
+  host.appendChild(b);
+  if (it.sub) { var box = d.createElement("div"); box.className = "sub"; host.appendChild(box); it.sub.forEach(function (x) { drawerBtn(x, box); }); b.onclick = function () { b.classList.toggle("open"); box.classList.toggle("open"); }; }
+  else b.onclick = function () { runItem(it); };
+}
+function openDrawer() {
+  if (closeDrawer(true)) return;
+  var k = d.createElement("div"), w = d.createElement("div"); k.className = "sdb"; w.className = "sdw"; w.setAttribute("role", "dialog"); w.setAttribute("aria-label", "Menu");
+  w.innerHTML = '<div class="sdh"><b>☰ Menu</b><button type="button" aria-label="Close">✕</button></div>';
+  MENU_ITEMS.forEach(function (it) { drawerBtn(it, w); });
+  w.querySelector(".sdh button").onclick = function () { closeDrawer(); }; k.onclick = function () { closeDrawer(); };
+  d.body.appendChild(k); d.body.appendChild(w); void w.offsetWidth; k.classList.add("on"); w.classList.add("on");
+}
+mb.onclick = openDrawer;
+d.addEventListener("keydown", function (e) { if (e.key === "Escape") closeDrawer(); });
+function openUrl(it) {
+  leaveAll(); var o = d.createElement("div"); o.className = "sfov";
+  var x = d.createElement("button"); x.type = "button"; x.className = "sfx"; x.textContent = "← Back"; x.onclick = function () { o.remove(); };
+  var f = d.createElement("iframe"); f.src = it.url; f.title = it.label;
+  o.appendChild(x); o.appendChild(f); d.body.appendChild(o);
+}
+/* ===== HOME BUTTONS: the buttons under "Notes by ..." on Home. Admin: ➕ Add button / ✏️ Edit buttons (move up / down, edit, remove).
+   Saved in the Google Sheet (tab "HomeButtons") through code.gs, so every visitor sees the same buttons. No code change needed. ===== */
+var hbst = d.createElement("style");
+hbst.textContent = ".hmG{display:flex;flex-wrap:wrap;gap:6px;align-items:center;margin:0 0 8px}.hmG .hmc{display:inline-flex;align-items:center;gap:3px;max-width:100%}" +
+  ".hmG .hb{display:inline-flex;align-items:center;gap:6px;width:auto;max-width:100%;box-sizing:border-box;margin:0;padding:6px 12px;border:1.5px solid color-mix(in srgb,var(--accent,#c9a0ff) 55%,var(--line,#ddd));border-radius:999px;background:var(--panel,#fff);color:inherit;font:600 13px system-ui,sans-serif;line-height:1.2;cursor:pointer;box-shadow:none;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.hmG .hb span{font-size:16px;line-height:1}.hmG .hb:active{background:var(--line,#eee)}" +
+  ".hmG .hbe{display:inline-flex;gap:2px}.hmG .hbe button,.hbar button{margin:0;padding:2px 8px;border:1px solid var(--line,#ccc);border-radius:999px;background:var(--panel,#fff);color:inherit;font:600 11px system-ui,sans-serif;cursor:pointer;box-shadow:none}.hmG .hbe button:disabled{opacity:.35}" +
+  ".hbar{display:flex;gap:6px;flex-wrap:wrap;justify-content:flex-end;align-items:center;margin:2px 0 8px}.hbar small{color:var(--muted,#777);font-size:11px;margin-right:auto}.hbar button{padding:4px 10px;font-size:12px}.hbar button.p{border-color:var(--accent,#c9a0ff)}";
+hbst.textContent += ".hmG.hmE{min-height:32px;padding:3px 4px;border:1.5px dashed var(--line,#bbb);border-radius:14px}.hmG.hmOver{border-color:var(--accent,#c9a0ff);background:color-mix(in srgb,var(--accent,#c9a0ff) 20%,transparent)}.hmd{font-size:11px;color:var(--muted,#888);padding:3px 8px}.hmG .hbh{margin:0;padding:4px 6px;border:0;background:none;color:inherit;font-size:16px;line-height:1;cursor:grab;touch-action:none;user-select:none;-webkit-user-select:none;box-shadow:none}";
+d.head.appendChild(hbst);
+var HB = null, HEDIT = false, HK = "homeBtns", lastAdm = false;
+try { HB = JSON.parse(localStorage.getItem(HK) || "null"); } catch (e) {}
+var GO_NAMES = [["home", "🏠 Home"], ["notes", "📚 Notes"], ["saved", "⭐ Saved"], ["print", "🖨 Print"], ["tools", "🧰 Tools"]];
+var TOOL_NAMES = [["ppOpen", "🖼️ Photos → PDF"], ["peOpen", "📄 Merge & arrange PDF"], ["spGo", "🪑 Seat plan"]];
+function hbUrl(v) {   // "drive.google.com/x" or "www.site.com" -> https://...  (a page of this site like "mypage.html" or "/x" stays as it is)
+  v = String(v == null ? "" : v).trim();
+  if (!v || /^[a-z][a-z0-9+.-]*:/i.test(v) || /^[\/#?.]/.test(v)) return v;
+  if (/^\/\//.test(v)) return "https:" + v;
+  var h = /^([^\/?#]+)/.exec(v)[1];
+  if (/^www\./i.test(h) || (/^[\w-]+(\.[\w-]+)+(:\d+)?$/.test(h) && !/\.(html?|pdf|php|png|jpe?g|gif|webp|js|css|txt|json|docx?|pptx?|xlsx?)$/i.test(h))) return "https://" + v;
+  return v;
+}
+function hbList() { return Array.isArray(HB) ? HB : []; }
+function adminPin() { try { return sessionStorage.getItem("role") === "viewer" ? "" : (sessionStorage.getItem("pin") || ""); } catch (e) { return ""; } }
+function E(t) { return String(t == null ? "" : t).replace(/[&<>"]/g, function (c) { return { "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]; }); }
+function toolsList() {   // the ready-made files and cover pages of the Tools list: [id, title]
+  var out = []; [].forEach.call(($("opts") || d).querySelectorAll("button.opt[data-oid]"), function (b) {
+    var tx = b.querySelector(".tx"), t = tx && tx.childNodes[1] ? tx.childNodes[1].textContent : (b.textContent || "");
+    out.push([b.getAttribute("data-oid"), String(t).trim()]);
+  }); return out;
+}
+function hbLoad() {
+  if (typeof SCRIPT_URL === "undefined") return;
+  fetch(SCRIPT_URL + "?home=1").then(function (r) { return r.json(); }).then(function (r) {
+    if (r && r.ok) { HB = r.items; try { localStorage.setItem(HK, JSON.stringify(HB)); } catch (e) {} hbRender(); }
+  }).catch(function () {});
+}
+function runHome(it) {
+  leaveAll();
+  if (it.t === "url") { var uu = hbUrl(it.v); if (/^\s*(javascript|data|vbscript):/i.test(uu)) return; if (it.nt) window.open(uu, "_blank", "noopener"); else openUrl({ url: uu, label: it.l }); }
+  else if (it.t === "go") click(bar.querySelector('button[data-g="' + it.v + '"]'));
+  else if (it.t === "tool") { if (it.v === "spGo") click($("spGo")); else { go("tools"); setTimeout(function () { click($(it.v)); }, 30); } }
+  else if (it.t === "item") {
+    var o = [].filter.call(($("opts") || d).querySelectorAll("button.opt[data-oid]"), function (b) { return b.getAttribute("data-oid") === it.v; })[0];
+    if (o) o.click(); else alert("This button points to a file that is not in the Tools list any more.");
+  }
+  else if (it.t === "ai") openAI();
+}
+var HD = null;   // the button being dragged
+function hbSlotOf(it) { var p = String(it && it.p || ""); return /^(top|end|[ab]:[\w-]{1,40})$/.test(p) ? p : "a:nOpen"; }   // saved place ("a:nOpen" = right under the Notes card, as before)
+function hbBlocks() {   // the parts of Home, top to bottom (vis = the ones showing now)
+  var c = s1(), all = [], vis = [];
+  if (c) [].forEach.call(c.children, function (el) { if (/^(nStripBox|nPins|nOpen|nSyl|nOrg|spWrap)$/.test(el.id || "")) { all.push(el); if (el.offsetHeight) vis.push(el); } });
+  return { all: all, vis: vis.length ? vis : all };
+}
+function hbGapIdx(k, B) {   // gap 0 = very top, gap n = bottom, gap g = just above the g-th part of Home
+  var n = B.vis.length; if (k === "top") return 0; if (k === "end") return n;
+  var m = /^([ab]):(.+)$/.exec(k), ids = B.all.map(function (e) { return e.id; }), ix = m ? ids.indexOf(m[2]) : -1;
+  if (ix < 0) { m = ["", "a", "nOpen"]; ix = ids.indexOf("nOpen"); if (ix < 0) return 0; }
+  var pos = m[1] === "a" ? ix + 1 : ix, g = 0;
+  B.vis.forEach(function (e) { if (ids.indexOf(e.id) < pos) g++; });
+  return g;
+}
+function hbGapKey(g, B) { return g <= 0 ? "top" : g >= B.vis.length ? "end" : "b:" + B.vis[g].id; }
+function hbKeyOf(it, B) { return hbGapKey(hbGapIdx(hbSlotOf(it), B), B); }
+function hbPlace(g, k, c) {
+  var m = /^([ab]):(.+)$/.exec(k), ref = m ? $(m[2]) : null; if (ref && ref.parentNode !== c) ref = null;
+  if (k === "end") { g.style.order = 9; c.appendChild(g); }
+  else if (k === "top") { var f = $("nStripBox"); c.insertBefore(g, f && f.parentNode === c ? f : c.firstChild); }
+  else if (m && ref) c.insertBefore(g, m[1] === "b" ? ref : ref.nextSibling);
+  else { var n = $("nOpen"); c.insertBefore(g, n && n.parentNode === c ? n.nextSibling : c.firstChild); }
+}
+function hbMoveTo(list, id, key, atStart) {   // new list with the button moved into another place (first or last there)
+  var B = hbBlocks(), n = list.filter(function (x) { return x.id !== id; }), o = list.filter(function (x) { return x.id === id; })[0]; if (!o) return list;
+  var it = {}; for (var q in o) it[q] = o[q]; it.p = key;
+  var ix = []; n.forEach(function (x, i) { if (hbKeyOf(x, B) === key) ix.push(i); });
+  n.splice(atStart ? (ix.length ? ix[0] : n.length) : (ix.length ? ix[ix.length - 1] + 1 : n.length), 0, it); return n;
+}
+function hbStep(id, dir) {   // the ↑ ↓ buttons: one step through the buttons of the same place, then on into the next place
+  var list = hbList(), B = hbBlocks(), me = list.filter(function (x) { return x.id === id; })[0]; if (!me) return;
+  var k = hbKeyOf(me, B), g = hbGapIdx(k, B), peers = list.filter(function (x) { return hbKeyOf(x, B) === k; }), pos = peers.indexOf(me), j = pos + dir;
+  if (j >= 0 && j < peers.length) { var n = list.slice(), a = list.indexOf(me), b = list.indexOf(peers[j]); n[a] = peers[j]; n[b] = me; hbSave(n); }
+  else if (dir < 0 && g > 0) hbSave(hbMoveTo(list, id, hbGapKey(g - 1, B), false));
+  else if (dir > 0 && g < B.vis.length) hbSave(hbMoveTo(list, id, hbGapKey(g + 1, B), true));
+}
+function hbDrag(e, id, cell) {
+  if (HD || (e.button != null && e.button > 0)) return; e.preventDefault();
+  var r = cell.getBoundingClientRect(), gh = cell.cloneNode(true);
+  gh.className = "hmc hmGhost"; gh.style.cssText = "position:fixed;left:" + r.left + "px;top:" + r.top + "px;z-index:10020;pointer-events:none;opacity:.9;margin:0;background:var(--panel,#fff);border-radius:999px;box-shadow:0 6px 18px rgba(0,0,0,.35)";
+  d.body.appendChild(gh); cell.style.opacity = ".3";
+  HD = { id: id, cell: cell, gh: gh, dx: e.clientX - r.left, dy: e.clientY - r.top, key: null, before: null };
+  d.addEventListener("pointermove", hbDMove); d.addEventListener("pointerup", hbDEnd); d.addEventListener("pointercancel", hbDStop);
+  hbDMove(e);
+}
+function hbDMove(e) {
+  if (!HD) return; HD.gh.style.left = (e.clientX - HD.dx) + "px"; HD.gh.style.top = (e.clientY - HD.dy) + "px";
+  var c = s1(), best = null, bd = 1e9; if (!c) return;
+  [].forEach.call(c.children, function (g) {
+    if (!g.classList.contains("hmG")) return; g.classList.remove("hmOver");
+    var r = g.getBoundingClientRect(), dd = e.clientY < r.top ? r.top - e.clientY : e.clientY > r.bottom ? e.clientY - r.bottom : 0; if (dd < bd) { bd = dd; best = g; }
+  });
+  HD.key = null; HD.before = null;
+  if (best) {
+    best.classList.add("hmOver"); HD.key = best.getAttribute("data-k");
+    var cells = [].filter.call(best.querySelectorAll(".hmc"), function (x) { return x !== HD.cell; });
+    for (var j = 0; j < cells.length; j++) { var r2 = cells[j].getBoundingClientRect(); if (e.clientY < r2.top || (e.clientY <= r2.bottom && e.clientX < r2.left + r2.width / 2)) { HD.before = cells[j].getAttribute("data-id"); break; } }
+  }
+  if (e.clientY < 70) window.scrollBy(0, -14); else if (e.clientY > window.innerHeight - 70) window.scrollBy(0, 14);   // near the screen edge: scroll while dragging
+}
+function hbDStop() {
+  d.removeEventListener("pointermove", hbDMove); d.removeEventListener("pointerup", hbDEnd); d.removeEventListener("pointercancel", hbDStop);
+  if (HD) { try { HD.gh.remove(); HD.cell.style.opacity = ""; } catch (x) {} var c = s1(); if (c) [].forEach.call(c.querySelectorAll(".hmOver"), function (g) { g.classList.remove("hmOver"); }); }
+  var h = HD; HD = null; return h;
+}
+function hbDEnd() {
+  var h = hbDStop(); if (!h || !h.key) return;
+  var list = hbList(), B = hbBlocks(), o = list.filter(function (x) { return x.id === h.id; })[0]; if (!o) return;
+  var n = list.filter(function (x) { return x.id !== h.id; }), it = {}; for (var q in o) it[q] = o[q]; it.p = h.key;
+  var at = h.before ? n.map(function (x) { return x.id; }).indexOf(h.before) : -1;
+  if (at < 0) { var ix = []; n.forEach(function (x, i) { if (hbKeyOf(x, B) === h.key) ix.push(i); }); at = ix.length ? ix[ix.length - 1] + 1 : n.length; }
+  n.splice(at, 0, it);
+  if (JSON.stringify(n) !== JSON.stringify(list)) hbSave(n); else hbRender();
+}
+function hbRender() {
+  var c = s1(); if (!c || HD) return;
+  [].slice.call(c.children).forEach(function (x) { if (x.classList.contains("hmG") || x.id === "hmB" || x.id === "hmBar") x.remove(); });
+  var adm = !!adminPin(), list = hbList(); if (!adm) HEDIT = false;
+  var B = hbBlocks(), groups = {}, keys = [], editing = HEDIT && adm;
+  for (var gi = 0; gi <= B.vis.length; gi++) { var kk = hbGapKey(gi, B); if (keys.indexOf(kk) < 0) keys.push(kk); }
+  list.forEach(function (it, i) { var k = hbKeyOf(it, B); (groups[k] = groups[k] || []).push(i); });
+  keys.forEach(function (k) {
+    var idx = groups[k] || []; if (!idx.length && !editing) return;
+    var g = d.createElement("div"); g.className = "hmG g-home" + (editing ? " hmE" : ""); g.__g = 1; g.setAttribute("data-k", k);
+    if (!idx.length) { var dz = d.createElement("span"); dz.className = "hmd"; dz.textContent = "⬇ drop a button here"; g.appendChild(dz); }
+    idx.forEach(function (i, pos) {
+      var it = list[i], cell = d.createElement("span"), b = d.createElement("button"), ic = d.createElement("span");
+      cell.className = "hmc"; cell.setAttribute("data-id", it.id); b.type = "button"; b.className = "hb"; ic.textContent = it.i || "🔗"; b.appendChild(ic); b.appendChild(d.createTextNode(it.l)); b.title = it.l;
+      b.onclick = function () { if (!HEDIT) runHome(it); };
+      if (editing) {
+        var hd = d.createElement("button"); hd.type = "button"; hd.className = "hbh"; hd.textContent = "⠿"; hd.title = "Drag to move"; hd.setAttribute("aria-label", "Drag to move"); hd.onpointerdown = function (e) { hbDrag(e, it.id, cell); }; cell.appendChild(hd);
+      }
+      cell.appendChild(b);
+      if (editing) {
+        var e = d.createElement("span"); e.className = "hbe";
+        function mk(txt, fn, dis) { var x = d.createElement("button"); x.type = "button"; x.textContent = txt; x.disabled = !!dis; x.onclick = fn; e.appendChild(x); }
+        var gx = keys.indexOf(k);
+        mk("↑", function () { hbStep(it.id, -1); }, pos === 0 && gx === 0); mk("↓", function () { hbStep(it.id, 1); }, pos === idx.length - 1 && gx === keys.length - 1);
+        mk("✏️", function () { hbEditor(i); });
+        mk("✕", function () { if (confirm("Remove the button “" + it.l + "”?")) { var n = list.slice(); n.splice(i, 1); hbSave(n); } });
+        cell.appendChild(e);
+      }
+      g.appendChild(cell);
+    });
+    hbPlace(g, k, c);
+  });
+  if (adm) {   // the two small admin buttons sit at the bottom of Home, so they never push the other parts down
+    var bar2 = d.createElement("div"); bar2.id = "hmBar"; bar2.className = "hbar g-home"; bar2.__g = 1; bar2.style.order = 9;
+    var sm = d.createElement("small"); sm.textContent = editing ? "🧩 Drag ⠿ to move a button, or press ↑ ↓" : "🧩 Home buttons"; bar2.appendChild(sm);
+    var add = d.createElement("button"); add.type = "button"; add.className = "p"; add.textContent = "➕ Add button"; add.onclick = function () { hbEditor(-1); };
+    var ed = d.createElement("button"); ed.type = "button"; ed.textContent = HEDIT ? "✔ Done editing" : "✏️ Edit buttons"; ed.onclick = function () { HEDIT = !HEDIT; hbRender(); };
+    bar2.appendChild(add); bar2.appendChild(ed); c.appendChild(bar2);
+  }
+}
+async function hbSave(list) {
+  var p = adminPin(); if (!p) { alert("Open the admin page once in this tab (it asks the admin PIN), then try again."); return false; }
+  var old = HB; HB = list; hbRender();
+  try {
+    var r = await (await fetch(SCRIPT_URL, { method: "POST", headers: { "Content-Type": "text/plain;charset=utf-8" }, body: JSON.stringify({ action: "home", pin: p, items: list }) })).json();
+    if (r && r.error === "pin") { try { sessionStorage.removeItem("pin"); } catch (e) {} throw new Error("Wrong PIN"); }
+    if (!r || !r.ok) throw new Error("The Google script does not have the Home buttons part yet (put the new code.gs in Apps Script and deploy a New version)");
+    HB = r.items || list; try { localStorage.setItem(HK, JSON.stringify(HB)); } catch (e) {} hbRender(); return true;
+  } catch (e) { HB = old; hbRender(); alert("Could not save: " + (e && e.message || e)); return false; }
+}
+function hbEditor(idx) {
+  var cur = idx >= 0 ? hbList()[idx] : { i: "", l: "", t: "item", v: "", nt: 0 };
+  var m = d.createElement("div"); m.className = "modal"; m.setAttribute("role", "dialog"); m.setAttribute("aria-modal", "true");
+  m.innerHTML = '<div class="mbox" style="text-align:left;max-height:92vh;overflow:auto"><h3 style="margin:0 0 8px">' + (idx >= 0 ? "✏️ Edit button" : "➕ New button") + '</h3>' +
+    '<label for="hbI">Icon (an emoji)</label><input id="hbI" maxlength="8" placeholder="e.g. 📄">' +
+    '<label for="hbL">Name on the button</label><input id="hbL" maxlength="40" placeholder="e.g. Math cover page">' +
+    '<label for="hbT">What does it open?</label><select id="hbT"><option value="item">A ready-made file / cover page (from Tools)</option><option value="url">A page, HTML file or link</option><option value="go">A tab of this site</option><option value="tool">A tool</option><option value="ai">The AI chat</option></select>' +
+    '<div id="hbV"></div>' +
+    (idx < 0 ? '<div class="tiny" style="margin-top:8px">The new button appears at the very top of Home. Then drag it (or press ↑ ↓) in ✏️ Edit buttons to put it where you want.</div>' : '') +
+    '<div class="errmsg hidden" id="hbE"></div><div style="margin-top:12px"><button class="p" id="hbS" type="button">Save</button> <button class="s" id="hbX" type="button">Cancel</button></div></div>';
+  d.body.appendChild(m);
+  var q = function (i) { return m.querySelector("#" + i); };
+  function opts(list, sel) { return list.map(function (x) { return '<option value="' + E(x[0]) + '"' + (x[0] === sel ? " selected" : "") + '>' + E(x[1]) + '</option>'; }).join(""); }
+  function paintV() {
+    var t = q("hbT").value, h = "", same = cur.t === t;
+    if (t === "item") { var L = toolsList(); if (same && cur.v && !L.some(function (x) { return x[0] === cur.v; })) L.push([cur.v, "(missing) " + cur.v]); h = '<label for="hbVv">Which file?</label><select id="hbVv">' + (L.length ? opts(L, same ? cur.v : "") : '<option value="">(no files in Tools yet)</option>') + '</select><div class="tiny">New cover pages are added in Tools with “✏️ Edit list” → “➕ Add to list”, then put here.</div>'; }
+    else if (t === "url") h = '<label for="hbVv">Page address</label><input id="hbVv" placeholder="mypage.html or https://…"><label style="display:flex;gap:8px;align-items:flex-start;margin-top:8px"><input type="checkbox" id="hbNt" style="width:auto;margin:3px 0 0"> <span>Open in a new browser tab (use this for Google Forms and other sites that cannot open inside this site)</span></label>';
+    else if (t === "go") h = '<label for="hbVv">Which tab?</label><select id="hbVv">' + opts(GO_NAMES, same ? cur.v : "") + '</select>';
+    else if (t === "tool") h = '<label for="hbVv">Which tool?</label><select id="hbVv">' + opts(TOOL_NAMES, same ? cur.v : "") + '</select>';
+    else h = '<div class="tiny" style="margin-top:6px">Opens the AI chat full screen.</div>';
+    q("hbV").innerHTML = h;
+    if (t === "url" && same) { q("hbVv").value = cur.v || ""; q("hbNt").checked = !!cur.nt; }
+  }
+  q("hbI").value = cur.i || ""; q("hbL").value = cur.l || ""; q("hbT").value = cur.t; paintV();
+  q("hbT").onchange = paintV;
+  function bad(t) { var e = q("hbE"); e.textContent = t; e.classList.remove("hidden"); }
+  q("hbX").onclick = function () { m.remove(); };
+  m.addEventListener("click", function (e) { if (e.target === m) m.remove(); });
+  q("hbS").onclick = async function () {
+    var t = q("hbT").value, l = q("hbL").value.trim(), v = q("hbVv") ? q("hbVv").value.trim() : ""; if (t === "url") v = hbUrl(v);
+    if (!l) { bad("Please type the name of the button."); q("hbL").focus(); return; }
+    if (t !== "ai" && !v) { bad(t === "url" ? "Please type the page address." : "Please choose something to open."); return; }
+    if (t === "url" && /^\s*(javascript|data|vbscript):/i.test(v)) { bad("This kind of address is not allowed."); return; }
+    var it = { id: idx >= 0 ? cur.id : "h" + Date.now().toString(36) + Math.random().toString(36).slice(2, 5), i: q("hbI").value.trim(), l: l, t: t, v: t === "ai" ? "" : v, nt: t === "url" && q("hbNt").checked ? 1 : 0, p: idx >= 0 ? (cur.p || "a:nOpen") : "top" };
+    var n = hbList().slice(); if (idx >= 0) n[idx] = it; else n.unshift(it);
+    if (n.length > 100) { bad("Too many buttons (100 is the most)."); return; }
+    this.disabled = true; this.textContent = "Saving…";
+    if (await hbSave(n)) m.remove(); else { this.disabled = false; this.textContent = "Save"; }
+  };
+  setTimeout(function () { try { q("hbL").focus(); } catch (e) {} }, 40);
+}
+/* ===== TOOLS FOLDERS: group files of the Tools list ("Ready-made files") into folders, e.g. "Deleted" for last semester's files.
+   Admin: ✏️ Edit list -> 📁 New folder, and 📁 Move on every file. A file inside a folder is not deleted, it just leaves the main list.
+   Saved in the Google Sheet (tab "ToolFolders") through code.gs, so every visitor sees the same folders. No code change needed. ===== */
+var tfst = d.createElement("style");
+tfst.textContent = ".tfold{margin:0 0 8px}.tfold>.tfh{width:100%}.tfold .tfh small{display:block}.tfb{margin:6px 0 4px 10px;padding-left:10px;border-left:3px solid var(--accent,#c9a0ff)}.tfb.tfc{display:none}.tfe{display:flex;gap:6px;flex-wrap:wrap;justify-content:flex-end;margin:4px 0 0}.tfm button.tfr{display:block;width:100%;margin:4px 0;padding:10px;text-align:left}";
+d.head.appendChild(tfst);
+var TF = null, TFK = "toolFolders", TFOPEN = {}, TFTH = {}, TFSEQ = 0, tfMO = null;
+try { TF = JSON.parse(localStorage.getItem(TFK) || "null"); } catch (e) {}
+var TF_DEFAULT = [{ id: "fdeleted", n: "Deleted", i: "🗑️", h: 1, items: ["exam-routine", "math-cover"] }];   // shown until the first time the admin changes the folders
+function tfList() { return Array.isArray(TF) ? TF : TF_DEFAULT; }
+function tfClone() { return JSON.parse(JSON.stringify(tfList())); }
+function tfBtn(txt, fn, dis) { var b = d.createElement("button"); b.type = "button"; b.className = "s"; b.textContent = txt; b.style.cssText = "padding:4px 10px;margin:0"; b.disabled = !!dis; b.onclick = fn; return b; }
+function tfNewId() { return "f" + Date.now().toString(36) + Math.random().toString(36).slice(2, 5); }
+function tfLoad() {
+  if (typeof SCRIPT_URL === "undefined") return;
+  fetch(SCRIPT_URL + "?tfold=1").then(function (r) { return r.json(); }).then(function (r) {
+    if (r && r.ok) { TF = r.items; try { localStorage.setItem(TFK, JSON.stringify(TF)); } catch (e) {} tfRender(); }
+  }).catch(function () {});
+}
+async function tfSave(list) {
+  var p = adminPin(); if (!p) { alert("Open the admin page once in this tab (it asks the admin PIN), then try again."); return false; }
+  var old = TF; TF = list; tfRender();
+  try {
+    var r = await (await fetch(SCRIPT_URL, { method: "POST", headers: { "Content-Type": "text/plain;charset=utf-8" }, body: JSON.stringify({ action: "tfold", pin: p, items: list }) })).json();
+    if (r && r.error === "pin") { try { sessionStorage.removeItem("pin"); } catch (e) {} throw new Error("Wrong PIN"); }
+    if (!r || !r.ok) throw new Error("The Google script does not have the Tools folders part yet (put the new code.gs in Apps Script and deploy a New version)");
+    TF = r.items || list; try { localStorage.setItem(TFK, JSON.stringify(TF)); } catch (e) {} tfRender(); return true;
+  } catch (e) { TF = old; tfRender(); alert("Could not save: " + (e && e.message || e)); return false; }
+}
+function tfAskFolder(cur) {
+  var n = prompt("Folder name", cur ? cur.n : ""); if (n === null || !n.trim()) return null;
+  var i = prompt("Icon (an emoji, empty = 📁)", cur ? cur.i : "📁"); if (i === null) return null;
+  return { n: n.trim().slice(0, 40), i: Array.from(i.trim() || "📁").slice(0, 4).join("") };
+}
+function tfNewFolder() { var a = tfAskFolder(null); if (!a) return; var L = tfClone(); L.push({ id: tfNewId(), n: a.n, i: a.i, h: 0, items: [] }); tfSave(L); }
+function tfMoveTo(oid, fid) {
+  var L = tfClone(); L.forEach(function (f) { f.items = f.items.filter(function (x) { return x !== oid; }); });
+  if (fid === "new") { var a = tfAskFolder(null); if (!a) return; var f = { id: tfNewId(), n: a.n, i: a.i, h: 0, items: [oid] }; TFOPEN[f.id] = true; L.push(f); }
+  else if (fid) { var t = L.filter(function (f) { return f.id === fid; })[0]; if (t) { t.items.push(oid); TFOPEN[fid] = true; } }
+  tfSave(L);
+}
+function tfPick(oid) {
+  var m = d.createElement("div"); m.className = "modal"; m.setAttribute("role", "dialog"); m.setAttribute("aria-modal", "true");
+  m.innerHTML = '<div class="mbox tfm" style="text-align:left;max-height:92vh;overflow:auto"><h3 style="margin:0 0 8px">📁 Move to…</h3><div id="tfL"></div><div style="margin-top:10px"><button class="s" id="tfX" type="button">Cancel</button></div></div>';
+  d.body.appendChild(m);
+  var here = tfMine(oid), L = m.querySelector("#tfL");
+  function row(txt, fid, on) { var b = d.createElement("button"); b.type = "button"; b.className = "s tfr"; b.textContent = txt + (on ? "  ✓" : ""); b.onclick = function () { m.remove(); if (!on) tfMoveTo(oid, fid); }; L.appendChild(b); }
+  row("📄 Main list (outside folders)", null, !here);
+  tfList().forEach(function (f) { row((f.i || "📁") + " " + f.n, f.id, here && here.id === f.id); });
+  row("➕ New folder…", "new", false);
+  m.querySelector("#tfX").onclick = function () { m.remove(); };
+  m.addEventListener("click", function (e) { if (e.target === m) m.remove(); });
+}
+function tfMine(oid) { var L = tfList(); for (var i = 0; i < L.length; i++) if (L[i].items.indexOf(oid) >= 0) return L[i]; return null; }
+function tfRender() {
+  var box = $("opts"); if (!box) return;
+  if (tfMO) tfMO.disconnect();
+  try { tfDo(box); } catch (e) { try { console.error(e); } catch (x) {} }
+  if (tfMO) tfMO.observe(box, { childList: true });
+}
+function tfDo(box) {
+  [].forEach.call(box.querySelectorAll("img.thumb[data-t]"), function (im) {   // a re-drawn list loses its small pictures: put them back
+    var k = im.getAttribute("data-t"), s = im.getAttribute("src");
+    if (s) TFTH[k] = s; else if (TFTH[k]) { im.src = TFTH[k]; im.hidden = false; }
+  });
+  var units = [];
+  [].forEach.call(box.querySelectorAll("button.opt[data-oid]"), function (b) {
+    if (b.__o == null) b.__o = TFSEQ++;
+    var c = b.nextElementSibling; if (!(c && c.tagName === "DIV" && !c.classList.contains("tfold") && c.firstElementChild && /^↑/.test(c.firstElementChild.textContent))) c = null;
+    units.push({ b: b, c: c, id: b.getAttribute("data-oid") });
+  });
+  units.sort(function (a, b) { return a.b.__o - b.b.__o; });
+  units.forEach(function (u) { u.b.remove(); if (u.c) u.c.remove(); });
+  [].forEach.call(box.querySelectorAll(".tfold"), function (f) { f.remove(); });
+  var bar = [].filter.call(box.children, function (x) { return x.tagName === "DIV" && x.querySelector("button") && /Edit list|Done editing/.test(x.textContent); }).pop() || null;
+  var edit = !!(bar && /Done editing/.test(bar.textContent)), adm = !!adminPin();
+  if (bar && edit && !bar.__nf) { bar.__nf = 1; bar.insertBefore(tfBtn("📁 New folder", tfNewFolder), bar.firstChild); }
+  var L = tfList(), inF = {}, folders = [];
+  function mv(c, id) { if (c && !c.__mv) { c.__mv = 1; c.appendChild(tfBtn("📁 Move", function () { tfPick(id); })); } }
+  L.forEach(function (f, fi) {
+    var mem = []; units.forEach(function (u) { if (!inF[u.id] && f.items.indexOf(u.id) >= 0) { inF[u.id] = 1; mem.push(u); } });
+    var el = d.createElement("div"); el.className = "tfold"; el.setAttribute("data-f", f.id);
+    if (f.h && !adm) el.style.display = "none";
+    var open = !!TFOPEN[f.id], hd = d.createElement("button"); hd.type = "button"; hd.className = "opt tfh";
+    hd.innerHTML = '<span class="tx"><b class="n">' + E(f.i || "📁") + '</b> ' + E(f.n) + '<small>' + mem.length + (mem.length === 1 ? " file" : " files") + (f.h ? " · hidden from students" : "") + " · tap to " + (open ? "close" : "open") + '</small></span>';
+    hd.onclick = function () { TFOPEN[f.id] = !TFOPEN[f.id]; tfRender(); };
+    el.appendChild(hd);
+    if (edit && adm) {
+      var ce = d.createElement("div"); ce.className = "tfe";
+      var swap = function (j) { var n = tfClone(), t = n[fi]; n[fi] = n[j]; n[j] = t; tfSave(n); };
+      ce.appendChild(tfBtn("↑", function () { swap(fi - 1); }, fi === 0)); ce.appendChild(tfBtn("↓", function () { swap(fi + 1); }, fi === L.length - 1));
+      ce.appendChild(tfBtn("✏️ Rename", function () { var a = tfAskFolder(f); if (!a) return; var n = tfClone(); n[fi].n = a.n; n[fi].i = a.i; tfSave(n); }));
+      ce.appendChild(tfBtn(f.h ? "👁 Show to students" : "🙈 Hide from students", function () { var n = tfClone(); n[fi].h = f.h ? 0 : 1; tfSave(n); }));
+      ce.appendChild(tfBtn("✕ Delete folder", function () { if (confirm("Delete the folder “" + f.n + "”?\n\nIts " + mem.length + " file(s) go back to the main list. Nothing is erased.")) { var n = tfClone(); n.splice(fi, 1); tfSave(n); } }));
+      el.appendChild(ce);
+    }
+    var body = d.createElement("div"); body.className = "tfb" + (open ? "" : " tfc");
+    mem.forEach(function (u) { body.appendChild(u.b); if (u.c) { mv(u.c, u.id); body.appendChild(u.c); } });
+    if (!mem.length) body.innerHTML = '<div class="tiny">Empty. In ✏️ Edit list, press 📁 Move on a file to put it here.</div>';
+    el.appendChild(body); folders.push(el);
+  });
+  var n = 0;
+  units.forEach(function (u) {
+    if (inF[u.id]) return;
+    var nn = u.b.querySelector(".n"); if (nn) nn.textContent = (++n) + ".";
+    box.insertBefore(u.b, bar); if (u.c) { mv(u.c, u.id); box.insertBefore(u.c, bar); }
+  });
+  folders.forEach(function (el) { box.insertBefore(el, bar); });
+}
+function tfInit() {
+  var box = $("opts"); if (!box) return;
+  tfMO = new MutationObserver(function () { tfRender(); });
+  tfRender(); tfLoad();
 }
 /* ----- switching views ----- */
 function setView(v) {
@@ -151,9 +543,9 @@ bar.addEventListener("click", function (e) { var b = e.target.closest("button[da
 var _show = window.show;
 if (typeof _show === "function") window.show = function (a) { var r = _show.apply(this, arguments); try { if (a && a[0] === "c1") { PREV = "print"; setView("print"); } else { d.body.classList.toggle("s1on", s1on()); mark(); } } catch (x) {} return r; };
 
-tag(); homeQuick(); toolsHead(); printHead(); tag();
+tag(); toolsHead(); printHead(); tag(); hbRender(); hbLoad(); tfInit();   /* homeQuick() (the 5 buttons in the middle of Home) is switched off: the Home buttons will become an editable list */
 PREV = "home"; d.body.setAttribute("data-v", "home");
-setInterval(function () { tag(); d.body.classList.toggle("s1on", s1on()); mark(); if (VIEW === "print" && s1on()) myPrints(); }, 1000);
+setInterval(function () { var am = !!adminPin(); if (!HD && (am !== lastAdm || (am && !$("hmBar")) || (hbList().length && !d.querySelector(".hmG")))) { lastAdm = am; hbRender(); } tag(); d.body.classList.toggle("s1on", s1on()); mark(); if (VIEW === "print" && s1on()) myPrints(); }, 1000);
 d.addEventListener("askid", function () { lastAuto = ""; if (VIEW === "print") myPrints(); });
 
 /* ===== BACK: a floating "← Back" pill on every page except Home + the browser's / phone's Back button works inside the site ===== */
@@ -169,10 +561,11 @@ function paintBack() { gb.style.display = canBack() ? "block" : "none"; }
 /* closes/steps back ONE layer; returns false when nothing is left to close (we are on Home) */
 function goBack() {
   var ov, m = d.querySelector(".tmenu"); if (m) { m.remove(); return true; }
+  if (d.querySelector(".sdw")) { closeDrawer(true); return true; }
   if ((ov = d.querySelector(".pxe")) && ov.querySelector('[data-a="close"]')) { ov.querySelector('[data-a="close"]').click(); return true; }
   if ((ov = $("peov")) && vis(ov)) { $("peClose").click(); return true; }
   if ($("spOv")) { click($("spClose")); return true; }
-  if ((ov = d.querySelector(".lbov,.edmo,.nmenu,.kpbox,.ak-mnu"))) { ov.remove(); return true; }
+  if ((ov = d.querySelector(".sfov,.lbov,.edmo,.nmenu,.kpbox,.ak-mnu"))) { ov.remove(); return true; }
   if (vis($("askWin"))) { click($("akX")); return true; }
   if ($("askBar") && vis($("askBar"))) { click($("abX")); return true; }
   if (d.querySelector(".nv:not(.hidden)")) { closeViewer(); return true; }
