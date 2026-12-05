@@ -317,7 +317,7 @@ function fetchMeta(){
   if(same)return;buildAll();FILES.forEach(eff);rebuildStrip();refreshAll()}).catch(function(){})}
 renderPins();renderOrg();fetchMeta();fetchTopics();
 /* Drive list arriving AFTER the page was built (slow phone / retry): add the files live, no refresh needed. drive-notes.js calls this. */
-window.__driveLate=function(d){if(!Array.isArray(d))return;var have={};d.forEach(function(f){have[f.p]=1});
+window.__driveLate=function(d){if(window.__lib&&window.__lib.on)return;if(!Array.isArray(d))return;var have={};d.forEach(function(f){have[f.p]=1});
  var keep=FILES.filter(function(f){return!f.dv&&!have[f.p]});
  d.forEach(function(f){var pn=parseName(f.p);f.nm=pn.nm;f.pr=pn.pr;f.sj=pn.sj;f.pn=pn.pn;f.c=catFor(f);f.dv=1;keep.push(f)});
  Array.prototype.splice.apply(FILES,[0,FILES.length].concat(keep));sortFiles();FILES.forEach(eff);rebuildStrip();refreshAll()};
@@ -481,38 +481,52 @@ function ordDlg(){var ids=ALL.filter(function(c){return c.id!==OTHERS.id}).map(f
  dragList(box,function(k){ids=k})}
 
 /* ----- FRONT-PAGE BUTTONS: a button that opens a subject (and a tab of it); own text, icon, text size; can be hidden; drag to reorder ----- */
-function fbList(){return((CFG&&CFG.fb)||[]).filter(function(x){return x&&x.c})}
-function openShortcut(b){if(!ALL.some(function(x){return x.id===b.c})){alert("This subject was removed.");return}
+function fbList(){return((CFG&&CFG.fb)||[]).filter(function(x){return x&&(x.c||x.lb)})}
+function lbInfo(id){var Lb=window.__lib;return Lb&&Lb.info?Lb.info(id):null}   // name + folder/file of a Notes (Drive) item, from library.js
+function scLbl(o){var c=ALL.filter(function(z){return z.id===o.c})[0];if(c)return c.label;var li=o.lb&&lbInfo(o.lb);return li?li.n:""}
+function openShortcut(b){if(b.lb){var Lb=window.__lib;if(Lb&&Lb.on&&Lb.goTo)Lb.goTo(b.lb);else alert("The Notes library is not ready yet. Try again in a moment.");return}
+ if(!ALL.some(function(x){return x.id===b.c})){alert("This subject was removed.");return}
  curCat=b.c;curSub=-1;q="";curExtra=null;var si=$("nSearch");if(si)si.value="";
  curTab=(b.t==="syl"&&infoForCat(b.c).length)?"syl":(b.t&&b.t.indexOf("tg:")===0&&tagsOf(b.c).indexOf(b.t.slice(3))>=0)?b.t:"files";render();show(["sn"])}
-function scEdit(b0,done){var b=b0||{i:"📍",n:"",c:(ALL[0]||{}).id,t:"",fs:0};
+function scEdit(b0,done){var b=b0||{i:"",n:"",c:(ALL[0]||{}).id,t:"",fs:0},Lb0=window.__lib,pk=null;
+ var mode=b.lb?"lb":(b0?"sub":(Lb0&&Lb0.on?"lb":"sub"));if(b.lb){var li0=lbInfo(b.lb);pk=li0?{id:b.lb,n:li0.n,f:li0.f}:{id:b.lb,n:"(not found)",f:1}}
  var ov=modal('<b>'+(b0?"✏️ Edit button":"➕ New front-page button")+'</b>'+
-  '<label>Opens subject<select id="sbC" class="edin">'+ALL.filter(function(x){return x.id!==OTHERS.id||count(x.id)}).map(function(x){return'<option value="'+x.id+'"'+(x.id===b.c?" selected":"")+">"+esc(x.icon+" "+x.label)+"</option>"}).join("")+'</select></label>'+
-  '<label>…and this tab<select id="sbT" class="edin"></select></label>'+
-  '<label>Button text (empty = subject name)<input id="sbN" class="edin" maxlength="30" value="'+esc(b.n||"")+'"></label>'+
-  '<label>Icon (empty = subject icon)<input id="sbI" class="edin" maxlength="6" value="'+esc(b.i||"")+'"></label>'+
+  '<label>Opens<select id="sbK" class="edin"><option value="lb"'+(mode==="lb"?" selected":"")+'>📂 A folder or file from Notes</option><option value="sub"'+(mode==="sub"?" selected":"")+'>📚 A subject (old way)</option></select></label>'+
+  '<div id="sbLbW"><button type="button" class="s" data-m="pick">📂 Choose folder or file…</button> <span id="sbLbN" class="tiny"></span></div>'+
+  '<div id="sbSubW"><label>Opens subject<select id="sbC" class="edin">'+ALL.filter(function(x){return x.id!==OTHERS.id||count(x.id)}).map(function(x){return'<option value="'+x.id+'"'+(x.id===b.c?" selected":"")+">"+esc(x.icon+" "+x.label)+"</option>"}).join("")+'</select></label>'+
+  '<label>…and this tab<select id="sbT" class="edin"></select></label></div>'+
+  '<label>Button text (empty = the folder / file / subject name)<input id="sbN" class="edin" maxlength="30" value="'+esc(b.n||"")+'"></label>'+
+  '<label>Icon (empty = the normal one)<input id="sbI" class="edin" maxlength="6" value="'+esc(b.i||"")+'"></label>'+
   '<label>Text size <input id="sbF" type="range" min="8" max="20" value="'+(b.fs||15)+'"><span style="font-weight:400"><input type="checkbox" id="sbF0"'+(b.fs?"":" checked")+'> default size</span></label>'+
   '<div class="edfoot"><button type="button" class="p" data-m="ok">💾 Save</button><button type="button" class="s" data-m="x">Cancel</button></div>',
-  function(a,ov){if(a!=="ok")return;var g=function(i){return ov.querySelector("#"+i)},c=g("sbC").value;if(!c)return;
-   ov.remove();done({c:c,t:g("sbT").value,n:cleanTag(g("sbN").value),i:(g("sbI").value||"").replace(/\|/g,"").trim().slice(0,6),fs:g("sbF0").checked?0:+g("sbF").value,h:b.h?1:0,id:b.id||"n"+Math.random().toString(36).slice(2,7)})});
+  function(a,ov){var g=function(i){return ov.querySelector("#"+i)};
+   if(a==="pick"){var Lb=window.__lib;if(!(Lb&&Lb.on&&Lb.pick)){alert("The Notes library is not ready yet. Try again in a moment.");return}
+    Lb.pick(function(r){pk=r;show1()});return}
+   if(a!=="ok")return;
+   var common={n:cleanTag(g("sbN").value),i:(g("sbI").value||"").replace(/\|/g,"").trim().slice(0,6),fs:g("sbF0").checked?0:+g("sbF").value,h:b.h?1:0,id:b.id||"n"+Math.random().toString(36).slice(2,7)};
+   if(g("sbK").value==="lb"){if(!pk){alert("Choose a folder or file first.");return}ov.remove();common.lb=pk.id;done(common);return}
+   var c=g("sbC").value;if(!c)return;
+   ov.remove();common.c=c;common.t=g("sbT").value;done(common)});
  var g=function(i){return ov.querySelector("#"+i)};
+ function show1(){var lb=g("sbK").value==="lb";g("sbLbW").style.display=lb?"":"none";g("sbSubW").style.display=lb?"none":"";g("sbLbN").textContent=pk?((pk.f?"📁 ":"📄 ")+pk.n):"nothing chosen yet";g("sbN").placeholder=pk&&lb?pk.n:""}
  function tabs(sel){var c=g("sbC").value,o='<option value="">📄 All notes</option>';if(infoForCat(c).length)o+='<option value="syl">📋 Topics</option>';
   tagsOf(c).forEach(function(t){o+='<option value="tg:'+esc(t)+'">🏷️ '+esc(t)+"</option>"});g("sbT").innerHTML=o;g("sbT").value=sel||""}
- g("sbC").onchange=function(){tabs("")};tabs(b.t);g("sbF").oninput=function(){g("sbF0").checked=false}}
+ g("sbK").onchange=show1;g("sbC").onchange=function(){tabs("")};tabs(b.t);g("sbF").oninput=function(){g("sbF0").checked=false};show1()}
 function fbKey(e){return String((e.keys&&e.keys[0])||e.cat||e.title||"").toLowerCase()}
 function fbSet(k){return((CFG&&CFG.fbs)||{})[k]||{}}
+var PREMADE_TOPICS=false;   // false = the front row "Topics" shows ONLY the buttons you made (each opens a Notes folder / file / subject)
 function fbAll(){   // every button of the front row "Topics": the topic buttons (one per subject) + your own shortcuts, in your order
  var I=window.NOTES_INFO||[],seen={},L=[],out=[];
  I.forEach(function(e,i){var k=fbKey(e),j=seen[k];if(j===undefined){seen[k]=L.length;L.push(i)}else if(/topics/i.test(e.title)&&!/topics/i.test(I[L[j]].title))L[j]=i});
- L.forEach(function(i){var e=I[i];if(!((e.items&&e.items.length)||e.table))return;var k="t:"+fbKey(e),st=fbSet(k),n0=String(e.title||"").replace(/\s*topics?\s*$/i,"")||(e.cat?labelOf(e.cat):"")||e.title||"Topics";out.push({k:k,kind:"t",ix:i,n0:n0,n:st.n||n0,fs:st.fs||0,h:st.h?1:0,pn:st.pn?1:0})});
- fbList().forEach(function(b,j){var c=ALL.filter(function(x){return x.id===b.c})[0];if(!c)return;out.push({k:"s:"+(b.id||j),kind:"s",j:j,b:b,n:b.n||c.label,i:b.i||"",fs:b.fs||0,h:b.h?1:0,pn:b.pn?1:0})});
+ if(PREMADE_TOPICS)L.forEach(function(i){var e=I[i];if(!((e.items&&e.items.length)||e.table))return;var k="t:"+fbKey(e),st=fbSet(k),n0=String(e.title||"").replace(/\s*topics?\s*$/i,"")||(e.cat?labelOf(e.cat):"")||e.title||"Topics";out.push({k:k,kind:"t",ix:i,n0:n0,n:st.n||n0,fs:st.fs||0,h:st.h?1:0,pn:st.pn?1:0})});
+ fbList().forEach(function(b,j){if(b.lb){var li=lbInfo(b.lb);out.push({k:"s:"+(b.id||j),kind:"s",j:j,b:b,n:b.n||(li?li.n:"Notes"),i:b.i||(li&&!li.f?"📄":"📁"),fs:b.fs||0,h:b.h?1:0,pn:b.pn?1:0});return}var c=ALL.filter(function(x){return x.id===b.c})[0];if(!c)return;out.push({k:"s:"+(b.id||j),kind:"s",j:j,b:b,n:b.n||c.label,i:b.i||"",fs:b.fs||0,h:b.h?1:0,pn:b.pn?1:0})});
  var o=(CFG&&CFG.fbo)||[];if(o.length){out.forEach(function(x,p){x.p=o.indexOf(x.k)<0?1000+p:o.indexOf(x.k)});out.sort(function(a,b){return a.p-b.p})}
  return out}
 function scDlg(){var E=fbAll().map(function(x){return jcopy(x)});
- var ov=modal('<b>📋 Edit the front-page buttons</b><div class="tiny">Hold ⠿ and drag to reorder · ✏️ change the text / size · 👁 hide from students · ➕ add a button that opens a subject or tab.</div><div id="scL"></div><div class="edfoot"><button type="button" class="s" data-m="add">➕ Add button</button><button type="button" class="p" data-m="ok">💾 Save</button><button type="button" class="s" data-m="x">Cancel</button><button type="button" class="s" data-m="rs">↺ Reset</button></div>',function(a,ov){
+ var ov=modal('<b>📋 Edit the front-page buttons</b><div class="tiny">Hold ⠿ and drag to reorder · ✏️ change the text / size · 👁 hide from students · ➕ add a button that opens a folder or file from Notes (or a subject).</div><div id="scL"></div><div class="edfoot"><button type="button" class="s" data-m="add">➕ Add button</button><button type="button" class="p" data-m="ok">💾 Save</button><button type="button" class="s" data-m="x">Cancel</button><button type="button" class="s" data-m="rs">↺ Reset</button></div>',function(a,ov){
   var p=a.split(":"),i=+p[1],x=E[i];
-  if(a==="add")scEdit(null,function(o){var c=ALL.filter(function(z){return z.id===o.c})[0];E.push({k:"s:"+o.id,kind:"s",b:o,n:o.n||(c?c.label:""),i:o.i,fs:o.fs,h:0});draw()});
-  else if(p[0]==="e"&&x){if(x.kind==="s")scEdit(x.b,function(o){x.b=o;var c=ALL.filter(function(z){return z.id===o.c})[0];x.n=o.n||(c?c.label:"");x.i=o.i;x.fs=o.fs;draw()});
+  if(a==="add")scEdit(null,function(o){var c=ALL.filter(function(z){return z.id===o.c})[0];E.push({k:"s:"+o.id,kind:"s",b:o,n:o.n||scLbl(o),i:o.i,fs:o.fs,h:0});draw()});
+  else if(p[0]==="e"&&x){if(x.kind==="s")scEdit(x.b,function(o){x.b=o;var c=ALL.filter(function(z){return z.id===o.c})[0];x.n=o.n||scLbl(o);x.i=o.i;x.fs=o.fs;draw()});
    else modal('<b>✏️ '+esc(x.n0)+'</b><label>Button text<input id="tbN" class="edin" maxlength="30" value="'+esc(x.n)+'"></label><label>Text size <input id="tbF" type="range" min="8" max="20" value="'+(x.fs||15)+'"><span style="font-weight:400"><input type="checkbox" id="tbF0"'+(x.fs?"":" checked")+'> default size</span></label><div class="edfoot"><button type="button" class="p" data-m="ok">OK</button><button type="button" class="s" data-m="x">Cancel</button></div>',function(a2,o2){if(a2!=="ok")return;x.n=cleanTag(o2.querySelector("#tbN").value)||x.n0;x.fs=o2.querySelector("#tbF0").checked?0:+o2.querySelector("#tbF").value;o2.remove();draw()}).querySelector("#tbF").oninput=function(){this.closest(".edbx").querySelector("#tbF0").checked=false}}
   else if(p[0]==="v"&&x){x.h=x.h?0:1;draw()}
   else if(p[0]==="d"&&x&&x.kind==="s"){E.splice(i,1);draw()}
@@ -564,7 +578,7 @@ function srcDlg(i){var id=curCat,cur=((CFG.src||{})[id]||[])[i];if(!cur)return;
 
 /* ----- Drive folders imported as notes (Apps Script: ?folder=ID lists the files, ?dfile=ID sends one file) ----- */
 var IMP_ST={},IMPQ={};
-function syncSources(){var want={};Object.keys((CFG&&CFG.src)||{}).forEach(function(sid){(CFG.src[sid]||[]).forEach(function(s){if(s&&s.id)want[sid+"|"+s.id]={sid:sid,id:s.id,t:s.t,at:s.at,an:s.an}})});
+function syncSources(){if(window.__lib&&window.__lib.on)return;var want={};Object.keys((CFG&&CFG.src)||{}).forEach(function(sid){(CFG.src[sid]||[]).forEach(function(s){if(s&&s.id)want[sid+"|"+s.id]={sid:sid,id:s.id,t:s.t,at:s.at,an:s.an}})});
  var n0=FILES.length;FILES=FILES.filter(function(f){return!f.fk||want[f.fk]});
  Object.keys(want).forEach(function(k){if(!FILES.some(function(f){return f.fk===k})&&!IMPQ[k]&&!IMP_ST[want[k].id])impLoad(want[k],k)});
  if(FILES.length!==n0){FILES.forEach(eff);rebuildStrip();renderPins();refreshAll()}}
@@ -1040,6 +1054,8 @@ __d("modal",function(){return modal},function(v){modal=v});
 __d("q",function(){return q},function(v){q=v});
 __d("refreshAll",function(){return refreshAll},function(v){refreshAll=v});
 __d("render",function(){return render},function(v){render=v});
+__d("bodyHtml",function(){return bodyHtml},function(v){bodyHtml=v});
+__d("cpBtn",function(){return cpBtn},function(v){cpBtn=v});
 })();
 /* keeps the second gradient colour (--accent2) and pink accent (--accent3) in step with the chosen theme, even if another file forgets to set them */
 (function(){var s=document.documentElement.style,busy=false;
@@ -1056,3 +1072,5 @@ __d("render",function(){return render},function(v){render=v});
 var stT=document.createElement("style");stT.textContent=".ntwrap{overflow-x:auto}.ntbl{width:100%;border-collapse:collapse;font-size:.95em}.ntbl th,.ntbl td{padding:6px 8px;border-bottom:1px solid rgba(128,128,128,.3);text-align:left;vertical-align:top}.ntbl th{color:var(--accent2,#8a4dff)}.ntbl td:last-child{font-weight:700;white-space:nowrap}.ntbl .nth td{font-weight:700;color:#d6339a;padding-top:12px;white-space:normal}.ntnote{font-size:.9em;opacity:.8;margin:2px 0 6px}";document.head.appendChild(stT);
 window.addEventListener("rolechange",function(){try{refreshAll()}catch(e){}});
 (function(){var s=document.createElement("style");s.textContent=".nf{border:2px solid color-mix(in srgb,var(--accent) 55%,#fff)!important}.nf.pr{border-left-color:var(--pc,var(--accent))!important;border-left-width:5px!important}.nchip{border:2px solid color-mix(in srgb,var(--accent) 45%,#fff)!important}";document.head.appendChild(s)})();
+/* the new Notes view (Drive folders). It stays asleep until the Script property FM_ON = 1 */
+(function(){try{var j=document.createElement("script");j.src="library.js?v="+(window.__V||Date.now());j.async=true;document.head.appendChild(j)}catch(e){}})();

@@ -460,7 +460,7 @@ const ASSET_FILES = {
 <div id="student">
  <h1>Utsob's note zone🥲</h1><p class="sub">Find all my notes here and routine, cover page too.</p>
  <div id="iab" class="handnote hidden"><div id="iabT"></div><div style="margin-top:8px"><button class="s" id="iabOpen">🌐 Open in browser</button> <button class="s" id="iabCopy">📋 Copy link</button></div></div>
- <div class="tabs"><button class="tab on" id="tabNew">📥 Get your file</button><button class="tab" id="tabMine">📋 Print status</button></div>
+ <div class="tabs"><button class="tab on" id="tabNew">📥 Get your file</button><button class="tab" id="tabMine">📋 Print status</button></div>   <!-- hidden by appnav.js (kept because app.js uses them); navigation = bottom bar: Home / Notes / Print / Tools -->
  <div class="card" id="s1"><b id="s1t">Which file do you want?</b><p class="note" id="modeHint" style="margin:4px 0 0"></p><div id="opts"></div>
   <div class="tiny" style="margin:14px 0 6px;font-weight:600">📤 Your own file</div>
   <div id="upBlock" class="upbox"><label class="dz" for="upPick">📤 <b>Upload your own file</b><small>PDF · Word · PowerPoint · photos · download it or get it printed</small></label><input type="file" id="upPick" class="hid" multiple accept=".pdf,.doc,.docx,.ppt,.pptx,.txt,image/*"></div>
@@ -522,10 +522,9 @@ const ASSET_FILES = {
 <script>
 /* Speed-up: everything below starts NOW, while app.js is still downloading the pictures (they used to be waited for one after the other).
    1) the extra scripts are PRELOADED in parallel (same ?v= stamp as the loader below, so they are still fresh on every visit)
-   2) drive-notes.js starts its Google Drive request right away, so the Notes button no longer waits for Drive after the pictures. */
+   (the old notes-list.js / drive-notes.js are retired: Notes now come from the Drive library, library.js) */
 window.__V=Date.now();
-["notes-list.js","drive-notes.js","mine.js","notes.js","notes-admin.js","notes-info.js","photos-pdf.js","pdf-edit.js","docx-pdf.js","kawaii-extras.js","ask-bear.js","auth.js","appnav.js"].forEach(function(f){var l=document.createElement("link");l.rel="preload";l.as="script";l.href=f+"?v="+window.__V;document.head.appendChild(l)});
-var __d=document.createElement("script");__d.src="drive-notes.js?v="+window.__V;document.head.appendChild(__d);
+["mine.js","notes.js","notes-admin.js","notes-info.js","photos-pdf.js","pdf-edit.js","docx-pdf.js","kawaii-extras.js","ask-bear.js","auth.js","appnav.js"].forEach(function(f){var l=document.createElement("link");l.rel="preload";l.as="script";l.href=f+"?v="+window.__V;document.head.appendChild(l)});
 </script>
 <script src="front-items.js?v=1"></script>
 <script src="app.js?v=4"></script>
@@ -535,7 +534,7 @@ var __d=document.createElement("script");__d.src="drive-notes.js?v="+window.__V;
    "Bridge" block at the end of app.js). So they are loaded here, one after the other and in this order, AFTER that.
    A missing file is reported in the console and skipped. */
 window.__appReady.then(function(){
- ["notes-list.js","mine.js","notes.js","notes-admin.js","photos-pdf.js","pdf-edit.js","docx-pdf.js","kawaii-extras.js","ask-bear.js","auth.js","seat-plan.js","visits.js","appnav.js"].reduce(function(p,f){return p.then(function(){return new Promise(function(done){
+ ["mine.js","notes.js","notes-admin.js","photos-pdf.js","pdf-edit.js","docx-pdf.js","kawaii-extras.js","ask-bear.js","auth.js","seat-plan.js","visits.js","appnav.js"].reduce(function(p,f){return p.then(function(){return new Promise(function(done){
   var s=document.createElement("script");s.src=f+"?v="+window.__V;s.onload=function(){(f==="notes-list.js"&&window.__driveMerge?window.__driveMerge():Promise.resolve()).then(done)};s.onerror=function(){console.error("Could not load "+f);done()};document.body.appendChild(s)})})},Promise.resolve())});
 </script>
 </body></html>

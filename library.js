@@ -1,0 +1,565 @@
+/* library.js : the NEW Notes view. The "My website notes" folder in Google Drive IS the library; this file shows it and (admin) changes Drive from the website.
+   Loaded by notes.js. It does NOTHING until the Script property FM_ON = 1 (code.gs answers "off" and the old Notes stays exactly as it was).
+   Folders:   a folder directly in the main folder = a SUBJECT button, a folder inside a subject = a TAB, deeper = a FOLDER card that opens on its own.
+              Each folder can be changed: Show as (subject / tab / folder / hidden) and "inside shows as". A Drive SHORTCUT shows the live contents of the folder it points to.
+   Settings:  saved in the "Lib" tab of your sheet by the Drive id of the item (a rename or move in Drive never loses them).
+   Files:     every file is also put into notes.js's FILES list (as "D/<id>.<ext>"), so the PDF viewer, Saved (star), pins and the Latest-notes strip keep working.
+   Admin:     rename, move, delete (to Drive's trash), new folder, shortcut, upload (no size limit, straight to Drive), order, icon, colour. Every action happens in Drive for real. */
+(function () {
+if (window.__lib) return;
+var C = window.__notesCtx;
+if (!C || typeof SCRIPT_URL === "undefined") return;
+var $ = function (i) { return document.getElementById(i); };
+var L = window.__lib = { on: false };
+var T = null, TX = {}, LIB = {}, IDX = {}, KIDS = {}, CNT = {}, root = "", ORIG = null, OLDOPEN = null, CK = "libCache";
+var S = { path: [], tab: "files", sel: {}, selMode: false, q: "" };
+
+function esc(t) { return String(t == null ? "" : t).replace(/[&<>"]/g, function (c) { return { "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]; }); }
+function pin() { try { return sessionStorage.getItem("pin") || ""; } catch (e) { return ""; } }
+function admin() { try { return !!pin() && sessionStorage.getItem("role") !== "viewer"; } catch (e) { return false; } }
+function get(q) { return fetch(SCRIPT_URL + "?" + q).then(function (r) { return r.json(); }); }
+function post(b) { return fetch(SCRIPT_URL, { method: "POST", body: JSON.stringify(b) }).then(function (r) { return r.json(); }); }
+function real(i) { return String(i).split("~")[0]; }
+function nat(a, b) { return String(a).localeCompare(String(b), undefined, { numeric: true, sensitivity: "base" }); }
+function lib(i) { return LIB[real(i)] || {}; }
+function name(i) { var n = IDX[i]; return n ? n.n : ""; }
+function mb(n) { return n >= 1048576 ? (n / 1048576).toFixed(1) + " MB" : Math.max(1, Math.round(n / 1024)) + " KB"; }
+function when(t) { return new Date(t).toLocaleDateString("en-GB", { day: "2-digit", month: "short", year: "numeric" }); }
+
+// ---------- data ----------
+function ord(n) { var o = lib(n.i).o; return typeof o === "number" ? o : 1e9; }
+function setData(t, items) {
+  T = t; LIB = items || {}; root = t.root; IDX = {}; KIDS = {}; CNT = {};
+  IDX[root] = { i: root, n: "Notes", f: 1 };
+  t.nodes.forEach(function (n) { IDX[n.i] = n; (KIDS[n.p] = KIDS[n.p] || []).push(n); });
+  Object.keys(KIDS).forEach(function (k) { KIDS[k].sort(function (a, b) { var x = ord(a), y = ord(b); return x !== y ? x - y : nat(a.n, b.n); }); });
+}
+function soleSemester(i) { var n = IDX[i]; if (!n || !n.f || n.p !== root) return false; var k = (KIDS[root] || []).filter(function (x) { return admin() || lib(x.i).as !== "hide"; }); return k.length === 1 && k[0].i === i; }
+var SEM = /^(\d+([._-]\d+)?|(sem(ester)?|term|year|yr|level|batch)\s*[-_.]?\s*\d+([._-]\d+)?)$/i;
+function semLike() { var k = (KIDS[root] || []).filter(function (x) { return x.f && (admin() || lib(x.i).as !== "hide"); }); return k.length > 1 && k.every(function (x) { return SEM.test(String(x.n).trim()); }); }   // automatic: 2 or more folders named like a semester
+function kidsRole() { return "folder"; }   // every folder is just a folder: you open it, and its folders are cards on the right
+function role() { return "folder"; }
+function hid(i) { var k = i, g = 0; while (k && k !== root && g++ < 30) { if (lib(k).as === "hide") return true; var n = IDX[k]; k = n ? n.p : null; } return false; }
+function count(i) {
+  if (CNT[i] !== undefined) return CNT[i];
+  var n = 0, adm = admin(); (KIDS[i] || []).forEach(function (k) { if (!adm && lib(k.i).as === "hide") return; n += k.f ? count(k.i) : 1; });
+  return (CNT[i] = n);
+}
+var MIME = { "application/pdf": "pdf", "video/mp4": "mp4", "image/jpeg": "jpg", "image/png": "png", "application/vnd.openxmlformats-officedocument.wordprocessingml.document": "docx", "application/vnd.openxmlformats-officedocument.presentationml.presentation": "pptx", "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet": "xlsx", "application/vnd.google-apps.document": "pdf", "application/vnd.google-apps.presentation": "pdf", "application/vnd.google-apps.spreadsheet": "pdf" };
+function ext(n) { var m = /\.([A-Za-z0-9]{1,5})$/.exec(n.n || ""); return m ? m[1].toLowerCase() : (MIME[n.m] || ""); }
+function fid(n) { return n.sc ? n.r : real(n.i); }
+function pOf(n) { var e = ext(n); return "D/" + fid(n) + (e ? "." + e : ""); }   // ends with the extension: the viewer decides what to do by it
+function disp(nm) { var b = String(nm).replace(/\.[^.]+$/, ""), m = /^(-?\d+)_(.+)$/.exec(b); if (!m) return b; var rest = m[2], k = rest.indexOf("_"); return (k > 0 && k < rest.length - 1 ? rest.slice(k + 1) : rest).trim() || b; }
+function viewable(p) { return /\.(pdf|jpe?g|png|webp|gif)$/i.test(p); }
+function driveUrl(n) { return n.f ? "https://drive.google.com/drive/folders/" + (n.sc ? n.r : real(n.i)) : "https://drive.google.com/file/d/" + encodeURIComponent(fid(n)) + "/view"; }
+function icon(n) { var e = ext(n); return e === "pdf" ? '<span class="npdf">PDF</span>' : /^(mp4|m4v|mov|webm|mkv|avi|3gp)$/.test(e) ? "🎬" : /^(mp3|wav|m4a|ogg|aac)$/.test(e) ? "🎧" : /^(jpe?g|png|webp|gif|bmp)$/.test(e) ? "🖼️" : /^(docx?|rtf)$/.test(e) ? "📝" : /^(pptx?)$/.test(e) ? "📊" : /^(xlsx?|csv)$/.test(e) ? "📈" : /^(zip|rar|7z)$/.test(e) ? "🗜️" : "📄"; }
+function pathText(i) { var a = [], k = i, g = 0; while (k && k !== root && g++ < 30) { a.unshift(name(k)); var n = IDX[k]; k = n ? n.p : null; } return a.join(" › "); }
+
+// ---------- the files go into notes.js's list (viewer, Saved, pins, Latest strip) ----------
+function feed() {
+  var out = [], seen = {}, adm = admin();
+  T.nodes.forEach(function (n) {
+    if (n.f) return; if (!adm && hid(n.i)) return;
+    var p = pOf(n); if (seen[p]) return; seen[p] = 1;
+    var b = String(n.n).replace(/\.[^.]+$/, ""), m = /^(-?\d+)_(.+)$/.exec(b);
+    out.push({ p: p, id: fid(n), x: 1, m: n.m || "", t: n.t || 0, s: n.s || 0, nm: disp(n.n), pr: m ? +m[1] : null, sj: "", pn: false, lib: 1 });
+  });
+  if (!ORIG) ORIG = C.FILES;
+  C.FILES = out; out.forEach(function (f) { C.eff(f); }); C.refreshAll();
+}
+
+// ---------- loading ----------
+function readCache() { try { var c = JSON.parse(localStorage.getItem(CK) || "null"); return c && c.tree && c.tree.nodes ? c : null; } catch (e) { return null; } }
+function writeCache() { try { localStorage.setItem(CK, JSON.stringify({ tree: T, lib: LIB, tx: TX })); } catch (e) {} }
+function load(fresh) {
+  var q = "tree=1" + (fresh && admin() ? "&fresh=1&pin=" + encodeURIComponent(pin()) : "");
+  return Promise.all([get(q), get("lib=1"), get("libtext=1").catch(function () { return null; })]).then(function (r) {
+    var t = r[0], l = r[1];
+    if (r[2] && r[2].ok) TX = r[2].items || {};
+    if (t && t.ok) { setData(t.tree, l && l.ok ? l.items : LIB); writeCache(); activate(); feed(); return true; }
+    if (t && t.error === "off") { off(); return false; }
+    throw new Error((t && t.error) || "No answer from the server.");
+  });
+}
+function off() { try { localStorage.removeItem(CK); } catch (e) {} if (!L.on) return; L.on = false; document.body.classList.remove("lbOn", "lbNotes"); if (ORIG) { C.FILES = ORIG; ORIG = null; C.refreshAll(); } if (OLDOPEN) $("nOpen").onclick = OLDOPEN; }
+function activate() {
+  if (L.on) return; L.on = true;
+  css(); document.body.classList.add("lbOn");
+  if (!$("lib")) { var d = document.createElement("div"); d.id = "lib"; $("sn").appendChild(d); d.addEventListener("click", onClick); d.addEventListener("input", onInput); }
+  OLDOPEN = $("nOpen").onclick; $("nOpen").onclick = L.open;
+  window.__driveLate = function () {};
+  var _s = window.show; window.show = function (ids) { _s(ids); document.body.classList.toggle("lbNotes", ids.indexOf("sn") >= 0); };
+}
+function visible() { var sn = $("sn"); return L.on && sn && !sn.classList.contains("hidden"); }
+L.open = function () {
+  S.path = []; S.tab = "files"; S.q = ""; S.selMode = false; S.sel = {}; autoSel();
+  window.show(["sn"]); paint();
+  var done = ""; try { done = sessionStorage.getItem("libFresh") || ""; } catch (e) {}
+  if (admin() && !done) { try { sessionStorage.setItem("libFresh", "1"); } catch (e) {} note("Reading Drive…"); load(true).then(function () { paint(); note("Up to date ✓"); }).catch(fail); }
+};
+
+L.back = function () {   // one step up inside Notes; false = already at the top (the caller then leaves Notes)
+  if (!visible()) return false;
+  if (S.selMode) { S.selMode = false; S.sel = {}; paint(); return true; }
+  if (S.q) { S.q = ""; paint(); return true; }
+  if (!S.path.length) return false;   // already at the top (Notes): the caller leaves Notes
+  S.path = S.path.slice(0, -1); S.tab = "files"; S.sel = {}; paint(); return true;
+};
+// ---------- what is shown ----------
+function cur() { return S.path.length ? S.path[S.path.length - 1] : root; }
+function view(x, plain) {
+  var v = { groups: [], subjects: [], tabs: [], cards: [], files: [] }, isS = x !== root && role(x) === "subject", adm = admin();
+  (KIDS[x] || []).forEach(function (k) {
+    if (lib(k.i).as === "hide" && !adm) return;
+    if (!k.f) { v.files.push(k); return; }   // (files are sorted by priority below)
+    var r = role(k.i);
+    if (r === "group" && !plain) v.groups.push(k); else if (r === "subject" && !plain) v.subjects.push(k); else if (r === "tab" && isS && !plain) v.tabs.push(k); else v.cards.push(k);
+  });
+  v.files.sort(function (a, b) { return prOf(a) - prOf(b); });   // ⭐ priority groups first (1 = most important), the rest keep their order
+  return v;
+}
+function prOf(n) { var f = C.fileOf ? C.fileOf(pOf(n)) : null; return f && f.pr != null ? f.pr : 1e9; }
+function shown() { var v = view(cur()); return S.tab !== "files" && v.tabs.some(function (t) { return t.i === S.tab; }) ? S.tab : cur(); }   // the folder whose files you see now (the selected tab, or this folder)
+function go(id) {
+  var a = [], k = id, g = 0; while (k && k !== root && g++ < 30) { a.unshift(k); var n = IDX[k]; k = n ? n.p : null; }
+  S.tab = "files"; S.q = "";
+  if (a.length > 1 && role(id) === "tab" && role(a[a.length - 2]) === "subject") { S.tab = id; a.pop(); }
+  S.path = a; S.sel = {}; autoSel(); a.concat(S.path).forEach(function (k) { if (role(k) === "group") { try { localStorage.setItem("notesGroup", k); } catch (e) {} } }); paint();
+}
+
+// ---------- drawing ----------
+function colFolder() { var ch = [root].concat(S.path), best = ""; ch.forEach(function (f) { if (kidsRole(f) === "subject" && view(f).subjects.length) best = f; }); return best; }   // the folder whose sub-folders are the subject buttons on the left (root, or any deeper folder set to "Subject buttons")
+function twoCol() { return sideList().length > 0; }
+function lastGroup() { try { return localStorage.getItem("notesGroup") || ""; } catch (e) { return ""; } }
+function autoSel() { for (var g = 0; g < 4; g++) { var gs = view(cur()).groups; if (gs.length) { var pk = gs.filter(function (x) { return x.i === lastGroup(); })[0] || gs[0]; S.path.push(pk.i); S.tab = "files"; continue; } var cf = colFolder(); if (!cf) return; var last = S.path.length ? S.path[S.path.length - 1] : root; if (last !== cf) return; var sb = view(cf).subjects; if (!sb.length) return; S.path.push(sb[0].i); S.tab = "files"; } }   // opening a container picks its first subject   // root's folders are subject buttons -> the old look: subject column on the left, content on the right
+var SIDEOFF = false; try { SIDEOFF = localStorage.getItem("notesSide") === "0"; } catch (e) {}
+var VMODE = "cmp"; try { if (localStorage.getItem("notesView") === "det") VMODE = "det"; } catch (e) {}
+function paint() {
+  if (!visible()) return; var el = $("lib");
+  el.innerHTML = '<div id="lbHead">' + headHtml() + '</div>' + groupsHtml() + togHtml() + '<div class="lbtwo' + (twoCol() ? "" : " lbone") + (SIDEOFF ? " lbcol" : "") + '"><div class="lbcats" id="lbCats">' + catsHtml() + '</div><div id="lbBody">' + bodyHtml() + '</div></div><div id="lbBar"></div>'; barHtml();
+}
+function renderBody() { var b = $("lbBody"); if (b) b.innerHTML = bodyHtml(); var c = $("lbCats"); if (c) c.innerHTML = catsHtml(); barHtml(); }
+function togHtml() { return twoCol() ? '<div class="lbtogrow"><button type="button" class="lbtog" data-a="side" aria-expanded="' + (!SIDEOFF) + '">' + (SIDEOFF ? "▶ Show list" : "◀ Hide list") + "</button></div>" : ""; }
+function grpFolder() { var best = ""; [root].concat(S.path).forEach(function (f) { if (view(f).groups.length) best = f; }); return best; }
+function groupsHtml() {   // the switcher row: one chip per group (semester); choosing one swaps the subject buttons on the left
+  var gf = grpFolder(); if (!gf) return "";
+  return '<div class="lbgrps">' + view(gf).groups.map(function (n) { var l = lib(n.i), st = l.co ? ' style="--c:' + esc(l.co) + '"' : "";
+    return '<div class="lbw lbgw"><button type="button" class="lbgrp' + (l.as === "hide" ? " dim" : "") + (S.path.indexOf(n.i) >= 0 ? " on" : "") + pick(n.i) + '" data-go="' + esc(n.i) + '" data-id="' + esc(n.i) + '"' + st + "><i>" + esc(l.ic || "🗂️") + "</i> " + esc(n.n) + "</button>" + more(n.i) + "</div>"; }).join("") + "</div>";
+}
+function sideFolder() { if (!S.path.length) return ""; var n = IDX[cur()]; return n ? n.p : ""; }   // the left list = the siblings of the open folder (so you can jump to another one at the same level)
+function sideList() {
+  var sf = sideFolder(), adm = admin(); if (!sf) return [];
+  return (KIDS[sf] || []).filter(function (k) { return k.f && (adm || lib(k.i).as !== "hide"); });
+}
+function catsHtml() { return sideList().map(subHtml).join(""); }
+function headHtml() {
+  var cr = ['<button type="button" class="lbc' + (S.path.length ? "" : " now") + '" data-a="crumb" data-k="-1">🏠 Notes</button>'];
+  S.path.forEach(function (id, k) { cr.push('<button type="button" class="lbc' + (k === S.path.length - 1 ? " now" : "") + '" data-a="crumb" data-k="' + k + '">' + esc(name(id)) + "</button>"); });
+  var h = '<div class="lbcrumb">' + cr.join('<span class="lbsep" aria-hidden="true">›</span>') + '<button type="button" class="lbb lbrf" data-a="refresh" title="Read Drive again" aria-label="Refresh">↻</button></div>';
+  h += '<input type="search" class="lbsrch" id="lbQ" placeholder="🔍 Search all notes…" autocomplete="off" value="' + esc(S.q) + '">';
+  if (admin()) h += '<div class="lbadm"><button type="button" data-a="manage">⚙ Manage</button><button type="button" data-a="upload">＋ Upload</button><button type="button" data-a="mkdir">＋ Folder</button><button type="button" data-a="link">🔗 Add link</button></div>';
+  return h;
+}
+function barHtml() {
+  var b = $("lbBar"); if (!b) return; var n = Object.keys(S.sel).filter(function (k) { return S.sel[k]; }).length;
+  b.innerHTML = S.selMode ? '<div class="lbsel"><b>' + n + " selected</b><button type=\"button\" data-a=\"selmove\">Move to…</button><button type=\"button\" data-a=\"selshort\">Shortcut to…</button><button type=\"button\" data-a=\"seldel\">Delete</button><button type=\"button\" data-a=\"selx\">Done</button></div>" : "";
+}
+function pick(i) { return S.selMode ? " lbpk" + (S.sel[i] ? " lbon" : "") : ""; }
+function more(i) { return admin() ? '<button type="button" class="lbm" data-m="' + esc(i) + '" aria-label="More">⋮</button>' : ""; }
+function subHtml(n) {
+  var l = lib(n.i), st = l.co ? ' style="--c:' + esc(l.co) + '"' : "";
+  return '<div class="lbw"><button type="button" class="lbsub' + (l.as === "hide" ? " dim" : "") + (S.path.indexOf(n.i) >= 0 ? " on" : "") + pick(n.i) + '" data-go="' + esc(n.i) + '" data-id="' + esc(n.i) + '"' + st + "><i>" + esc(l.ic || "📁") + "</i> " + esc(n.n) + (n.sc ? " 🔗" : "") + " <small>(" + count(n.i) + ")</small></button>" + more(n.i) + "</div>";
+}
+function cardHtml(n) {
+  var l = lib(n.i), st = l.co ? ' style="--c:' + esc(l.co) + '"' : "";
+  return '<div class="lbw"><button type="button" class="lbcard' + (l.as === "hide" ? " dim" : "") + pick(n.i) + '" data-go="' + esc(n.i) + '" data-id="' + esc(n.i) + '"' + st + "><i>" + esc(l.ic || "📁") + "</i> <b>" + esc(n.n) + (n.sc ? " 🔗" : "") + "</b> <small>(" + count(n.i) + ")</small></button>" + more(n.i) + "</div>";
+}
+function fileHtml(n, where) {
+  var p = pOf(n), ff = C.fileOf ? C.fileOf(p) : null, pf = ff && ff.pr != null ? ff.pr : 0, star = !!(window.__mine && window.__mine.has && window.__mine.has(p)), e = ext(n), dim = lib(n.i).as === "hide", E = e ? " (" + e.toUpperCase() + ")" : "", url = driveUrl(n), nm = disp(n.n);
+  var sub = [e.toUpperCase(), n.t ? when(n.t) : "", n.s ? mb(n.s) : ""].filter(Boolean).join(" · ") + (where ? " · " + where : "");
+  var dl = "https://drive.google.com/uc?export=download&id=" + encodeURIComponent(fid(n));
+  return '<div class="nfw lbr' + (admin() ? " lbA" : "") + (dim ? " dim" : "") + pick(n.i) + '" data-id="' + esc(n.i) + '"><button type="button" class="nft" data-more="1" title="Open / download…" aria-label="Show open and download buttons">⋯</button>' +
+    '<button type="button" class="nfs' + (star ? " on" : "") + '" data-star="' + esc(p) + '" aria-label="Save to My shortcuts">' + (star ? "★" : "☆") + '</button>' + more(n.i) +
+    '<a class="nf' + (pf ? " pr" : "") + '"' + (pf ? ' style="--pc:' + esc(C.pcol(pf)) + '" data-pr="' + pf + '"' : "") + ' target="_blank" rel="noopener" data-p="' + esc(p) + '" data-n="' + esc(nm) + '" href="' + esc(viewable(p) ? "#" : url) + '"><b>' + icon(n) + " " + esc(nm) + (n.sc ? " 🔗" : "") + "</b><small>" + esc(sub) + "</small></a>" +
+    '<div class="nfb">' + (viewable(p) ? '<a class="nfa nfv" target="_blank" rel="noopener" data-p="' + esc(p) + '" data-n="' + esc(nm) + '" href="#">📖 View here' + E + "</a>" : "") + '<a class="nfa" target="_blank" rel="noopener" href="' + esc(url) + '">↗ Open' + E + '</a><a class="nfa" target="_blank" rel="noopener" href="' + esc(dl) + '">⬇ Download' + E + '</a><button type="button" class="nfa" data-cp="' + esc(url) + '">🔗 Copy link</button></div></div>';
+}
+function filesBlock(files, where) {
+  if (!files.length) return "";
+  return '<div class="nview"><b>' + files.length + " file" + (files.length === 1 ? "" : "s") + '</b><span><button type="button" data-view="cmp" class="' + (VMODE === "cmp" ? "on" : "") + '">▦ Compact</button><button type="button" data-view="det" class="' + (VMODE === "det" ? "on" : "") + '">☰ Detailed</button></span></div><div class="nflist' + (VMODE === "cmp" ? " cmp" : "") + (where ? " qs" : "") + '">' + files.map(function (n) { return fileHtml(n, where ? pathText(n.p) : ""); }).join("") + "</div>";
+}
+function subjOf(i) { var k = i, g = 0; while (k && k !== root && g++ < 30) { if (role(k) === "subject") return k; var n = IDX[k]; k = n ? n.p : null; } return ""; }
+function viaLink(i) { var k = i, g = 0; while (k && k !== root && g++ < 30) { var n = IDX[k]; if (!n) return false; if (n.sc) return true; k = n.p; } return false; }   // true when the folder is a linked (shortcut) folder or is inside one
+function infoFor(i) { var ni = lib(i).ni; if (ni === "off" || (ni !== "on" && viaLink(i))) return [];   // per-folder switch (Manage > Tabs & text): on = always, off = never, empty = by name but not inside linked folders
+  var kw = String(name(i)).trim().toLowerCase(); return (window.NOTES_INFO || []).filter(function (e) { return (e.keys || []).some(function (k) { return String(k).toLowerCase() === kw; }) || String(e.cat || "").toLowerCase() === kw; }); }   // topics / complexity blocks of a subject (notes-info.js or typed on the website) found by the folder's name
+function infoBox(e) { var I = window.NOTES_INFO || []; return '<div class="nsyl nsylbcancel">' + (e.title ? "<b>" + (e.tab ? "⏱️ " : "📋 ") + esc(e.title) + "</b>" : "") + (C.cpBtn ? C.cpBtn('data-cpi="' + I.indexOf(e) + '"') : "") + (C.bodyHtml ? C.bodyHtml(e) : "") + "</div>"; }
+function txOf(i) { return TX[real(i)] || []; }
+function txHtml(s) {
+  var out = [], ul = false;
+  function inl(x) { return esc(x).replace(/\*\*(.+?)\*\*/g, "<b>$1</b>").replace(/(https?:\/\/[^\s<]+)/g, '<a href="$1" target="_blank" rel="noopener">$1</a>'); }
+  String(s || "").split(/\r?\n/).forEach(function (ln) {
+    var m = /^\s*[-•*]\s+(.*)$/.exec(ln), h = /^\s*#{1,3}\s+(.*)$/.exec(ln);
+    if (m) { if (!ul) { out.push("<ul>"); ul = true; } out.push("<li>" + inl(m[1]) + "</li>"); return; }
+    if (ul) { out.push("</ul>"); ul = false; }
+    if (h) out.push("<h4>" + inl(h[1]) + "</h4>"); else if (ln.trim()) out.push("<p>" + inl(ln) + "</p>");
+  });
+  if (ul) out.push("</ul>");
+  return out.join("");
+}
+function txBox(c) { return '<div class="nsyl lbtx">' + (admin() ? '<button type="button" class="lbtxe" data-a="txedit" data-k="' + esc(c.id) + '">✏️ Edit</button>' : "") + (c.t ? "<b>" + esc(c.t) + "</b>" : "") + txHtml(c.b) + "</div>"; }
+function bodyHtml() {
+  if (!T) return '<p class="lbnone">Loading…</p>';
+  if (S.q) return searchHtml();
+  var x = cur(), v = view(x), h = "", c = v, isS = x !== root, blocks = isS ? infoFor(x) : [], tops = blocks.filter(function (e) { return !e.tab; }), cxs = blocks.filter(function (e) { return e.tab; }), cust = isS ? txOf(x) : [];
+  if (v.subjects.length && !twoCol()) h += '<div class="lbsubs">' + v.subjects.map(subHtml).join("") + "</div>";
+  var own = v.files.length || v.cards.length;   // the subject's own files / folders: a "Files" tab exists ONLY when there are other tabs next to it
+  if (v.tabs.length || tops.length || cxs.length || cust.length) {
+    var first = v.tabs.length ? v.tabs[0].i : tops.length ? "__tp" : cxs.length ? "__cx" : "__x_" + cust[0].id;
+    var okT = (S.tab === "files" && own) || (S.tab === "__tp" && tops.length) || (S.tab === "__cx" && cxs.length) || cust.some(function (c) { return "__x_" + c.id === S.tab; }) || v.tabs.some(function (t) { return t.i === S.tab; });
+    if (!okT) S.tab = own ? "files" : first;
+    h += '<div class="lbtabs">' + (own ? '<button type="button" class="' + (S.tab === "files" ? "on" : "") + '" data-tab="files">📄 Files <small>(' + v.files.length + ")</small></button>" : "") +
+      v.tabs.map(function (t) { return '<button type="button" class="' + (S.tab === t.i ? "on" : "") + (lib(t.i).as === "hide" ? " dim" : "") + '" data-tab="' + esc(t.i) + '">' + esc(lib(t.i).ic ? lib(t.i).ic + " " : "") + esc(t.n) + " <small>(" + count(t.i) + ")</small></button>"; }).join("") +
+      (tops.length ? '<button type="button" class="' + (S.tab === "__tp" ? "on" : "") + '" data-tab="__tp">📋 Topics</button>' : "") + (cxs.length ? '<button type="button" class="' + (S.tab === "__cx" ? "on" : "") + '" data-tab="__cx">⏱️ ' + esc(cxs[0].lbl || "Complexity") + "</button>" : "") + cust.map(function (c) { return '<button type="button" class="' + (S.tab === "__x_" + c.id ? "on" : "") + '" data-tab="__x_' + esc(c.id) + '">📝 ' + esc(c.t || "Notes") + "</button>"; }).join("") + "</div>";
+    if (S.tab === "__tp") return h + tops.map(infoBox).join("");
+    if (S.tab === "__cx") return h + cxs.map(infoBox).join("");
+    var ct = cust.filter(function (c) { return "__x_" + c.id === S.tab; })[0]; if (ct) return h + txBox(ct);
+    if (S.tab !== "files") c = view(S.tab, true);
+  }
+  if (c.cards.length) h += '<div class="lbcards">' + c.cards.map(cardHtml).join("") + "</div>";
+  h += filesBlock(c.files, "");
+  if (c === v && S.tab === "files" && tops.length) h += tops.map(infoBox).join("");   // topics stay visible under the notes, like before
+  if ((!twoCol() ? !v.subjects.length : true) && !c.cards.length && !c.files.length && !(c === v && tops.length)) h += '<p class="lbnone">' + (twoCol() && !S.path.length ? "👈 Choose one on the left." : x === root ? "Nothing here yet." : "This folder is empty.") + (admin() ? " Use ⚙ Manage above." : "") + "</p>";
+  return h;
+}
+function searchHtml() {
+  var ws = S.q.toLowerCase().split(/\s+/).filter(Boolean), res = [], adm = admin();
+  T.nodes.forEach(function (n) { if (res.length >= 80) return; if (!adm && hid(n.i)) return; var nm = n.n.toLowerCase(); if (ws.every(function (w) { return nm.indexOf(w) >= 0; })) res.push(n); });
+  if (!res.length) return '<p class="lbnone">No notes match “' + esc(S.q) + "”.</p>";
+  var fo = res.filter(function (n) { return n.f; }), fi = res.filter(function (n) { return !n.f; });
+  return (fo.length ? '<div class="lbcards">' + fo.map(cardHtml).join("") + "</div>" : "") + filesBlock(fi, 1);
+}
+
+// ---------- clicks ----------
+function onInput(e) { if (e.target.id === "lbQ") { S.q = e.target.value.trim(); renderBody(); } }
+function onClick(e) {
+  var t = e.target, it = t.closest("[data-id]");
+  if (S.selMode && it && !t.closest(".lbm,.nfs")) { e.preventDefault(); e.stopPropagation(); var id = it.getAttribute("data-id"); S.sel[id] = !S.sel[id]; renderBody(); return; }
+  var vw = t.closest("[data-view]"); if (vw) { VMODE = vw.getAttribute("data-view"); try { localStorage.setItem("notesView", VMODE); } catch (x) {} var y = window.pageYOffset; renderBody(); window.scrollTo(0, y); return; }
+  var mo = t.closest("[data-more]"); if (mo) { var w = mo.closest(".nfw"); if (w) { var on = w.classList.toggle("open"); mo.textContent = on ? "▴" : "⋯"; } return; }
+  var m = t.closest("[data-m]"); if (m) { e.preventDefault(); itemMenu(m.getAttribute("data-m")); return; }
+  var g = t.closest("[data-go]"); if (g) { go(g.getAttribute("data-go")); return; }
+  var tb = t.closest("[data-tab]"); if (tb) { S.tab = tb.getAttribute("data-tab"); renderBody(); return; }
+  var a = t.closest("[data-a]"); if (!a) return; var k = a.getAttribute("data-a");
+  if (k === "up") { if (!L.back()) $("nBack").click(); }
+  else if (k === "crumb") { var ck = +a.getAttribute("data-k"); S.path = S.path.slice(0, ck + 1); S.tab = "files"; S.q = ""; S.sel = {}; if (ck >= 0 || view(root).groups.length) autoSel(); paint(); }
+  else if (k === "side") { SIDEOFF = !SIDEOFF; try { localStorage.setItem("notesSide", SIDEOFF ? "0" : "1"); } catch (x) {} var tw = document.querySelector("#lib .lbtwo"); if (tw) tw.classList.toggle("lbcol", SIDEOFF); a.textContent = SIDEOFF ? "▶ Show list" : "◀ Hide list"; a.setAttribute("aria-expanded", String(!SIDEOFF)); }
+  else if (k === "refresh") { note("Reading Drive…"); load(true).then(function () { paint(); note("Up to date ✓"); }).catch(fail); }
+  else if (!admin()) return;
+  else if (k === "txedit") txEdit(cur(), a.getAttribute("data-k"));
+  else if (k === "manage") manageMenu(shown());
+  else if (k === "link") linkDlg(shown());
+  else if (k === "upload") pickFiles(shown());
+  else if (k === "mkdir") mkdir(shown());
+  else if (k === "select") { S.selMode = !S.selMode; S.sel = {}; paint(); }
+  else if (k === "folder") folderMenu(shown());
+  else if (k === "selx") { S.selMode = false; S.sel = {}; paint(); }
+  else if (k === "selmove") moveDlg(selected());
+  else if (k === "selshort") shortDlg(selected());
+  else if (k === "seldel") del(selected());
+}
+function adminDlg(fn) {   // opens a dialog of notes-admin.js (e.g. the ⭐ Priority order board) and repaints when it is closed
+  var A = window.__notesAdmin; if (!A || !A[fn]) { note("notes-admin.js is not loaded.", 1); return; }
+  A[fn](); var t = setInterval(function () { if (!document.querySelector(".edmo")) { clearInterval(t); paint(); } }, 400);
+}
+function driveId(u) { u = String(u || "").trim(); var m = /\/(?:folders|d)\/([\w-]{10,})/.exec(u) || /[?&]id=([\w-]{10,})/.exec(u) || /^([\w-]{20,})$/.exec(u); return m ? m[1] : ""; }
+function linkDlg(x) {   // paste a Drive link (file or folder): it is added INSIDE the folder you are in
+  var u = prompt("Paste the Google Drive link (file or folder).\nIt will be added in “" + (x === root ? "Notes" : name(x)) + "”."); if (!u) return;
+  var id = driveId(u); if (!id) { note("That is not a Drive link.", 1); return; }
+  note("Adding link…"); fm("shortcut", { target: id, parent: x }).then(changed).then(function () { note("Link added ✓"); }).catch(fail);
+}
+function manageMenu(x) {   // grouped: Add · Organize · This folder
+  var it = [], isRoot = x === root, n = IDX[x];
+  it.push(["Add"]);
+  it.push(["＋ Upload files here", function () { pickFiles(x); }]);
+  it.push(["＋ New folder here", function () { mkdir(x); }]);
+  it.push(["🔗 Add a Drive link here", function () { linkDlg(x); }]);
+  it.push(["Organize"]);
+  it.push([S.selMode ? "✖ Stop selecting" : "☑ Select several (move, shortcut, delete)", function () { S.selMode = !S.selMode; S.sel = {}; paint(); }]);
+  it.push(["↕ Change the order here", function () { reorder(x); }]);
+  it.push(["⭐ Priority colours", function () { adminDlg("prioDlg"); }]);
+  if (!isRoot) {
+    it.push(["This folder"]);
+    it.push(["✏️ Rename", function () { rename(x); }]);
+    it.push(["📝 Tabs & text on this folder…", function () { txMenu(cur()); }]);
+    it.push(["🎨 Icon & colour", function () { sheet("“" + name(x) + "”", [["Icon…", function () { iconAsk(x); }], ["Colour…", function () { colourAsk(x); }]]); }]);
+    it.push([lib(x).as === "hide" ? "👁 Show to students" : "🙈 Hide from students", function () { setLib([{ id: x, set: { as: lib(x).as === "hide" ? null : "hide" } }]).then(function () { feed(); paint(); }).catch(fail); }]);
+    it.push(["📂 Move this folder…", function () { moveDlg([x]); }]);
+    it.push(["↗ Open in Drive", function () { window.open("https://drive.google.com/drive/folders/" + (n.sc ? n.r : real(x)), "_blank"); }]);
+    it.push(["🗑 Delete this folder…", function () { del([x]); }, "lbred"]);
+  } else it.push(["↗ Open Notes in Drive", function () { window.open("https://drive.google.com/drive/folders/" + x, "_blank"); }]);
+  it.push(["↻ Refresh from Drive", function () { note("Reading Drive…"); load(true).then(function () { paint(); note("Up to date ✓"); }).catch(fail); }]);
+  sheet("⚙ Manage · " + (isRoot ? "Notes" : name(x)), it);
+}
+function selected() { return Object.keys(S.sel).filter(function (k) { return S.sel[k] && IDX[k]; }); }
+
+// ---------- small windows ----------
+function closeSheet() { var o = $("lbSheet"); if (o) o.remove(); }
+function sheet(title, items) {
+  closeSheet(); var o = document.createElement("div"); o.className = "lbov"; o.id = "lbSheet";
+  o.innerHTML = '<div class="lbsheet"><b>' + esc(title) + "</b>" + items.map(function (it, i) { if (!it[1]) return '<div class="lbhd">' + esc(it[0]) + "</div>"; return '<button type="button" data-i="' + i + '"' + (it[2] ? ' class="' + it[2] + '"' : "") + ">" + esc(it[0]) + "</button>"; }).join("") + '<button type="button" data-i="x" class="lbcancel">Cancel</button></div>';
+  o.addEventListener("click", function (e) { var b = e.target.closest("button"); if (e.target === o || (b && b.getAttribute("data-i") === "x")) { closeSheet(); return; } if (!b) return; var f = items[+b.getAttribute("data-i")]; closeSheet(); if (f && f[1]) f[1](); });
+  document.body.appendChild(o);
+}
+var NT = 0;
+function note(t, bad) { var d = $("lbNote"); if (!d) { d = document.createElement("div"); d.id = "lbNote"; document.body.appendChild(d); } d.textContent = t; d.className = "show" + (bad ? " bad" : ""); clearTimeout(NT); NT = setTimeout(function () { d.className = ""; }, bad ? 6000 : 2500); }
+function fail(e) { note("⚠️ " + ((e && e.message) || e || "Something went wrong."), 1); }
+
+// ---------- admin actions (they happen in Drive for real) ----------
+function fm(op, a) { return post(Object.assign({ action: "fm", pin: pin(), op: op }, a)).then(function (r) { if (!r || !r.ok) throw new Error(r && r.error === "pin" ? "The admin PIN was not accepted." : r && r.error === "off" ? "The new library is switched off (Script property FM_ON)." : (r && r.error) || "No answer from the server."); return r; }); }
+function setLib(rows) {
+  rows.forEach(function (rw) { var id = real(rw.id), c = LIB[id] || (LIB[id] = {}); Object.keys(rw.set).forEach(function (k) { var v = rw.set[k]; if (v === null || v === "" || v === false) delete c[k]; else c[k] = v === true ? 1 : v; }); if (!Object.keys(c).length) delete LIB[id]; });
+  CNT = {}; writeCache();
+  return post({ action: "lib", pin: pin(), rows: rows }).then(function (r) { if (!r || !r.ok) throw new Error(r && r.error === "pin" ? "The admin PIN was not accepted." : (r && r.error) || "Could not save."); });
+}
+function changed() { return load(true).then(function () { CNT = {}; S.sel = {}; S.selMode = false; paint(); }); }
+function rename(id) { var n = IDX[id], v = prompt("New name", n.n); if (v == null || !v.trim() || v === n.n) return; note("Renaming…"); fm("rename", { id: id, name: v }).then(changed).then(function () { note("Renamed ✓"); }).catch(fail); }
+function del(ids) {
+  if (!ids.length) return; var one = ids.length === 1 ? "“" + name(ids[0]) + "”" : ids.length + " items", fold = ids.some(function (i) { return IDX[i] && IDX[i].f; });
+  if (!confirm("Delete " + one + (fold ? " and everything inside" : "") + "?\nIt goes to Drive's trash, so you can bring it back from there for about 30 days.")) return;
+  note("Deleting…"); fm("trash", { ids: ids }).then(changed).then(function () { note("Moved to Drive's trash ✓"); }).catch(fail);
+}
+function mkdir(parent) { var v = prompt("Name of the new folder"); if (!v || !v.trim()) return; note("Creating…"); fm("mkdir", { parent: parent, name: v }).then(changed).then(function () { note("Folder created ✓"); }).catch(fail); }
+function moveDlg(ids) { if (!ids.length) return; folderPicker("Move " + (ids.length === 1 ? "“" + name(ids[0]) + "”" : ids.length + " items") + " to…", ids, function (to) { note("Moving…"); fm("move", { ids: ids, to: to }).then(changed).then(function () { note("Moved ✓"); }).catch(fail); }); }
+function shortDlg(ids) {
+  if (!ids.length) return;
+  folderPicker("Add a shortcut to " + (ids.length === 1 ? "“" + name(ids[0]) + "”" : ids.length + " items") + " in…", [], function (to) {
+    note("Adding shortcut…"); var p = Promise.resolve(); ids.forEach(function (id) { p = p.then(function () { return fm("shortcut", { target: IDX[id].sc ? IDX[id].r : real(id), parent: to }); }); });
+    p.then(changed).then(function () { note("Shortcut added ✓"); }).catch(fail);
+  });
+}
+function folderPicker(title, exclude, cb) {
+  var sel = root, flat = [], ex = {}; exclude.forEach(function (i) { ex[i] = 1; });
+  (function walk(id, d) { (KIDS[id] || []).forEach(function (k) { if (!k.f || ex[k.i]) return; flat.push({ n: k, d: d }); walk(k.i, d + 1); }); })(root, 1);
+  var o = document.createElement("div"); o.className = "lbov"; o.id = "lbPick";
+  function draw() {
+    o.innerHTML = '<div class="lbsheet lbwide"><b>' + esc(title) + '</b><div class="lbpick"><button type="button" class="' + (sel === root ? "on" : "") + '" data-f="' + esc(root) + '">📚 Notes (main folder)</button>' + flat.map(function (f) { return '<button type="button" class="' + (sel === f.n.i ? "on" : "") + '" style="padding-left:' + (12 + f.d * 16) + 'px" data-f="' + esc(f.n.i) + '">' + (f.n.sc ? "🔗" : "📁") + " " + esc(f.n.n) + "</button>"; }).join("") + '</div><div class="lbrow"><button type="button" data-k="new">＋ New folder here</button><button type="button" class="p" data-k="ok">Choose “' + esc(sel === root ? "Notes" : name(sel)) + '”</button><button type="button" data-k="x">Cancel</button></div></div>';
+  }
+  draw();
+  o.addEventListener("click", function (e) {
+    var f = e.target.closest("[data-f]"), k = e.target.closest("[data-k]");
+    if (f) { sel = f.getAttribute("data-f"); draw(); return; }
+    if (e.target === o || (k && k.getAttribute("data-k") === "x")) { o.remove(); return; }
+    if (k && k.getAttribute("data-k") === "ok") { o.remove(); cb(sel); }
+    if (k && k.getAttribute("data-k") === "new") { var v = prompt("Name of the new folder"); if (!v || !v.trim()) return; note("Creating…"); fm("mkdir", { parent: sel, name: v }).then(function (r) { return load(true).then(function () { flat = []; (function walk(id, d) { (KIDS[id] || []).forEach(function (q) { if (!q.f || ex[q.i]) return; flat.push({ n: q, d: d }); walk(q.i, d + 1); }); })(root, 1); sel = r.id; draw(); note("Folder created ✓"); }); }).catch(fail); }
+  });
+  document.body.appendChild(o);
+}
+function txMenu(id) {   // your own tabs / texts on a folder + the switch for the built-in Topics / Complexity
+  if (id === root) { note("Open a folder first.", 1); return; }
+  var it = [["Your own tabs on “" + name(id) + "”"]], ni = lib(id).ni || "";
+  txOf(id).forEach(function (c) { it.push(["✏️ " + (c.t || "(no title)"), function () { txEdit(id, c.id); }]); });
+  it.push(["＋ Add a tab or text", function () { txEdit(id, null); }]);
+  it.push(["Built-in Topics / Complexity (found by the folder name)"]);
+  [["", "Automatic (by name, but not inside linked folders)"], ["on", "Always show here"], ["off", "Never show here"]].forEach(function (o) {
+    it.push([(ni === o[0] ? "✓ " : "") + o[1], function () { setLib([{ id: id, set: { ni: o[0] || null } }]).then(function () { paint(); }).catch(fail); }]);
+  });
+  sheet("📝 Tabs & text · " + name(id), it);
+}
+function txEdit(id, tid) {
+  var list = txOf(id).slice(), idx = -1;
+  list.forEach(function (c, i) { if (c.id === tid) idx = i; });
+  var cu = idx >= 0 ? list[idx] : { id: "t" + Date.now().toString(36), t: "", b: "" };
+  closeSheet(); var old = $("lbTx"); if (old) old.remove();
+  var o = document.createElement("div"); o.className = "lbov"; o.id = "lbTx";
+  o.innerHTML = '<div class="lbsheet lbwide"><b>' + (idx >= 0 ? "Edit tab" : "New tab") + " · " + esc(name(id)) + '</b><input type="text" maxlength="60" placeholder="Tab title (e.g. Syllabus, Exam tips)" value="' + esc(cu.t) + '"><textarea placeholder="Write here. Start a line with “- ” for a bullet and “## ” for a heading. Links become clickable by themselves."></textarea><div class="lbrow">' + (idx >= 0 ? '<button type="button" data-k="del" class="lbred">🗑 Delete</button>' : "") + '<button type="button" data-k="x">Cancel</button><button type="button" class="p" data-k="ok">Save</button></div></div>';
+  o.querySelector("textarea").value = cu.b;
+  o.addEventListener("click", function (e) {
+    var k = e.target.closest("[data-k]"), kk = k && k.getAttribute("data-k");
+    if (e.target === o || kk === "x") { o.remove(); return; }
+    if (kk !== "ok" && kk !== "del") return;
+    var title = o.querySelector("input").value.trim(), body = o.querySelector("textarea").value, next = list.slice();
+    if (kk === "ok" && !title && !body.trim()) { note("Type a title or some text first.", 1); return; }
+    if (kk === "del") { if (!confirm("Delete this tab?")) return; next.splice(idx, 1); }
+    else { cu = { id: cu.id, t: title || "Notes", b: body }; if (idx >= 0) next[idx] = cu; else next.push(cu); }
+    o.remove(); txSave(id, next, kk === "del" ? "" : cu.id);
+  });
+  document.body.appendChild(o);
+}
+function txSave(id, tabs, openId) {
+  note("Saving…");
+  post({ action: "libtext", pin: pin(), id: id, tabs: tabs }).then(function (r) {
+    if (!r || !r.ok) throw new Error(r && r.error === "pin" ? "The admin PIN was not accepted." : r && r.error === "action" ? "code.gs is not updated yet: paste the new code.gs and deploy a new version." : (r && r.error) || "Could not save.");
+    var k = real(id); if (tabs.length) TX[k] = tabs; else delete TX[k];
+    writeCache(); S.tab = openId ? "__x_" + openId : "files"; paint(); note("Saved ✓");
+  }).catch(fail);
+}
+// ---------- used by the front page "Topics" buttons (notes.js): name of an item, open it, choose one ----------
+L.info = function (id) { var n = IDX[id]; return n ? { n: n.f ? n.n : disp(n.n), f: !!n.f } : null; };
+L.goTo = function (id) {   // a folder opens in Notes; a file opens in the viewer (or in Drive when it cannot be shown here)
+  var n = IDX[id]; if (!T || !n) { note("That folder or file is not in Notes (any more).", 1); return; }
+  window.show(["sn"]);
+  if (n.f) { go(id); return; }
+  go(n.p);
+  var p = pOf(n);
+  if (viewable(p)) setTimeout(function () { var a = document.createElement("a"); a.className = "nfv"; a.href = "#"; a.style.display = "none"; a.setAttribute("data-p", p); a.setAttribute("data-n", disp(n.n)); document.body.appendChild(a); a.click(); a.remove(); }, 0);
+  else window.open(driveUrl(n), "_blank");
+};
+L.pick = function (cb) {   // a small tree of Notes: tap a folder or a file, then Choose -> cb({id, n, f})
+  if (!T) { note("Notes are still loading, try again in a moment.", 1); return; }
+  var open = {}, sel = "", o = document.createElement("div"); o.className = "lbov"; o.id = "lbPk2";
+  function rows(id, d, out) {
+    (KIDS[id] || []).forEach(function (k) {
+      var isF = !!k.f, hasKids = isF && (KIDS[k.i] || []).length;
+      out.push('<div class="lbpr" style="padding-left:' + (4 + d * 16) + 'px">' + (hasKids ? '<button type="button" class="lbpt" data-t="' + esc(k.i) + '">' + (open[k.i] ? "▾" : "▸") + "</button>" : '<span class="lbpt"></span>') + '<button type="button" class="lbpn' + (sel === k.i ? " on" : "") + '" data-f="' + esc(k.i) + '">' + (isF ? (k.sc ? "🔗 " : "📁 ") : "📄 ") + esc(isF ? k.n : disp(k.n)) + "</button></div>");
+      if (isF && open[k.i]) rows(k.i, d + 1, out);
+    });
+  }
+  function draw() {
+    var out = [], old = o.querySelector(".lbpick"), top = old ? old.scrollTop : 0; rows(root, 0, out);
+    o.innerHTML = '<div class="lbsheet lbwide"><b>Choose a folder or file</b><div class="lbpick">' + (out.join("") || '<p class="lbnone">Nothing in Notes yet.</p>') + '</div><div class="lbrow"><button type="button" data-k="x">Cancel</button><button type="button" class="p" data-k="ok">Choose</button></div></div>';
+    o.querySelector(".lbpick").scrollTop = top;
+  }
+  o.addEventListener("click", function (e) {
+    var t = e.target.closest("[data-t]"), f = e.target.closest("[data-f]"), k = e.target.closest("[data-k]");
+    if (t) { var i = t.getAttribute("data-t"); open[i] = !open[i]; draw(); return; }
+    if (f) { sel = f.getAttribute("data-f"); draw(); return; }
+    if (e.target === o || (k && k.getAttribute("data-k") === "x")) { o.remove(); return; }
+    if (k && k.getAttribute("data-k") === "ok") { if (!sel || !IDX[sel]) { note("Tap a folder or a file first.", 1); return; } var n = IDX[sel]; o.remove(); cb({ id: sel, n: n.f ? n.n : disp(n.n), f: !!n.f }); }
+  });
+  draw(); document.body.appendChild(o);
+};
+function showAs(id) {
+  var cur = lib(id).as || "", opts = [["group", "A group you switch to (e.g. a semester)"], ["subject", "A subject button (left side)"], ["folder", "A folder you open"], ["hide", "Hidden from students"]];
+  sheet("Show “" + name(id) + "” as", opts.map(function (o) { return [(cur === o[0] ? "✓ " : "") + o[1], function () { setLib([{ id: id, set: { as: o[0] } }]).then(function () { paint(); }).catch(fail); }]; }).concat([[(cur ? "" : "✓ ") + "Automatic (by where it is)", function () { setLib([{ id: id, set: { as: null } }]).then(function () { paint(); }).catch(fail); }]]));
+}
+function kidsAs(id) {
+  var cur = lib(id).ka || "", opts = [["group", "Groups (a switcher, e.g. semesters: each shows its own subjects)"], ["subject", "Subject buttons (left side)"], ["folder", "Folders"]];
+  sheet("Folders inside “" + name(id) + "” show as", opts.map(function (o) { return [(cur === o[0] ? "✓ " : "") + o[1], function () { setLib([{ id: id, set: { ka: o[0] } }]).then(function () { paint(); }).catch(fail); }]; }).concat([[(cur ? "" : "✓ ") + "Automatic", function () { setLib([{ id: id, set: { ka: null } }]).then(function () { paint(); }).catch(fail); }]]));
+}
+function iconAsk(id) { var v = prompt("An emoji for this (leave empty for the normal one)", lib(id).ic || ""); if (v == null) return; setLib([{ id: id, set: { ic: v.trim().slice(0, 4) || null } }]).then(function () { paint(); }).catch(fail); }
+function colourAsk(id) {
+  var cs = ["#e53935", "#fb8c00", "#fdd835", "#43a047", "#1e88e5", "#8e24aa", "#d81b60", "#546e7a"];
+  sheet("Colour of “" + name(id) + "”", cs.map(function (c) { return ["● " + c, function () { setLib([{ id: id, set: { co: c } }]).then(function () { paint(); }).catch(fail); }]; }).concat([["No colour", function () { setLib([{ id: id, set: { co: null } }]).then(function () { paint(); }).catch(fail); }]]));
+}
+function reorder(x) {
+  var list = (KIDS[x] || []).slice(), o = document.createElement("div"); o.className = "lbov"; o.id = "lbOrd";
+  function draw() { o.innerHTML = '<div class="lbsheet lbwide"><b>Order of the items in “' + esc(x === root ? "Notes" : name(x)) + '”</b><div class="lbpick">' + list.map(function (n, i) { return '<div class="lbor"><span>' + (n.f ? "📁 " : "") + esc(n.n) + '</span><button type="button" data-u="' + i + '">▲</button><button type="button" data-d="' + i + '">▼</button></div>'; }).join("") + '</div><div class="lbrow"><button type="button" class="p" data-k="ok">Save order</button><button type="button" data-k="x">Cancel</button></div></div>'; }
+  draw();
+  o.addEventListener("click", function (e) {
+    var u = e.target.closest("[data-u]"), d = e.target.closest("[data-d]"), k = e.target.closest("[data-k]");
+    if (u) { var i = +u.getAttribute("data-u"); if (i > 0) { list.splice(i - 1, 0, list.splice(i, 1)[0]); draw(); } return; }
+    if (d) { var j = +d.getAttribute("data-d"); if (j < list.length - 1) { list.splice(j + 1, 0, list.splice(j, 1)[0]); draw(); } return; }
+    if (e.target === o || (k && k.getAttribute("data-k") === "x")) { o.remove(); return; }
+    if (k && k.getAttribute("data-k") === "ok") { o.remove(); setData(T, LIB); setLib(list.map(function (n, i) { return { id: n.i, set: { o: (i + 1) * 10 } }; })).then(function () { setData(T, LIB); paint(); note("Order saved ✓"); }).catch(fail); }
+  });
+  document.body.appendChild(o);
+}
+function itemMenu(id) {
+  var n = IDX[id]; if (!n) return; var p = n.f ? "" : pOf(n), it = [], adm = admin();
+  if (n.f) { it.push(["Open", function () { go(id); }]); it.push(["Open in Drive", function () { window.open(driveUrl(n), "_blank"); }]); }
+  else {
+    var f = C.fileOf ? C.fileOf(p) : null, star = !!(window.__mine && window.__mine.has && window.__mine.has(p));
+    it.push(["Open", function () { var a = document.querySelector('#lib a.nf[data-p="' + p.replace(/"/g, '\\"') + '"]'); if (a) a.click(); }]);
+    it.push(["Open in Drive", function () { window.open(driveUrl(n), "_blank"); }]);
+    it.push(["Download", function () { window.open("https://drive.google.com/uc?export=download&id=" + encodeURIComponent(fid(n)), "_blank"); }]);
+    it.push(["Copy link", function () { var u = driveUrl(n); (navigator.clipboard && navigator.clipboard.writeText ? navigator.clipboard.writeText(u) : Promise.reject()).then(function () { note("Link copied ✓"); }, function () { prompt("Copy this link", u); }); }]);
+    it.push([star ? "★ Remove from Saved" : "☆ Save to Saved", function () { if (window.__mine) window.__mine.toggle(p); }]);
+    if (adm) it.push([f && f.pinned ? "Unpin from Home" : "📌 Pin on Home", function () { C.metaSet(p, { pin: f && f.pinned ? "" : 1 }); }]);
+  }
+  if (adm) {
+    it.push(["Rename…", function () { rename(id); }]);
+    it.push(["Move to…", function () { moveDlg([id]); }]);
+    it.push(["Add a shortcut to…", function () { shortDlg([id]); }]);
+    if (n.f) it.push(["Icon & colour…", function () { sheet("“" + n.n + "”", [["Icon…", function () { iconAsk(id); }], ["Colour…", function () { colourAsk(id); }]]); }]);
+    it.push([lib(id).as === "hide" ? "Show to students" : "Hide from students", function () { setLib([{ id: id, set: { as: lib(id).as === "hide" ? null : "hide" } }]).then(function () { feed(); paint(); }).catch(fail); }]);
+    it.push(["Delete…", function () { del([id]); }, "lbred"]);
+  }
+  sheet(disp(n.n), it);
+}
+function folderMenu(x) {
+  var isRoot = x === root, n = IDX[x], it = [];
+  it.push(["＋ Upload files here", function () { pickFiles(x); }]);
+  it.push(["＋ New folder here", function () { mkdir(x); }]);
+  it.push(["↕ Order of the items here", function () { reorder(x); }]);
+  it.push(["Folders inside show as…", function () { kidsAs(x); }]);
+  if (!isRoot) { it.push(["Show this folder as…", function () { showAs(x); }]); it.push(["Rename…", function () { rename(x); }]); it.push(["Move to…", function () { moveDlg([x]); }]); it.push(["Icon…", function () { iconAsk(x); }]); it.push(["Colour…", function () { colourAsk(x); }]); }
+  if (!isRoot) it.push(["Tabs & text…", function () { txMenu(cur()); }]);
+  it.push(["Open in Drive", function () { window.open("https://drive.google.com/drive/folders/" + (isRoot ? x : (n.sc ? n.r : real(x))), "_blank"); }]);
+  it.push(["Clean up unused settings", function () { note("Cleaning…"); post({ action: "libclean", pin: pin() }).then(function (r) { if (!r || !r.ok) throw new Error((r && r.error) || "Could not clean."); return load(true); }).then(function () { paint(); note("Cleaned ✓"); }).catch(fail); }]);
+  if (!isRoot) it.push(["Delete this folder…", function () { del([x]); }, "lbred"]);
+  sheet(isRoot ? "Notes (main folder)" : name(x), it);
+}
+
+// ---------- upload: straight from the browser to Drive, in chunks, any size ----------
+function pickFiles(parent) { var i = document.createElement("input"); i.type = "file"; i.multiple = true; i.onchange = function () { if (i.files.length) uploadFiles([].slice.call(i.files), parent); }; i.click(); }
+function putFile(url, f, prog) {
+  var CH = 8 * 1048576;
+  return new Promise(function (res, rej) {
+    var pos = 0, tries = 0;
+    function send() {
+      var end = Math.min(pos + CH, f.size), x = new XMLHttpRequest();
+      x.open("PUT", url); if (f.size > 0) x.setRequestHeader("Content-Range", "bytes " + pos + "-" + (end - 1) + "/" + f.size);
+      x.upload.onprogress = function (e) { prog(Math.min(f.size, pos + e.loaded)); };
+      x.onload = function () {
+        if (x.status === 200 || x.status === 201) { prog(f.size); res(); }
+        else if (x.status === 308 && end < f.size) { var m = /bytes=0-(\d+)/.exec(x.getResponseHeader("Range") || ""); pos = m ? +m[1] + 1 : end; tries = 0; prog(pos); send(); }
+        else if (x.status >= 500 && tries++ < 3) setTimeout(send, 1500 * tries);
+        else rej(new Error("Drive answered " + x.status));
+      };
+      x.onerror = function () { if (tries++ < 2) setTimeout(send, 1500); else rej(new Error("the browser was not allowed to send the file to Drive (or the connection dropped)")); };
+      x.send(f.size > 0 ? f.slice(pos, end) : null);
+    }
+    send();
+  });
+}
+function upPanel() {
+  var p = $("lbUp"); if (!p) { p = document.createElement("div"); p.id = "lbUp"; p.innerHTML = '<div class="lbuph"><b>Uploading</b><button type="button" aria-label="Close">✕</button></div><div class="lbupl"></div>'; p.querySelector("button").onclick = function () { p.remove(); }; document.body.appendChild(p); }
+  return p;
+}
+function uploadFiles(files, parent) {
+  var pn = IDX[parent], folderId = pn ? (pn.sc ? pn.r : real(parent)) : parent, panel = upPanel(), list = panel.querySelector(".lbupl"), ok = 0, chain = Promise.resolve();
+  files.forEach(function (f) {
+    var r = document.createElement("div"); r.className = "lbur"; r.innerHTML = "<span>" + esc(f.name) + " <small>" + mb(f.size) + '</small></span><div class="lbbar"><i></i></div><em>waiting…</em>'; list.appendChild(r);
+    var bar = r.querySelector("i"), st = r.querySelector("em");
+    chain = chain.then(function () {
+      st.textContent = "starting…";
+      return fm("upload_start", { parent: parent, name: f.name, mime: f.type || "application/octet-stream", size: f.size, origin: location.origin }).then(function (u) { st.textContent = "uploading…"; return putFile(u.url, f, function (b) { bar.style.width = (f.size ? Math.round(b / f.size * 100) : 100) + "%"; st.textContent = f.size ? Math.round(b / f.size * 100) + "%" : "…"; }); });
+    }).then(function () { ok++; bar.style.width = "100%"; st.textContent = "done ✓"; r.className += " ok"; }, function (e) {
+      r.className += " bad"; st.innerHTML = "could not upload (" + esc((e && e.message) || e) + "). Put this file in <b>" + esc(pathText(parent) || "Notes") + '</b> by hand: <a target="_blank" rel="noopener" href="https://drive.google.com/drive/folders/' + esc(folderId) + '">Open that folder in Drive</a>';
+    });
+  });
+  chain.then(function () { if (ok) changed().then(function () { note(ok + " file" + (ok === 1 ? "" : "s") + " uploaded ✓"); }).catch(fail); });
+}
+
+// ---------- look ----------
+function css() {
+  if ($("lbCss")) return; var s = document.createElement("style"); s.id = "lbCss";
+  s.textContent =
+    "body.lbOn #sn .nhead,body.lbOn #sn #nSearch,body.lbOn #sn .nwrap,body.lbOn #sn .handnote{display:none!important}body.lbNotes #student>h1,body.lbNotes #student>.sub,body.lbNotes #student>.tabs{display:none}" +
+    "#lib{margin-top:0}.lbrf{margin-left:auto!important;padding:3px 11px!important;font-size:16px}body.lbNotes #sn{padding-top:10px}.lbtop{display:flex;gap:8px;margin:0 0 6px}#lib .lbtop .lbb[data-a=up]{display:none}.lbb{padding:8px 12px;border:2px solid var(--line);border-radius:12px;background:var(--panel);color:inherit;font:inherit;font-weight:600;cursor:pointer;margin:0}.lbtop .lbb:last-child{margin-left:auto}" +
+    ".lbcrumb{display:flex;flex-wrap:wrap;align-items:center;gap:6px;margin:0 0 10px;font-size:14px}.lbc{border:2px solid color-mix(in srgb,var(--accent) 45%,var(--line));background:var(--panel);color:var(--text);font:700 14px system-ui,sans-serif;padding:6px 14px;border-radius:999px;cursor:pointer;margin:0;box-shadow:0 1px 3px rgba(0,0,0,.12);max-width:46vw;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.lbc:hover{background:color-mix(in srgb,var(--accent) 18%,var(--panel))}.lbc:active{transform:scale(.96)}.lbc.now{background:var(--accent);border-color:var(--accent);color:var(--onacc,#fff);cursor:default}.lbsep{font-size:18px;font-weight:700;color:var(--accent);line-height:1}" +
+    ".lbsrch{width:100%;box-sizing:border-box;margin:0 0 8px;padding:10px 14px;border:2px solid var(--line);border-radius:14px;background:var(--panel);color:inherit;font:inherit;font-size:15px;outline:0}.lbsrch:focus{border-color:var(--accent2,#8a4dff)}" +
+    ".lbadm{display:flex;gap:6px;flex-wrap:wrap;margin:0 0 10px;padding:6px;border:1px dashed var(--accent2,#8a4dff);border-radius:12px}.lbhint{font-size:12px;color:var(--muted)}.lbadm{align-items:center}.lbadm button{padding:6px 10px;border:1px solid var(--line);border-radius:999px;background:var(--panel);color:inherit;font:inherit;font-size:13px;font-weight:600;cursor:pointer;margin:0}" +
+    ".lbsubs,.lbcards{display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:8px;margin:0 0 12px}.lbw{position:relative}" +
+    ".lbsub,.lbcard{width:100%;box-sizing:border-box;padding:12px 10px;border:2px solid color-mix(in srgb,var(--c,var(--accent)) 55%,var(--line));border-radius:14px;background:var(--panel);color:inherit;font:inherit;font-weight:600;text-align:left;cursor:pointer;margin:0;display:flex;align-items:center;gap:6px;flex-wrap:wrap}.lbsub i,.lbcard i{font-style:normal}.lbsub small,.lbcard small{opacity:.65;font-weight:400}.lbcard b{font-weight:600;flex:1 1 60%;word-break:break-word}.lbsub{padding-right:34px}.lbcard{padding-right:34px}" +
+    ".lbsub:active,.lbcard:active{background:var(--line)}.dim{opacity:.5}.lbpk{outline:3px dashed var(--accent2,#8a4dff);outline-offset:-3px}.lbpk.lbon{outline-style:solid;background:color-mix(in srgb,var(--accent) 25%,var(--panel))!important}" +
+    ".lbm{position:absolute;right:4px;top:50%;transform:translateY(-50%);width:30px;height:34px;padding:0;margin:0;border:0;background:none;color:var(--muted);font-size:20px;line-height:1;cursor:pointer;box-shadow:none}.lbr .lbm{right:6px}" +
+    ".lbtabs{display:flex;gap:2px;flex-wrap:wrap;border-bottom:1px solid var(--line);margin:0 0 10px}.lbtabs button{padding:8px 10px;border:0;border-bottom:3px solid transparent;border-radius:8px 8px 0 0;background:none;color:inherit;font:inherit;font-size:13px;font-weight:600;cursor:pointer;margin:0}.lbtabs button.on{border-bottom-color:var(--accent)}.lbtabs small{opacity:.6;font-weight:400}" +
+    ".lbgrps{display:flex;gap:8px;flex-wrap:wrap;margin:0 0 10px}.lbgw{flex:0 0 auto}.lbgrp{padding:8px 14px;border:2px solid color-mix(in srgb,var(--c,var(--accent)) 55%,var(--line));border-radius:999px;background:var(--panel);color:inherit;font:700 14px system-ui,sans-serif;cursor:pointer;margin:0;box-shadow:none}.lbgrp.on{background:color-mix(in srgb,var(--c,var(--accent)) 45%,var(--panel))}.lbgw .lbm{position:static;margin-left:2px}.lbsub,.lbcard{padding:6px 10px!important;font-size:14px!important;line-height:1.2!important;border-width:1.5px!important;border-radius:11px!important}.lbsub small,.lbcard small{font-size:12px}.lbcards{grid-template-columns:repeat(auto-fill,minmax(170px,1fr))!important;gap:6px!important}.lbcard{display:flex!important;align-items:center;gap:6px;text-align:left}.lbcard b{flex:0 1 auto;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.lbcard small{margin-left:0;white-space:nowrap}.lbsubs{gap:6px!important}@media (min-width:761px) and (orientation:landscape){.lbcats{flex:0 0 clamp(150px,20%,210px)!important;gap:5px!important}.lbtogrow{margin:0 0 6px}}.lbw>.lbm{position:absolute!important;top:0!important;bottom:0!important;right:2px!important;height:auto!important;width:28px!important;min-height:0!important;margin:0!important;padding:0!important;transform:none!important;display:flex!important;align-items:center;justify-content:center;z-index:2;line-height:1}.lbw:has(>.lbm)>.lbsub,.lbw:has(>.lbm)>.lbcard{padding-right:30px!important}.lbtwo:not(.lbone) .lbcats{box-sizing:border-box;padding:8px;border:2px solid color-mix(in srgb,var(--accent) 40%,var(--line));border-radius:16px;background:color-mix(in srgb,var(--accent) 7%,var(--panel))}.lbtwo:not(.lbone)>#lbBody{padding-left:6px}@media (min-width:761px) and (orientation:landscape){.lbtwo:not(.lbone){gap:14px}}@media (max-width:760px),(orientation:portrait){.lbtwo:not(.lbone) .lbcats{padding:6px}.lbtwo:not(.lbone){gap:8px}}.lbtwo.lbcol .lbcats{padding-left:0!important;padding-right:0!important;border-width:0!important}#lbSheet .lbcancel{position:static!important;float:none!important;inset:auto!important;width:auto!important}@media (min-width:761px) and (orientation:landscape){#lbSheet{align-items:center}#lbSheet .lbsheet{border-radius:18px}}.lbcard,.lbsub{flex-wrap:nowrap!important}.lbcards,.lbsubs{align-items:start}#lbSheet .lbsheet{display:grid;grid-template-columns:1fr 1fr;gap:5px;width:min(640px,100%);max-height:94vh;padding:10px 12px calc(10px + env(safe-area-inset-bottom,0px))}#lbSheet .lbsheet>b,#lbSheet .lbhd,#lbSheet .lbcancel{grid-column:1/-1}#lbSheet .lbsheet>b{padding:0 4px 2px}#lbSheet .lbsheet button{padding:8px 10px!important;min-height:0!important;height:auto!important;font-size:14px!important;line-height:1.25!important;border-radius:10px;margin:0!important}#lbSheet .lbhd{padding:6px 4px 0}@media (max-width:340px){#lbSheet .lbsheet{grid-template-columns:1fr}}.lbhd{padding:10px 6px 2px;font:700 11px system-ui,sans-serif;letter-spacing:.08em;text-transform:uppercase;opacity:.6}.lbtogrow{margin:0 0 8px}.lbtog{padding:6px 12px;border:2px solid var(--line);border-radius:999px;background:var(--panel);color:inherit;font:700 13px system-ui,sans-serif;cursor:pointer;margin:0;box-shadow:none}.lbcats{min-width:0;transition:flex-basis .3s ease,max-height .3s ease,opacity .25s ease,margin .3s ease;max-height:2000px;overflow:hidden}.lbtwo.lbcol .lbcats{flex-basis:0%!important;margin-right:-10px;opacity:0;pointer-events:none}@media (max-width:760px),(orientation:portrait){.lbtwo.lbcol .lbcats{max-height:0;margin:0;flex-basis:auto!important}}.lbnone{opacity:.7;margin:14px 4px}.lbtwo{display:flex;gap:10px;align-items:flex-start}.lbcats{flex:0 0 34%;display:flex;flex-direction:column;gap:8px}#lbBody{flex:1;min-width:0}.lbone .lbcats{display:none}.lbsub.on{background:var(--accent);border-color:var(--accent);color:var(--onacc,#fff)}.lbtt{flex:1;text-align:center}@media (max-width:760px),(orientation:portrait){.lbtwo{flex-direction:column}.lbcats{flex:none;width:100%;flex-direction:row;flex-wrap:wrap;gap:6px}.lbcats .lbw{flex:0 0 auto}.lbcats .lbsub{padding:7px 12px;border-radius:999px;font-size:13px}}#lib .nflist{display:block}#lib .nflist.cmp{display:grid}#lib .nflist .nfw{margin-bottom:8px}#lib .nflist.cmp .nfw{margin:0}#lib .nflist:not(.cmp) .nfb{display:grid}#lib .lbA .lbm{right:4px;top:5px;transform:none;height:28px;width:28px;font-size:18px}#lib .nflist:not(.cmp) .lbA .lbm{top:50%;transform:translateY(-50%);right:6px}#lib .nflist.cmp .lbA .nft{right:34px}#lib .nflist.cmp .lbA .nfs{right:62px}#lib .nflist.cmp .lbA .nf{padding-right:96px}#lib .nflist:not(.cmp) .lbA .nfs{right:44px}#lib .nflist:not(.cmp) .lbA .nf{padding-right:84px}" +
+    ".lbsel{position:sticky;bottom:8px;z-index:30;display:flex;gap:6px;flex-wrap:wrap;align-items:center;margin-top:10px;padding:8px;border:2px solid var(--accent2,#8a4dff);border-radius:14px;background:var(--panel);box-shadow:0 4px 18px rgba(0,0,0,.3)}.lbsel b{flex:1 0 100%}.lbsel button{padding:8px 12px;border:1px solid var(--line);border-radius:10px;background:var(--panel);color:inherit;font:inherit;font-weight:600;cursor:pointer;margin:0}" +
+    ".lbov{position:fixed;inset:0;z-index:10020;background:rgba(0,0,0,.55);display:flex;align-items:flex-end;justify-content:center}.lbsheet{width:min(460px,100%);max-height:86vh;overflow:auto;box-sizing:border-box;background:var(--panel,#fff);color:var(--text,#222);border-radius:18px 18px 0 0;padding:12px;display:flex;flex-direction:column;gap:6px;padding-bottom:calc(12px + env(safe-area-inset-bottom,0px))}.lbsheet>b{padding:2px 6px 6px;word-break:break-word}" +
+    ".lbsheet button{padding:12px;border:1px solid var(--line);border-radius:12px;background:transparent;color:inherit;font:inherit;text-align:left;cursor:pointer;margin:0;box-shadow:none;transform:none}.lbsheet button:active{background:var(--line)}.lbsheet .lbred{color:#e53935;font-weight:700}.lbsheet .lbcancel{text-align:center;font-weight:600}.lbwide{width:min(560px,100%)}" +
+    ".lbpick{display:flex;flex-direction:column;gap:4px;max-height:48vh;overflow:auto}.lbpick button.on{border-color:var(--accent);background:color-mix(in srgb,var(--accent) 22%,transparent);font-weight:700}.lbrow{display:flex;gap:6px;flex-wrap:wrap;justify-content:flex-end}.lbrow .p{background:var(--accent);color:var(--onacc,#fff);border-color:transparent;font-weight:700}.lbor{display:flex;gap:6px;align-items:center}.lbor span{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.lbor button{width:44px;text-align:center;padding:8px}" +
+    "#lbNote{position:fixed;left:50%;bottom:90px;transform:translateX(-50%);z-index:10030;max-width:88vw;padding:9px 16px;border-radius:999px;background:#2b2540;color:#fff;font:600 14px system-ui,sans-serif;opacity:0;pointer-events:none;transition:opacity .2s}#lbNote.show{opacity:1}#lbNote.bad{background:#b3261e;border-radius:14px}" +
+    "#lbUp{position:fixed;left:8px;right:8px;bottom:8px;z-index:10025;max-width:520px;margin:0 auto;background:var(--panel,#fff);color:var(--text,#222);border:2px solid var(--accent2,#8a4dff);border-radius:14px;box-shadow:0 8px 26px rgba(0,0,0,.35);padding:8px 10px;max-height:46vh;overflow:auto}.lbuph{display:flex;justify-content:space-between;align-items:center}.lbuph button{border:0;background:none;color:inherit;font-size:18px;cursor:pointer;margin:0}.lbur{padding:6px 0;border-top:1px solid var(--line);font-size:13px}.lbur span{display:block;word-break:break-word}.lbbar{height:6px;border-radius:99px;background:var(--line);margin:4px 0}.lbbar i{display:block;height:100%;width:0;border-radius:99px;background:var(--accent)}.lbur em{font-style:normal;opacity:.8}.lbur.ok em{color:#2e7d32}.lbur.bad em{color:#b3261e;opacity:1}.lbur a{color:var(--accent2,#8a4dff)}";
+  // folder cards: no "..." any more. Each card is as wide as its name needs; a very long name wraps onto a second line (the card grows taller)
+  s.textContent += ".lbcards{display:flex!important;flex-wrap:wrap;align-items:flex-start}.lbcards>.lbw{flex:0 1 auto;max-width:100%}.lbcard{width:auto!important;max-width:100%}.lbcard b{flex:0 1 auto!important;overflow:visible!important;text-overflow:clip!important;white-space:normal!important;word-break:break-word;overflow-wrap:anywhere}.lbtx{position:relative}.lbtx>b{display:block;font-size:17px;margin:0 0 8px}.lbtx h4{margin:14px 0 4px}.lbtx p{margin:6px 0}.lbtx ul{margin:6px 0 6px 20px;padding:0}.lbtxe{float:right;margin:0 0 6px 8px;padding:4px 10px;border:1px solid var(--line);border-radius:999px;background:var(--panel);color:inherit;font:inherit;font-size:12px;cursor:pointer}#lbTx input,#lbTx textarea{width:100%;box-sizing:border-box;padding:10px;border:1px solid var(--line);border-radius:10px;background:var(--panel);color:inherit;font:inherit}#lbTx textarea{min-height:40vh;resize:vertical}";
+  s.textContent += "#lbPk2 .lbpr{display:flex;align-items:center;gap:4px}#lbPk2 .lbpt{flex:0 0 30px;text-align:center;padding:6px 0!important;border:0!important;background:none!important;color:inherit}#lbPk2 .lbpn{flex:1;min-width:0;text-align:left;padding:8px 10px!important;word-break:break-word}#lbPk2 .lbpn.on{border-color:var(--accent)!important;background:color-mix(in srgb,var(--accent) 25%,var(--panel))!important}";
+  document.head.appendChild(s);
+}
+
+// ---------- start ----------
+window.addEventListener("rolechange", function () { CNT = {}; if (L.on && T) { feed(); paint(); } });
+document.addEventListener("minechange", function () { if (visible()) renderBody(); });
+var c0 = readCache(); if (c0) { TX = c0.tx || {}; setData(c0.tree, c0.lib); activate(); feed(); }
+load(false).then(function (okk) { if (okk && visible()) paint(); }).catch(function () {});
+})();

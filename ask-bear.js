@@ -356,8 +356,6 @@ document.addEventListener("askname", function () { paintProf(); try { if (win) p
 document.addEventListener("askid", function () {
   paintProf(); hist = null; newConv();   // another ID = another person: a fresh chat, and their own history
   if (win) { paintHeader(); if (winVisible()) { setView("chat"); var pp = $("akPop"); if (pp && S.setup) pp.classList.add("hidden"); render(true); } }
-  try { qlFetch(); } catch (e) {}
-  var qs = document.querySelectorAll(".kqid"); for (var i = 0; i < qs.length; i++) if (qs[i].__draw) qs[i].__draw();
 });
 
 // ---------- chat window: one conversation at a time ----------
@@ -820,54 +818,4 @@ function addBadge() {
 (function wait() { var n = 0, iv = setInterval(function () { if ($("bear")) { addBadge(); clearInterval(iv); } else if (++n > 40) clearInterval(iv); }, 500); })();
 addProfileIcon();
 
-// ---------- quiz: ID line on the question card (the ID comes from the profile) + saving of the answered question ----------
-window.__askQuizRow = function (box) {
-  if (!box) return;
-  ["click", "pointerdown"].forEach(function (ev) { box.addEventListener(ev, function (e) { e.stopPropagation(); }); });
-  box.__draw = function () {
-    var id = getId(); box.innerHTML = "";
-    if (id) {
-      box.innerHTML = '<span class="ak-av" id="kqAv"></span><span>' + esc(nameOf(id) || "ID " + id) + ' · answers are saved</span><span class="ed">change</span>';
-      paintAvatar(box.querySelector("#kqAv"), id, 18); box.querySelector(".ed").onclick = function () { showProfile(host(), "fx"); };
-    } else {
-      box.innerHTML = '<input inputmode="numeric" maxlength="8" placeholder="Your ID, e.g. 25101000">';
-      var inp = box.querySelector("input"); inp.addEventListener("input", function () { inp.value = inp.value.replace(/\D/g, ""); var q8 = inp.value; if (/^\d{8}$/.test(q8)) { if (q8 !== rememberedId()) idGate(q8, function () { setId(q8, "quiz"); }); else setId(q8, "quiz"); } });
-    }
-  };
-  box.__draw();
-};
-var qlSession = [], qlSheet = null, qlMore = false, qlCursor = 0, qlBusy = false;
-function qlItems() { return getId() && qlSheet ? qlSheet : qlSession; }
-function qlHTML(it) {
-  var res = it.res === "right" ? "✅" : it.res === "wrong" ? "❌" : it.res === "timeout" ? "⏰" : "📖";
-  var opts = (it.o || []).filter(function (x) { return x; }).map(function (x, n) { var cls = x === it.a ? "ok" : (x === it.pick ? "bad" : ""); return '<div class="ql-o ' + cls + '"><b>' + "ABCD".charAt(n) + "</b>" + esc(x) + (x === it.a ? " ✅" : x === it.pick ? " ❌ your answer" : "") + "</div>"; }).join("");
-  return '<details class="ql-i"><summary>' + res + " " + esc(it.q) + "<small>" + esc((it.subj || "") + (it.t ? " · " + it.t : "")) + "</small></summary>" + (opts || '<div class="ql-o ok">✅ ' + esc(it.a) + "</div>") + "</details>";
-}
-function logBox() { var kq = $("kq"); if (!kq) return null; var b = $("kqLog"); if (!b) { b = document.createElement("div"); b.id = "kqLog"; kq.appendChild(b); } return b; }
-function renderLog() {
-  var b = logBox(); if (!b) return; var id = getId(), items = qlItems();
-  b.innerHTML = '<div class="ql-h"><b>📒 My answered questions</b><small>' + (id ? "saved with your ID " + esc(id) : "this visit only · add your ID (picture at the top-right) to keep them") + "</small></div>" +
-    (items.length ? items.map(qlHTML).join("") : '<div class="ql-e">Nothing yet. Answer the bear\'s question and it shows up here.</div>') + (id && qlSheet && qlMore ? '<button type="button" class="ql-m" id="qlMore">⬇ Load older</button>' : "");
-  var m = $("qlMore"); if (m) m.onclick = qlOlder;
-}
-function qlFetch() {
-  var id = getId(); qlSheet = null; renderLog();
-  if (!id || !URL_) return;
-  api({ quizlog: 1, id: id, limit: 20 }).then(function (r) { if (id !== getId()) return; var it = r.items || []; qlSheet = it.slice().reverse(); qlMore = !!r.more; qlCursor = it.length ? it[0].r : 0; renderLog(); }).catch(function () { renderLog(); });
-}
-function qlOlder() {
-  var id = getId(); if (qlBusy || !id || !qlSheet) return; qlBusy = true;
-  api({ quizlog: 1, id: id, limit: 20, before: qlCursor }).then(function (r) { var it = r.items || []; qlSheet = qlSheet.concat(it.slice().reverse()); qlMore = !!r.more; if (it.length) qlCursor = it[0].r; renderLog(); }).catch(function () {}).then(function () { qlBusy = false; });
-}
-(function waitKq() { var n = 0, iv = setInterval(function () { var t = $("tabKq"); if (t) { t.addEventListener("click", function () { setTimeout(qlFetch, 0); }); clearInterval(iv); } else if (++n > 40) clearInterval(iv); }, 500); })();
-window.__askQuizSave = function (q) {
-  aiCount("quiz");
-  var it = { t: nowT(), subj: q.subj, q: q.q, o: q.o, a: q.a, pick: q.pick, res: q.res, src: q.src }, id = getId();
-  qlSession.unshift(it); if (qlSession.length > 100) qlSession.pop();   // this visit's list (kept in memory only)
-  if (id && URL_) {                                                    // saved in the sheet ONLY when the profile has an ID
-    if (qlSheet) qlSheet.unshift(it);
-    post({ action: "quiz", id: id, name: nameOf(id), subj: q.subj, q: q.q, o: q.o, a: q.a, pick: q.pick, res: q.res, src: q.src }).catch(function () {});
-  }
-  var k = $("kq"); if (k && k.offsetParent !== null) renderLog();
-};
 })();
