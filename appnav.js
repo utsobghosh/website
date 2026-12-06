@@ -15,6 +15,7 @@ st.textContent =
   "#student>.tabs{display:none!important}" +
   "#nBar{display:none;position:fixed;left:0;right:0;bottom:0;z-index:9000;gap:6px;justify-content:space-around;padding:6px 10px calc(6px + env(safe-area-inset-bottom,0px));background:color-mix(in srgb,var(--panel,#fff) 94%,transparent);-webkit-backdrop-filter:blur(10px);backdrop-filter:blur(10px);border-top:1px solid var(--line,rgba(0,0,0,.12))}" +
   "#nBar button{flex:1;display:flex;flex-direction:column;align-items:center;gap:1px;margin:0;padding:6px 2px;border:0;border-radius:14px;background:none;color:var(--muted,#777);font:600 11px system-ui,sans-serif;cursor:pointer;box-shadow:none;transform:none;min-width:0}" +
+  "#nBar button{position:relative}#nBar .nBdg{display:none;position:absolute;top:2px;right:calc(50% - 22px);min-width:16px;height:16px;padding:0 4px;box-sizing:border-box;border-radius:8px;background:#e53935;color:#fff;font:700 10px/16px system-ui,sans-serif;text-align:center;font-style:normal}" +
   "#nBar button span{font-size:21px;line-height:1}#nBar button.on{color:var(--text,#222);background:color-mix(in srgb,var(--accent,#ff9ec4) 30%,transparent)}" +
   "@media (max-width:760px){#nBar{display:flex}body{padding-bottom:calc(76px + env(safe-area-inset-bottom,0px))}}" +
   "@media (min-width:761px){#nBar{display:flex;flex-direction:column;left:12px;right:auto;top:50%;bottom:auto;transform:translateY(-50%);width:68px;padding:8px 6px;gap:4px;border:1px solid var(--line,rgba(0,0,0,.12));border-radius:22px;box-shadow:0 6px 24px rgba(0,0,0,.16)}#nBar button{padding:9px 2px}}" +
@@ -34,7 +35,7 @@ st.textContent =
 d.head.appendChild(st);
 
 var bar = d.createElement("nav"); bar.id = "nBar"; bar.setAttribute("aria-label", "Main navigation");
-bar.innerHTML = '<button type="button" data-g="home"><span>🏠</span>Home</button><button type="button" data-g="notes"><span>📚</span>Notes</button><button type="button" data-g="saved"><span>⭐</span>Saved</button><button type="button" data-g="print"><span>🖨</span>Print</button><button type="button" data-g="tools"><span>🧰</span>Tools</button>';
+bar.innerHTML = '<button type="button" data-g="home"><span>🏠</span>Home</button><button type="button" data-g="notes"><span>📚</span>Notes</button><button type="button" data-g="saved"><span>⭐</span>Saved</button><button type="button" data-g="print"><span>🖨</span>Print</button><button type="button" data-g="chat"><span>💬</span>Chat<i class="nBdg"></i></button><button type="button" data-g="tools"><span>🧰</span>Tools</button>';
 d.body.appendChild(bar);
 
 function s1() { return $("s1"); }
@@ -199,6 +200,12 @@ hbst.textContent = ".hmG{display:flex;flex-wrap:wrap;gap:6px;align-items:center;
   ".hmG .hbe{display:inline-flex;gap:2px}.hmG .hbe button,.hbar button{margin:0;padding:2px 8px;border:1px solid var(--line,#ccc);border-radius:999px;background:var(--panel,#fff);color:inherit;font:600 11px system-ui,sans-serif;cursor:pointer;box-shadow:none}.hmG .hbe button:disabled{opacity:.35}" +
   ".hbar{display:flex;gap:6px;flex-wrap:wrap;justify-content:flex-end;align-items:center;margin:2px 0 8px}.hbar small{color:var(--muted,#777);font-size:11px;margin-right:auto}.hbar button{padding:4px 10px;font-size:12px}.hbar button.p{border-color:var(--accent,#c9a0ff)}";
 hbst.textContent += ".hmG.hmE{min-height:32px;padding:3px 4px;border:1.5px dashed var(--line,#bbb);border-radius:14px}.hmG.hmOver{border-color:var(--accent,#c9a0ff);background:color-mix(in srgb,var(--accent,#c9a0ff) 20%,transparent)}.hmd{font-size:11px;color:var(--muted,#888);padding:3px 8px}.hmG .hbh{margin:0;padding:4px 6px;border:0;background:none;color:inherit;font-size:16px;line-height:1;cursor:grab;touch-action:none;user-select:none;-webkit-user-select:none;box-shadow:none}";
+hbst.textContent += ".hmG .hmc.z-m,.hmG .hmc.z-w,.hmG .hmc.z-f{display:flex;flex-wrap:wrap;align-items:center;gap:4px}.hmG .hmc.z-m{flex:0 0 calc((100% - 12px)/3)}.hmG .hmc.z-w{flex:0 0 calc((100% - 6px)/2)}.hmG .hmc.z-f{flex:0 0 100%}" +
+  ".hmG .hmc .hb.z-m,.hmG .hmc .hb.z-w,.hmG .hmc .hb.z-f{flex:1 1 0;min-width:0;justify-content:flex-start}.hmG .hmc .hb.z-m{padding:12px 14px;font-size:14px;border-radius:16px}.hmG .hmc .hb.z-m span{font-size:20px}" +
+  ".hmG .hmc .hb.z-w{padding:16px 18px;font-size:16px;border-radius:20px}.hmG .hmc .hb.z-w span{font-size:24px}" +
+  ".hmG .hmc .hb.z-f{padding:20px 22px;gap:14px;font-size:22px;font-weight:800;border:0;border-radius:24px;min-height:84px;color:#fff;text-shadow:0 1px 3px rgba(0,0,0,.25);background:linear-gradient(135deg,color-mix(in srgb,var(--accent3,#ff69b4) 70%,#fff),color-mix(in srgb,var(--accent2,#c9a0ff) 70%,#fff));box-shadow:0 5px 0 rgba(0,0,0,.18),0 8px 18px rgba(0,0,0,.18)}.hmG .hmc .hb.z-f span{font-size:36px}.hmG .hmc .hb.z-f::after{content:'›';margin-left:auto;font-size:34px;line-height:1}" +
+  ".hmG .hmc.z-m .hbe,.hmG .hmc.z-w .hbe,.hmG .hmc.z-f .hbe{flex:0 0 100%;justify-content:center;flex-wrap:wrap}@media(max-width:520px){.hmG .hmc.z-m{flex-basis:calc((100% - 6px)/2)}}" +
+  "#svPill{position:fixed;left:12px;bottom:12px;z-index:9990;display:flex;align-items:center;gap:6px;max-width:calc(100vw - 24px);padding:9px 14px;border:1.5px solid var(--accent2,#8a4dff);border-radius:999px;background:var(--panel,#fff);color:var(--text,#222);font:700 13px system-ui,sans-serif;cursor:pointer;box-shadow:0 6px 18px rgba(0,0,0,.3)}body.stv #spWrap,body.stv #hmBar{display:none!important}";
 d.head.appendChild(hbst);
 var HB = null, HEDIT = false, HK = "homeBtns", lastAdm = false;
 try { HB = JSON.parse(localStorage.getItem(HK) || "null"); } catch (e) {}
@@ -239,6 +246,8 @@ function runHome(it) {
   else if (it.t === "ai") openAI();
 }
 var HD = null;   // the button being dragged
+var HZ = [["s", "Small"], ["m", "Medium"], ["w", "Wide"], ["f", "Full"]];   // button sizes: small pill / 3 per row / 2 per row / full width like the Notes card
+function hbZ(it) { return /^[smwf]$/.test(String(it && it.z || "")) ? it.z : "w"; }
 function hbSlotOf(it) { var p = String(it && it.p || ""); return /^(top|end|[ab]:[\w-]{1,40})$/.test(p) ? p : "a:nOpen"; }   // saved place ("a:nOpen" = right under the Notes card, as before)
 function hbBlocks() {   // the parts of Home, top to bottom (vis = the ones showing now)
   var c = s1(), all = [], vis = [];
@@ -326,7 +335,7 @@ function hbRender() {
     if (!idx.length) { var dz = d.createElement("span"); dz.className = "hmd"; dz.textContent = "⬇ drop a button here"; g.appendChild(dz); }
     idx.forEach(function (i, pos) {
       var it = list[i], cell = d.createElement("span"), b = d.createElement("button"), ic = d.createElement("span");
-      cell.className = "hmc"; cell.setAttribute("data-id", it.id); b.type = "button"; b.className = "hb"; ic.textContent = it.i || "🔗"; b.appendChild(ic); b.appendChild(d.createTextNode(it.l)); b.title = it.l;
+      var z = hbZ(it); cell.className = "hmc z-" + z; cell.setAttribute("data-id", it.id); b.type = "button"; b.className = "hb z-" + z; ic.textContent = it.i || "🔗"; b.appendChild(ic); b.appendChild(d.createTextNode(it.l)); b.title = it.l;
       b.onclick = function () { if (!HEDIT) runHome(it); };
       if (editing) {
         var hd = d.createElement("button"); hd.type = "button"; hd.className = "hbh"; hd.textContent = "⠿"; hd.title = "Drag to move"; hd.setAttribute("aria-label", "Drag to move"); hd.onpointerdown = function (e) { hbDrag(e, it.id, cell); }; cell.appendChild(hd);
@@ -337,6 +346,7 @@ function hbRender() {
         function mk(txt, fn, dis) { var x = d.createElement("button"); x.type = "button"; x.textContent = txt; x.disabled = !!dis; x.onclick = fn; e.appendChild(x); }
         var gx = keys.indexOf(k);
         mk("↑", function () { hbStep(it.id, -1); }, pos === 0 && gx === 0); mk("↓", function () { hbStep(it.id, 1); }, pos === idx.length - 1 && gx === keys.length - 1);
+        mk("⤢ " + HZ.filter(function (x) { return x[0] === z; })[0][1], function () { var nx = HZ[(HZ.map(function (x) { return x[0]; }).indexOf(z) + 1) % HZ.length][0], n = list.slice(); n[i] = {}; for (var q in it) n[i][q] = it[q]; n[i].z = nx; hbSave(n); });
         mk("✏️", function () { hbEditor(i); });
         mk("✕", function () { if (confirm("Remove the button “" + it.l + "”?")) { var n = list.slice(); n.splice(i, 1); hbSave(n); } });
         cell.appendChild(e);
@@ -348,6 +358,7 @@ function hbRender() {
   if (adm) {   // the two small admin buttons sit at the bottom of Home, so they never push the other parts down
     var bar2 = d.createElement("div"); bar2.id = "hmBar"; bar2.className = "hbar g-home"; bar2.__g = 1; bar2.style.order = 9;
     var sm = d.createElement("small"); sm.textContent = editing ? "🧩 Drag ⠿ to move a button, or press ↑ ↓" : "🧩 Home buttons"; bar2.appendChild(sm);
+    var sv = d.createElement("button"); sv.type = "button"; sv.textContent = "👁 Student view"; sv.title = "Hide every editor, like a student sees it"; sv.onclick = svEnter; bar2.appendChild(sv);
     var add = d.createElement("button"); add.type = "button"; add.className = "p"; add.textContent = "➕ Add button"; add.onclick = function () { hbEditor(-1); };
     var ed = d.createElement("button"); ed.type = "button"; ed.textContent = HEDIT ? "✔ Done editing" : "✏️ Edit buttons"; ed.onclick = function () { HEDIT = !HEDIT; hbRender(); };
     bar2.appendChild(add); bar2.appendChild(ed); c.appendChild(bar2);
@@ -360,7 +371,11 @@ async function hbSave(list) {
     var r = await (await fetch(SCRIPT_URL, { method: "POST", headers: { "Content-Type": "text/plain;charset=utf-8" }, body: JSON.stringify({ action: "home", pin: p, items: list }) })).json();
     if (r && r.error === "pin") { try { sessionStorage.removeItem("pin"); } catch (e) {} throw new Error("Wrong PIN"); }
     if (!r || !r.ok) throw new Error("The Google script does not have the Home buttons part yet (put the new code.gs in Apps Script and deploy a New version)");
-    HB = r.items || list; try { localStorage.setItem(HK, JSON.stringify(HB)); } catch (e) {} hbRender(); return true;
+    var back = r.items || list, stale = list.some(function (x) { var y = back.filter(function (q) { return q.id === x.id; })[0]; return y && ((x.z && y.z !== x.z) || (x.p && y.p !== x.p)); });
+    if (stale) {   // the Google script is an OLD version: it throws away the size / place, so the button would jump back after a reload
+      HB = list; if (!window.__hbStale) { window.__hbStale = 1; alert("Saved, but your Google script is the OLD version, so the button's size/place is NOT stored and will jump back when you reload.\n\nFix: open Apps Script, paste the new code.gs, then Deploy > Manage deployments > pencil > Version: New version > Deploy."); }
+    } else HB = back;
+    try { localStorage.setItem(HK, JSON.stringify(HB)); } catch (e) {} hbRender(); return true;
   } catch (e) { HB = old; hbRender(); alert("Could not save: " + (e && e.message || e)); return false; }
 }
 function hbEditor(idx) {
@@ -371,6 +386,7 @@ function hbEditor(idx) {
     '<label for="hbL">Name on the button</label><input id="hbL" maxlength="40" placeholder="e.g. Math cover page">' +
     '<label for="hbT">What does it open?</label><select id="hbT"><option value="item">A ready-made file / cover page (from Tools)</option><option value="url">A page, HTML file or link</option><option value="go">A tab of this site</option><option value="tool">A tool</option><option value="ai">The AI chat</option></select>' +
     '<div id="hbV"></div>' +
+    '<label for="hbZ">Size</label><select id="hbZ"><option value="s">Small (a little pill)</option><option value="m">Medium (3 in a row)</option><option value="w">Wide (2 in a row)</option><option value="f">Full width (big, like the Notes card)</option></select>' +
     (idx < 0 ? '<div class="tiny" style="margin-top:8px">The new button appears at the very top of Home. Then drag it (or press ↑ ↓) in ✏️ Edit buttons to put it where you want.</div>' : '') +
     '<div class="errmsg hidden" id="hbE"></div><div style="margin-top:12px"><button class="p" id="hbS" type="button">Save</button> <button class="s" id="hbX" type="button">Cancel</button></div></div>';
   d.body.appendChild(m);
@@ -386,7 +402,7 @@ function hbEditor(idx) {
     q("hbV").innerHTML = h;
     if (t === "url" && same) { q("hbVv").value = cur.v || ""; q("hbNt").checked = !!cur.nt; }
   }
-  q("hbI").value = cur.i || ""; q("hbL").value = cur.l || ""; q("hbT").value = cur.t; paintV();
+  q("hbI").value = cur.i || ""; q("hbL").value = cur.l || ""; q("hbZ").value = hbZ(cur); q("hbT").value = cur.t; paintV();
   q("hbT").onchange = paintV;
   function bad(t) { var e = q("hbE"); e.textContent = t; e.classList.remove("hidden"); }
   q("hbX").onclick = function () { m.remove(); };
@@ -396,7 +412,7 @@ function hbEditor(idx) {
     if (!l) { bad("Please type the name of the button."); q("hbL").focus(); return; }
     if (t !== "ai" && !v) { bad(t === "url" ? "Please type the page address." : "Please choose something to open."); return; }
     if (t === "url" && /^\s*(javascript|data|vbscript):/i.test(v)) { bad("This kind of address is not allowed."); return; }
-    var it = { id: idx >= 0 ? cur.id : "h" + Date.now().toString(36) + Math.random().toString(36).slice(2, 5), i: q("hbI").value.trim(), l: l, t: t, v: t === "ai" ? "" : v, nt: t === "url" && q("hbNt").checked ? 1 : 0, p: idx >= 0 ? (cur.p || "a:nOpen") : "top" };
+    var it = { id: idx >= 0 ? cur.id : "h" + Date.now().toString(36) + Math.random().toString(36).slice(2, 5), i: q("hbI").value.trim(), l: l, t: t, v: t === "ai" ? "" : v, nt: t === "url" && q("hbNt").checked ? 1 : 0, p: idx >= 0 ? (cur.p || "a:nOpen") : "top", z: q("hbZ").value };
     var n = hbList().slice(); if (idx >= 0) n[idx] = it; else n.unshift(it);
     if (n.length > 100) { bad("Too many buttons (100 is the most)."); return; }
     this.disabled = true; this.textContent = "Saving…";
@@ -518,6 +534,40 @@ function tfInit() {
   tfMO = new MutationObserver(function () { tfRender(); });
   tfRender(); tfLoad();
 }
+/* ===== STUDENT VIEW: one switch that hides EVERY editor (Organize, Pins, Add note, Edit list, Home buttons, seat-plan...) without reloading.
+   It uses the site's own "viewer" role, so all pages obey it. Press "Hide" on the Organize bar or "👁 Student view" on the Home buttons bar; the little pill at the bottom-left brings the editors back. ===== */
+function svGet(k) { try { return sessionStorage.getItem(k); } catch (e) { return null; } }
+function svSet(k, v) { try { if (v === null) sessionStorage.removeItem(k); else sessionStorage.setItem(k, v); } catch (e) {} }
+function svOn() { return svGet("svPrev") !== null && svGet("role") === "viewer"; }
+function svPill() {
+  var el = $("svPill");
+  if (!svOn()) { if (el) el.remove(); return; }
+  if (el) return;
+  el = d.createElement("button"); el.type = "button"; el.id = "svPill"; el.textContent = "🙈 Student view · tap to show the editors"; el.onclick = svExit; d.body.appendChild(el);
+}
+function svRefresh() {
+  d.body.classList.toggle("stv", svOn());
+  try { window.dispatchEvent(new Event("rolechange")); } catch (e) {}
+  try { if (window.__renderOpts) window.__renderOpts(); } catch (e) {}
+  try { hbRender(); } catch (e) {}
+  svPill();
+}
+function svEnter() { if (svOn() || !svGet("pin") || svGet("role") === "viewer") return; svSet("svPrev", svGet("role") || ""); svSet("role", "viewer"); svRefresh(); }
+function svExit() { var pr = svGet("svPrev"); if (pr === null) return; svSet("role", pr || null); svSet("svPrev", null); svSet("orgHide", null); svRefresh(); }
+d.addEventListener("click", function (e) {   // the existing "Hide" of the Organize bar now also hides all the other editors
+  var t = e.target && e.target.closest ? e.target.closest("#nOrgT") : null;
+  if (t && /hide/i.test(t.textContent || "")) setTimeout(svEnter, 0);
+}, true);
+function svInit() { d.body.classList.toggle("stv", svOn()); svPill(); }
+/* ===== TEDDY BEAR on phones: it sat BEHIND the bottom bar (the bar is above it), so touches hit the bar and never the bear. Lift it above the bar, and park it just above the bar so it does not cover the buttons. Other screens (menu, full-screen pages, pop-ups) stay above it. ===== */
+var bst = d.createElement("style"); bst.textContent = "#bear{z-index:9100!important}.bsay,.bprop,.bflash,.petstar,.puff{z-index:9101!important}";   // the bear was z-index 40, the bottom bar 9000
+d.head.appendChild(bst);
+function bearLift() {
+  var b = $("bear"), n = $("nBar"); if (!b || !n || !n.offsetHeight || b.style.display === "none") return;
+  var r = b.getBoundingClientRect(), nt = n.getBoundingClientRect().top;
+  if (r.bottom > nt - 2 && r.top > 0) b.style.top = Math.max(4, Math.round(nt - r.height - 6)) + "px";
+}
+setTimeout(bearLift, 1800); window.addEventListener("resize", function () { setTimeout(bearLift, 400); });
 /* ----- switching views ----- */
 function setView(v) {
   VIEW = v; d.body.setAttribute("data-v", v === "notes" ? VIEW_PREV() : v); mark(); d.body.classList.toggle("s1on", s1on());
@@ -537,13 +587,15 @@ function mark() {
 }
 bar.addEventListener("click", function (e) { var b = e.target.closest("button[data-g]"); if (!b) return; var g = b.getAttribute("data-g");
   if (g === "saved") { if (!window.__mine) return; if (mineOpen()) { closeMine(); mark(); return; } closeViewer(); var m = d.querySelector(".tmenu"); if (m) m.remove(); window.__mine.open(); mark(); return; }
+  if (g === "chat") { if (window.__groupChat) window.__groupChat.toggle(); return; }   /* 💬 group chat (chat.js) */
   go(g); });
+window.addEventListener("gc-unread", function (e) { var n = (e.detail && e.detail.n) || 0, i = bar.querySelector("[data-g=chat] .nBdg"); if (i) { i.textContent = n > 99 ? "99+" : String(n); i.style.display = n ? "block" : "none"; } });
 
 /* the app's own steps (e.g. after "Send to print" it opens My prints) keep the right tab lit */
 var _show = window.show;
 if (typeof _show === "function") window.show = function (a) { var r = _show.apply(this, arguments); try { if (a && a[0] === "c1") { PREV = "print"; setView("print"); } else { d.body.classList.toggle("s1on", s1on()); mark(); } } catch (x) {} return r; };
 
-tag(); toolsHead(); printHead(); tag(); hbRender(); hbLoad(); tfInit();   /* homeQuick() (the 5 buttons in the middle of Home) is switched off: the Home buttons will become an editable list */
+tag(); toolsHead(); printHead(); tag(); hbRender(); hbLoad(); tfInit(); svInit();   /* homeQuick() (the 5 buttons in the middle of Home) is switched off: the Home buttons will become an editable list */
 PREV = "home"; d.body.setAttribute("data-v", "home");
 setInterval(function () { var am = !!adminPin(); if (!HD && (am !== lastAdm || (am && !$("hmBar")) || (hbList().length && !d.querySelector(".hmG")))) { lastAdm = am; hbRender(); } tag(); d.body.classList.toggle("s1on", s1on()); mark(); if (VIEW === "print" && s1on()) myPrints(); }, 1000);
 d.addEventListener("askid", function () { lastAuto = ""; if (VIEW === "print") myPrints(); });

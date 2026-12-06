@@ -1042,6 +1042,54 @@ function pwList_(pin) {          // admin PIN only
   }
   return { ok: true, active: active, added: cnt.added, changed: cnt.changed, removed: cnt.removed, log: log };
 }
+// ---- Email code: an alternative to Google. A 6-digit code is mailed to ID@uap-bd.edu; typing it proves the student owns that mailbox.
+//      Codes are kept (as a hash) in the cache for 10 minutes, 5 tries each. Limits: 1 mail per minute and 5 per hour for an ID, 60 per 6 hours in total (the daily mail quota is small).
+//      The proof it gives ("mp") lasts 45 minutes and works wherever a Google sign-in ("cred") works: add / replace / remove a password, and the forgot-password login.
+// Run this ONCE from the Apps Script editor: pick "authorizeMail" in the function list at the top and press Run. It mails a test line to YOU.
+// (No "_" at the end on purpose: names ending in "_" are hidden from that list.) If your inbox gets the mail, the emailed 6-digit codes will work for students too.
+// If it says "Specified permissions are not sufficient": open appsscript.json (Project Settings > "Show appsscript.json manifest file") and add
+// "https://www.googleapis.com/auth/gmail.send" to the "oauthScopes" list, save, and Run again.
+function authorizeMail() {
+  var me = Session.getEffectiveUser().getEmail();
+  GmailApp.sendEmail(me, "Test: emailed codes work", "If you can read this, the script is allowed to send the 6-digit codes.", { name: "Utsob's note zone", noReply: true });
+  Logger.log("Sent a test mail to " + me + ". Check your inbox.");
+}
+function mailMac_(s) { return hex_(Utilities.computeHmacSha256Signature(s, AUTH_SECRET)); }
+function mailProofId_(mp) {
+  var p = String(mp || "").split("."); if (p.length !== 3 || !okId_(p[0])) return { err: "token" };
+  if (!(Number(p[1]) > Date.now()) || mailMac_("mail|" + p[0] + "|" + p[1]) !== p[2]) return { err: "token" };
+  return { id: p[0] };
+}
+function proofId_(b) { return b.mp ? mailProofId_(b.mp) : googleId_(b.cred); }
+// Optional picture shown at the top of the code email: put the Google Drive file ID of a small square image here (leave "" for none).
+var MAIL_LOGO_FILE_ID = "";
+function mailCode_(id) {
+  var cache = CacheService.getScriptCache();
+  if (cache.get("mcs" + id)) return { ok: false, error: "wait" };
+  var hr = Number(cache.get("mch" + id)) || 0, all = Number(cache.get("mcall")) || 0;
+  if (hr >= 5 || all >= 60) return { ok: false, error: "limit" };
+  var code = ("000000" + (parseInt(hex_(Utilities.computeDigest(Utilities.DigestAlgorithm.SHA_256, Utilities.getUuid() + AUTH_SECRET)).slice(0, 8), 16) % 1000000)).slice(-6);
+  try {
+    var plain = "Your code for Utsob's note zone is:\n\n    " + code + "\n\nIt works for 10 minutes. If you did not ask for it, just ignore this email: nothing changes.";
+    var opt = { name: "Utsob's note zone", noReply: true };
+    var html = '<div style="font-family:system-ui,Arial,sans-serif;max-width:420px">';
+    if (MAIL_LOGO_FILE_ID) { try { opt.inlineImages = { logo: DriveApp.getFileById(MAIL_LOGO_FILE_ID).getBlob() }; html += '<img src="cid:logo" width="72" height="72" style="border-radius:50%;display:block;margin:0 0 12px">'; } catch (e2) {} }
+    html += '<p style="margin:0 0 8px">Your code for <b>Utsob\'s note zone</b>:</p><p style="font-size:32px;font-weight:700;letter-spacing:6px;margin:8px 0">' + code + '</p><p style="color:#666;font-size:13px;margin:0">It works for 10 minutes. If you did not ask for it, ignore this email.</p></div>';
+    opt.htmlBody = html;
+    GmailApp.sendEmail(id + "@" + UNI_DOMAIN, "Your code: " + code + " (Utsob's note zone)", plain, opt);
+  } catch (e) { return { ok: false, error: "mail" }; }
+  cache.put("mcs" + id, "1", 60); cache.put("mch" + id, String(hr + 1), 3600); cache.put("mcall", String(all + 1), 21600);
+  cache.put("mc" + id, JSON.stringify({ h: mailMac_("code|" + id + "|" + code), n: 0 }), 600);
+  return { ok: true };
+}
+function mailVerify_(id, code) {
+  var cache = CacheService.getScriptCache(), raw = cache.get("mc" + id); if (!raw) return { ok: false, error: "expired" };
+  var e = JSON.parse(raw); if (e.n >= 5) { cache.remove("mc" + id); return { ok: false, error: "locked" }; }
+  if (mailMac_("code|" + id + "|" + String(code || "").replace(/\D/g, "")) !== e.h) { e.n++; cache.put("mc" + id, JSON.stringify(e), 600); return { ok: false, error: "badcode" }; }
+  cache.remove("mc" + id);
+  var exp = Date.now() + 45 * 60 * 1000, r = pwRow_(id);
+  return { ok: true, id: id, mp: id + "." + exp + "." + mailMac_("mail|" + id + "|" + exp), protected: !!r.row, tok: r.row ? tokenFor_(id, r.salt) : "" };
+}
 function handleAuth_(b) {        // called inside doPost while the script lock is held
   var a = String(b.action), id, r, g;
   if (a === "auth_login") {
@@ -1056,8 +1104,16 @@ function handleAuth_(b) {        // called inside doPost while the script lock i
     g = googleId_(b.cred); if (g.err) return { ok: false, error: g.err };
     r = pwRow_(g.id); return { ok: true, id: g.id, protected: !!r.row, tok: r.row ? tokenFor_(g.id, r.salt) : "" };
   }
+  if (a === "auth_mailcode") {
+    id = String(b.id || ""); if (!okId_(id)) return { ok: false, error: "id" };
+    return mailCode_(id);
+  }
+  if (a === "auth_mailverify") {
+    id = String(b.id || ""); if (!okId_(id)) return { ok: false, error: "id" };
+    return mailVerify_(id, b.code);
+  }
   if (a === "auth_set") {
-    g = googleId_(b.cred); if (g.err) return { ok: false, error: g.err };
+    g = proofId_(b); if (g.err) return { ok: false, error: g.err };
     var pw = String(b.pw || ""); if (pw.length < 6 || pw.length > 100) return { ok: false, error: "short" };
     var salt = Utilities.getUuid(), vals = [[g.id, salt, hashPw_(salt, pw), Utilities.formatDate(new Date(), "Asia/Dhaka", "d MMM yyyy, h:mm a")]];
     r = pwRow_(g.id); var rg = r.sh.getRange(r.row || (r.sh.getLastRow() + 1), 1, 1, 4); rg.setNumberFormat("@"); rg.setValues(vals);
@@ -1067,10 +1123,10 @@ function handleAuth_(b) {        // called inside doPost while the script lock i
   }
   if (a === "auth_remove") {
     id = String(b.id || "");
-    if (b.cred) { g = googleId_(b.cred); if (g.err) return { ok: false, error: g.err }; id = g.id; }
+    if (b.cred || b.mp) { g = proofId_(b); if (g.err) return { ok: false, error: g.err }; id = g.id; }
     if (!okId_(id)) return { ok: false, error: "id" };
     r = pwRow_(id); if (!r.row) return { ok: true };
-    if (!b.cred && !(b.tok && String(b.tok) === tokenFor_(id, r.salt))) return { ok: false, error: "auth" };
+    if (!b.cred && !b.mp && !(b.tok && String(b.tok) === tokenFor_(id, r.salt))) return { ok: false, error: "auth" };
     r.sh.deleteRow(r.row); pwLog_(id, "removed"); return { ok: true };
   }
   return { ok: false };
@@ -1725,7 +1781,7 @@ function fmDebug() {
 
 // =====================================================================================================
 //  HOME SCREEN BUTTONS (editable from the website, no code change).  Tab "HomeButtons": cell A2 = the whole list as JSON.
-//  items = [{ id, i (icon), l (label), t (type: url | go | tool | item | ai), v (value), nt (1 = open in a new browser tab), p (place on Home: top | end | b:<id> above a part | a:<id> under a part) }]
+//  items = [{ id, i (icon), l (label), t (type: url | go | tool | item | ai), v (value), nt (1 = open in a new browser tab), z (size: s small / m medium / w wide / f full width), p (place on Home: top | end | b:<id> above a part | a:<id> under a part) }]
 //  items = null means "never edited": the site then shows no buttons.
 // =====================================================================================================
 function homeSheet_() {
@@ -1755,7 +1811,7 @@ function cleanHome_(a) {
     else if (t === "ai") { v = ""; }
     else return;
     seen[x.id] = 1;
-    out.push({ id: String(x.id), i: Array.from(String(x.i || "")).slice(0, 4).join(""), l: l, t: t, v: v, nt: x.nt ? 1 : 0, p: /^(top|end|[ab]:[A-Za-z0-9_-]{1,40})$/.test(String(x.p || "")) ? String(x.p) : "a:nOpen" });
+    out.push({ id: String(x.id), i: Array.from(String(x.i || "")).slice(0, 4).join(""), l: l, t: t, v: v, nt: x.nt ? 1 : 0, p: /^(top|end|[ab]:[A-Za-z0-9_-]{1,40})$/.test(String(x.p || "")) ? String(x.p) : "a:nOpen", z: /^[smwf]$/.test(String(x.z || "")) ? String(x.z) : "w" });
   });
   return out;
 }

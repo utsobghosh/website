@@ -136,9 +136,17 @@ var SIDEOFF = false; try { SIDEOFF = localStorage.getItem("notesSide") === "0"; 
 var VMODE = "cmp"; try { if (localStorage.getItem("notesView") === "det") VMODE = "det"; } catch (e) {}
 function paint() {
   if (!visible()) return; var el = $("lib");
-  el.innerHTML = '<div id="lbHead">' + headHtml() + '</div>' + groupsHtml() + togHtml() + '<div class="lbtwo' + (twoCol() ? "" : " lbone") + (SIDEOFF ? " lbcol" : "") + '"><div class="lbcats" id="lbCats">' + catsHtml() + '</div><div id="lbBody">' + bodyHtml() + '</div></div><div id="lbBar"></div>'; barHtml();
+  el.innerHTML = '<div id="lbHead">' + headHtml() + '</div>' + groupsHtml() + togHtml() + '<div class="lbtwo' + (twoCol() ? "" : " lbone") + (SIDEOFF ? " lbcol" : "") + '"><div class="lbcats" id="lbCats">' + catsHtml() + '</div><div id="lbBody">' + bodyHtml() + '</div></div><div id="lbBar"></div>'; barHtml(); lbPeek();
 }
-function renderBody() { var b = $("lbBody"); if (b) b.innerHTML = bodyHtml(); var c = $("lbCats"); if (c) c.innerHTML = catsHtml(); barHtml(); }
+function lbPhone() { try { return window.matchMedia("(max-width:760px),(orientation:portrait)").matches; } catch (e) { return false; } }
+function lbPeek() {   // phone: tuck the folder list away to the left, so only its right edge shows
+  if (!lbPhone()) return; var t = document.querySelector("#lib .lbtwo:not(.lbone):not(.lbcol)"); if (!t) return;
+  var go = function () { t.scrollLeft = t.scrollWidth; }; go(); if (window.requestAnimationFrame) requestAnimationFrame(go); setTimeout(go, 250);
+}
+function renderBody() {
+  var t = document.querySelector("#lib .lbtwo"), tucked = !t || t.scrollLeft >= t.scrollWidth - t.clientWidth - 3;
+  var b = $("lbBody"); if (b) b.innerHTML = bodyHtml(); var c = $("lbCats"); if (c) c.innerHTML = catsHtml(); barHtml(); if (tucked) lbPeek();
+}
 function togHtml() { return twoCol() ? '<div class="lbtogrow"><button type="button" class="lbtog" data-a="side" aria-expanded="' + (!SIDEOFF) + '">' + (SIDEOFF ? "▶ Show list" : "◀ Hide list") + "</button></div>" : ""; }
 function grpFolder() { var best = ""; [root].concat(S.path).forEach(function (f) { if (view(f).groups.length) best = f; }); return best; }
 function groupsHtml() {   // the switcher row: one chip per group (semester); choosing one swaps the subject buttons on the left
@@ -251,7 +259,7 @@ function onClick(e) {
   var a = t.closest("[data-a]"); if (!a) return; var k = a.getAttribute("data-a");
   if (k === "up") { if (!L.back()) $("nBack").click(); }
   else if (k === "crumb") { var ck = +a.getAttribute("data-k"); S.path = S.path.slice(0, ck + 1); S.tab = "files"; S.q = ""; S.sel = {}; if (ck >= 0 || view(root).groups.length) autoSel(); paint(); }
-  else if (k === "side") { SIDEOFF = !SIDEOFF; try { localStorage.setItem("notesSide", SIDEOFF ? "0" : "1"); } catch (x) {} var tw = document.querySelector("#lib .lbtwo"); if (tw) tw.classList.toggle("lbcol", SIDEOFF); a.textContent = SIDEOFF ? "▶ Show list" : "◀ Hide list"; a.setAttribute("aria-expanded", String(!SIDEOFF)); }
+  else if (k === "side") { SIDEOFF = !SIDEOFF; try { localStorage.setItem("notesSide", SIDEOFF ? "0" : "1"); } catch (x) {} var tw = document.querySelector("#lib .lbtwo"); if (tw) tw.classList.toggle("lbcol", SIDEOFF); if (!SIDEOFF) lbPeek(); a.textContent = SIDEOFF ? "▶ Show list" : "◀ Hide list"; a.setAttribute("aria-expanded", String(!SIDEOFF)); }
   else if (k === "refresh") { note("Reading Drive…"); load(true).then(function () { paint(); note("Up to date ✓"); }).catch(fail); }
   else if (!admin()) return;
   else if (k === "txedit") txEdit(cur(), a.getAttribute("data-k"));
@@ -554,6 +562,33 @@ function css() {
   // folder cards: no "..." any more. Each card is as wide as its name needs; a very long name wraps onto a second line (the card grows taller)
   s.textContent += ".lbcards{display:flex!important;flex-wrap:wrap;align-items:flex-start}.lbcards>.lbw{flex:0 1 auto;max-width:100%}.lbcard{width:auto!important;max-width:100%}.lbcard b{flex:0 1 auto!important;overflow:visible!important;text-overflow:clip!important;white-space:normal!important;word-break:break-word;overflow-wrap:anywhere}.lbtx{position:relative}.lbtx>b{display:block;font-size:17px;margin:0 0 8px}.lbtx h4{margin:14px 0 4px}.lbtx p{margin:6px 0}.lbtx ul{margin:6px 0 6px 20px;padding:0}.lbtxe{float:right;margin:0 0 6px 8px;padding:4px 10px;border:1px solid var(--line);border-radius:999px;background:var(--panel);color:inherit;font:inherit;font-size:12px;cursor:pointer}#lbTx input,#lbTx textarea{width:100%;box-sizing:border-box;padding:10px;border:1px solid var(--line);border-radius:10px;background:var(--panel);color:inherit;font:inherit}#lbTx textarea{min-height:40vh;resize:vertical}";
   s.textContent += "#lbPk2 .lbpr{display:flex;align-items:center;gap:4px}#lbPk2 .lbpt{flex:0 0 30px;text-align:center;padding:6px 0!important;border:0!important;background:none!important;color:inherit}#lbPk2 .lbpn{flex:1;min-width:0;text-align:left;padding:8px 10px!important;word-break:break-word}#lbPk2 .lbpn.on{border-color:var(--accent)!important;background:color-mix(in srgb,var(--accent) 25%,var(--panel))!important}";
+
+  // ---- small breadcrumb on EVERY screen size (Notes > folder > folder): thin outline instead of a thick border, so it takes almost no space ----
+  s.textContent += "#lib .lbcrumb{gap:2px;row-gap:3px;margin:0 0 6px;font-size:12px}" +
+    "#lib .lbc{border:0!important;box-shadow:inset 0 0 0 1px color-mix(in srgb,var(--accent) 40%,var(--line))!important;background:transparent!important;padding:2px 10px!important;font-size:12px!important;font-weight:600!important;line-height:1.35!important;max-width:40vw}" +
+    "#lib .lbc.now{box-shadow:none!important;background:var(--accent)!important}#lib .lbsep{font-size:12px;font-weight:600;margin:0 1px}#lib .lbrf{padding:2px 9px!important;font-size:13px!important;line-height:1.35!important;border-width:1px!important;border-radius:999px!important;box-shadow:none!important}";
+  // ---- phone / portrait layout (a drawer, like the sketch): the folder list sits to the LEFT of the screen and only its right edge peeks in; swipe right to pull it out and read the full names, swipe back (or tap a button) to tuck it away. "Hide list" hides it completely. ----
+  s.textContent += "@media (max-width:760px),(orientation:portrait){" +
+    "#lib .lbcrumb{gap:0;row-gap:3px;margin:0 0 6px;font-size:12px}" +
+    "#lib .lbc{border:0!important;box-shadow:inset 0 0 0 1px color-mix(in srgb,var(--accent) 40%,var(--line))!important;background:transparent!important;padding:2px 9px!important;font-size:12px!important;font-weight:600!important;line-height:1.35!important;max-width:34vw}" +
+    "#lib .lbc.now{box-shadow:none!important;background:var(--accent)!important}#lib .lbsep{font-size:12px;margin:0 1px}#lib .lbrf{padding:2px 9px!important;font-size:13px!important;line-height:1.35!important}" +
+    "#lib .lbtog{padding:3px 10px;font-size:12px;border-width:1px}#lib .lbtogrow{margin:0 0 6px}" +
+    "#lib .lbtwo:not(.lbone){--pk:84px;display:flex!important;flex-direction:row!important;align-items:flex-start!important;gap:8px!important;overflow-x:auto!important;overflow-y:hidden!important;scroll-snap-type:x mandatory;overscroll-behavior-x:contain;scrollbar-width:none}" +
+    "#lib .lbtwo:not(.lbone)::-webkit-scrollbar{display:none}" +
+    "#lib .lbtwo:not(.lbone) #lbBody{flex:0 0 calc(100% - var(--pk))!important;min-width:0;scroll-snap-align:end}" +
+    "#lib .lbtwo:not(.lbone) .lbcats{display:grid!important;grid-template-columns:max-content;align-content:start;gap:6px!important;flex:0 0 auto!important;width:max-content!important;max-width:calc(100% - 24px)!important;box-sizing:border-box;padding:8px!important;overflow:visible!important;max-height:none!important;border-radius:16px;scroll-snap-align:start;" +
+      "background:color-mix(in srgb,var(--accent) 16%,var(--panel))!important;border:2px solid color-mix(in srgb,var(--accent) 50%,var(--line))!important}" +
+    "#lib .lbcats::after{content:'swipe →';justify-self:end;font:700 10px system-ui,sans-serif;opacity:.6;padding:2px 4px 0 0;order:99}" +
+    "#lib .lbcats .lbw{flex:none!important;width:auto!important;min-width:100%!important}" +
+    "#lib .lbcats .lbsub{display:flex!important;align-items:center;gap:8px!important;width:100%!important;max-width:none!important;min-width:max-content!important;box-sizing:border-box;padding:8px 8px 8px 10px!important;font-size:13px!important;font-weight:600;border:0!important;border-radius:10px!important;white-space:nowrap;flex-wrap:nowrap!important;" +
+      "background:color-mix(in srgb,var(--accent) 24%,var(--panel))!important;color:inherit!important}" +
+    "#lib .lbcats .lbsub i{order:3;font-size:17px}#lib .lbcats .lbsub small{order:2;margin-left:auto;opacity:.75;font-size:12px}#lib .lbcats .lbsub:not(:has(small)) i{margin-left:auto}" +
+    "#lib .lbcats .lbsub.on{background:var(--accent)!important;color:var(--onacc,#fff)!important;font-weight:800;box-shadow:0 2px 6px rgba(0,0,0,.25)}" +
+    "#lib .lbcats .lbw>.lbm{right:auto!important;left:2px!important}#lib .lbcats .lbw:has(>.lbm)>.lbsub{padding-left:32px!important}" +
+    "#lib .lbtwo.lbcol{overflow:visible!important}#lib .lbtwo.lbcol .lbcats{display:none!important}#lib .lbtwo.lbcol #lbBody{flex-basis:100%!important}" +
+    "#lib .lbcard{box-shadow:0 2px 6px rgba(0,0,0,.1)}#lib .lbcard i{font-size:18px}" +
+    "#lib .lbcards::before{content:'📂 Folders in here';display:block;flex:0 0 100%;font:700 10px system-ui,sans-serif;letter-spacing:.08em;text-transform:uppercase;opacity:.6;margin:0 0 -2px}" +
+    "}";
   document.head.appendChild(s);
 }
 
