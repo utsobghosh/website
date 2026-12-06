@@ -380,13 +380,114 @@ function ctxNote() {
   } catch (e) {}
   return "";
 }
-function fmt(s) { return esc(s).replace(/\*\*([^*\n]+)\*\*/g, "<b>$1</b>").replace(/\n/g, "<br>"); }
+/* ---------- code in answers: coloured like in the group chat (```fenced``` blocks, lines that look like code, `inline`), with a Copy button ---------- */
+/* ---------- code colouring (no libraries) ---------- */
+var ckKW = {}; ("if else elseif elif for while do then end return function local def class import from as in not and or new var let const void int float double char bool string struct enum public private protected static using namespace include define try catch except finally throw switch case break continue pass self this lambda async await yield repeat until typeof extends interface virtual override template typename ckAuto unsigned long short sizeof print goto with del global nonlocal assert raise default export require").split(" ").forEach(function (w) { ckKW[w] = 1; });
+var ckCONST = { "true": 1, "false": 1, nil: 1, "null": 1, None: 1, True: 1, False: 1, NULL: 1, nullptr: 1, undefined: 1 };
+var ckTOK = /(\/\/[^\n]*|--\[\[[\s\S]*?\]\]|--[^\n]*|#(?=[ \t\n]|$)[^\n]*|\/\*[\s\S]*?\*\/)|("(?:\\[\s\S]|[^"\\\n])*"|'(?:\\[\s\S]|[^'\\\n])*'|`(?:\\[\s\S]|[^`\\])*`)|(\b0x[\da-fA-F]+\b|\b\d+(?:\.\d+)?\b)|(#\s*(?:include|define|pragma|ifndef|ifdef|endif|if|else)\b[^\n]*)|([A-Za-z_]\w*)|([{}()\[\];,.:+\-*\/%=<>!&|^~?]+)/g;
+function ckLex(code) {   // -> [[class, text], ...]  c comment, s string, n number/constant, k keyword, f function, t Type, p punctuation
+  var out = [], last = 0, m; ckTOK.lastIndex = 0;
+  while ((m = ckTOK.exec(code))) {
+    if (m.index > last) out.push(["", code.slice(last, m.index)]);
+    var c;
+    if (m[1] !== undefined) c = "c"; else if (m[2] !== undefined) c = "s"; else if (m[3] !== undefined) c = "n"; else if (m[4] !== undefined) c = "k";
+    else if (m[5] !== undefined) c = ckCONST[m[5]] ? "n" : ckKW[m[5]] ? "k" : code.charAt(ckTOK.lastIndex) === "(" ? "f" : /^[A-Z]/.test(m[5]) ? "t" : ""; else c = "p";
+    out.push([c, m[0]]); last = ckTOK.lastIndex;
+  }
+  if (last < code.length) out.push(["", code.slice(last)]);
+  return out;
+}
+/* ---------- finding code inside a message ---------- */
+function ckSym(s) { return (s.match(/[(){}\[\];=<>+*"'\/]/g) || []).length; }
+function ckLike(l) {   // 0 = normal text, 1 = maybe code, 2 = surely code
+  var s = l.replace(/\s+$/, ""), tr = s.trim(); if (!tr) return 0;
+  if (/^[A-Za-z' ,.!?;:()\-]+$/.test(tr) && tr.split(/\s+/).length >= 6) return 0;   // a plain sentence
+  if (/[{};]$/.test(s)) return 2;
+  if (/^\s*(for|while|if|elseif|elif)\b[^\n]*[=()<>\[\]][^\n]*(\bdo|\bthen|:)\s*$/.test(s)) return 2;
+  if (/^\s*(#include|#define|#pragma|import\s|from\s+\S+\s+import\s|def\s+\w+|class\s+\w+|function[\s(]|local\s+\w+|const\s+\w+|let\s+\w+|var\s+\w+|elif\s|else:|else\s*$|end\)*;?$|until\s|repeat\s*$|return(\s|;|$)|print\s*\(|console\.|std::|public\s|private\s|void\s|int\s+\w|float\s+\w|double\s+\w|bool\s+\w|string\s+\w|--|\/\/|\/\*|\*\/|@\w+|<\/?[A-Za-z][^>]*>)/.test(s)) return 2;
+  if (/\w\s*(==|!=|<=|>=|\+=|-=|\*=|\/=|=>|->|::|&&|\|\|)\s*\S/.test(s)) return 1;
+  if (/^\s*[A-Za-z_][\w.\[\]"']*\s*=\s*\S/.test(s) && /[(\[{"'\d]/.test(s)) return 1;
+  if (/^\s*[\w.:]+\([^)]*\)\s*$/.test(s)) return 1;
+  if (/^(\s{2,}|\t)\S/.test(l) && /[()\[\]{}=<>+*"']/.test(s)) return 1;
+  return 0;
+}
+function ckAuto(text, out) {   // split plain text into normal text and code runs
+  var L = text.split("\n"), sc = L.map(ckLike), i = 0, buf = [];
+  function flush() { if (buf.length) { out.push({ k: "text", t: buf.join("\n") }); buf = []; } }
+  while (i < L.length) {
+    if (!sc[i]) { buf.push(L[i]); i++; continue; }
+    var j = i, e = i, n = 0;
+    while (j < L.length) {
+      if (sc[j]) { e = j; n++; j++; } else if (!L[j].trim() || /^\s+\S/.test(L[j])) j++; else break;
+    }
+    if (n >= 2 || (sc[i] === 2 && ckSym(L[i]) >= 2)) { flush(); out.push({ k: "code", t: L.slice(i, e + 1).join("\n") }); i = e + 1; }
+    else { buf.push(L[i]); i++; }
+  }
+  flush();
+}
+function ckSegs(text) {   // [{k:"text"|"code", t}]  ```fences``` first, then code that was typed without fences
+  var out = [], re = /```(?:([\w+#.\-]+)[ \t]*\n|[ \t]*\n)?([\s\S]*?)(?:```|$)/g, last = 0, m;
+  while ((m = re.exec(text))) { if (m.index > last) ckAuto(text.slice(last, m.index), out); out.push({ k: "code", t: m[2].replace(/\n$/, "") }); last = re.lastIndex; }
+  if (last < text.length) ckAuto(text.slice(last), out);
+  return out;
+}
+function ckCodeHTML(code) {
+  var h = ""; ckLex(code).forEach(function (t) { h += t[0] ? '<span class="ak-c-' + t[0] + '">' + esc(t[1]) + "</span>" : esc(t[1]); });
+  return '<div class="ak-code"><button type="button" class="ak-cp">Copy</button><button type="button" class="ak-wr" title="Long lines: wrap or scroll sideways">No wrap</button><pre>' + h + "</pre></div>";
+}
+function ckTextHTML(s) {   // normal text: **bold**, `inline code`, line breaks
+  return s.split(/(`[^`\n]+`)/).map(function (p) {
+    if (p.length > 2 && p.charAt(0) === "`" && p.charAt(p.length - 1) === "`") return '<span class="ak-ic">' + esc(p.slice(1, -1)) + "</span>";
+    return esc(p).replace(/\*\*([^*\n]+)\*\*/g, "<b>$1</b>").replace(/\n/g, "<br>");
+  }).join("");
+}
+function fmt(s) {
+  var segs = ckSegs(String(s == null ? "" : s)), out = "";
+  segs.forEach(function (sg, i) {
+    if (sg.k === "code") { out += ckCodeHTML(sg.t); return; }
+    var t = sg.t; if (i > 0 && segs[i - 1].k === "code") t = t.replace(/^\n/, ""); if (i < segs.length - 1 && segs[i + 1].k === "code") t = t.replace(/\n$/, "");
+    if (t) out += ckTextHTML(t);
+  });
+  return out;
+}
+(function () {
+  var st = document.createElement("style");
+  st.textContent = '#askWin .ak-code{position:relative;margin:5px 0;background:#1e1e2e;color:#cdd6f4;border-radius:10px;font:12px/1.5 ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;white-space:pre-wrap;overflow-wrap:anywhere;overflow-x:auto;tab-size:2;-moz-tab-size:2;text-align:left;max-width:100%}' +
+    '#askWin .ak-code.ak-nw,#askWin .ak-code.ak-nw pre{white-space:pre;overflow-wrap:normal}#askWin .ak-code.ak-nw pre{min-width:min-content}#askWin .ak-wr{position:sticky;float:right;top:4px;right:4px;margin:4px 4px 0 0;padding:2px 8px;border-radius:999px;border:0;background:rgba(255,255,255,.14);color:#cdd6f4;font:600 11px system-ui;cursor:pointer}' +
+    '#askWin .ak-code pre{margin:0;padding:8px 10px;font:inherit;white-space:inherit;overflow-wrap:inherit;min-width:0}#askWin .ak-cp{position:sticky;float:right;top:4px;right:4px;margin:4px 4px 0 0;padding:2px 8px;border-radius:999px;border:0;background:rgba(255,255,255,.14);color:#cdd6f4;font:600 11px system-ui;cursor:pointer}' +
+    '#askWin .ak-c-c{color:#7f849c;font-style:italic}#askWin .ak-c-s{color:#a6e3a1}#askWin .ak-c-n{color:#fab387}#askWin .ak-c-k{color:#cba6f7}#askWin .ak-c-f{color:#89b4fa}#askWin .ak-c-t{color:#f9e2af}#askWin .ak-c-p{color:#9399b2}' +
+    '#askWin .ak-ic{font:12px ui-monospace,Menlo,Consolas,monospace;background:rgba(127,127,127,.2);padding:1px 5px;border-radius:5px}';
+  document.head.appendChild(st);
+  document.addEventListener("click", function (e) {   // Copy button (one listener, the answers are redrawn while they stream)
+    var w = e.target && e.target.closest ? e.target.closest(".ak-wr") : null;
+    if (w) { e.stopPropagation(); var on = w.parentNode.classList.toggle("ak-nw"); w.textContent = on ? "Wrap" : "No wrap"; return; }   // long lines: wrapped (default, good on phones) or scrolling sideways
+    var b = e.target && e.target.closest ? e.target.closest(".ak-cp") : null; if (!b) return; e.stopPropagation();
+    var pre = b.parentNode.querySelector("pre"), t = pre ? pre.textContent : "";
+    function done() { b.textContent = "Copied \u2713"; setTimeout(function () { b.textContent = "Copy"; }, 1200); }
+    function fb() { var x = document.createElement("textarea"); x.value = t; x.style.cssText = "position:fixed;opacity:0"; document.body.appendChild(x); x.select(); try { document.execCommand("copy"); done(); } catch (er) {} x.remove(); }
+    if (navigator.clipboard && navigator.clipboard.writeText) navigator.clipboard.writeText(t).then(done, fb); else fb();
+  }, true);
+})();
 function bubble(m) { return '<div class="ak-b ' + (m.role === "user" ? "u" : "b") + '"><div class="ak-x">' + (m.imgs ? m.imgs.map(function (u) { return '<img class="ak-pic" src="' + esc(u) + '" alt="">'; }).join("") : m.img ? '<img class="ak-pic" src="' + esc(m.img) + '" alt="">' : "") + fmt(m.text) + "</div><i>" + esc(showT(m.t)) + "</i></div>"; }
 function M() { return $("akM"); }
 function greet() { return '<div class="ak-st">🧸 Hi! Ask me anything: notes, code, maths, or just something you are curious about.</div>'; }
 
 // window position / size: drag the top bar, resize from any side or corner; remembered
-function vp() { var v = window.visualViewport; return { w: v ? v.width : innerWidth, h: v ? v.height : innerHeight, x: v ? v.offsetLeft : 0, y: v ? v.offsetTop : 0 }; }
+var ZSTEPS = [.25, .33, .5, .67, .75, .8, .9, 1, 1.1, 1.25, 1.5, 1.75, 2, 2.5, 3, 4, 5], DSYS = [1, 1.25, 1.5, 1.75, 2, 2.25, 2.5, 3, 3.5];
+function zf() { return 1; }   // (no counter-zoom: the windows zoom together with the page, like normal page content)
+function pinched() { var v = window.visualViewport; return !!(v && v.scale > 1.02); }   // pinch-zoom of the visible part (fingers)
+function zoomed() { return pinched(); }
+function VW() { return window.innerWidth * zf(); }   // the screen size as it would be at 100 % zoom
+function VH() { return window.innerHeight * zf(); }
+var lastZ = "";
+setInterval(function () {   // zoom in/out does not always send an event, so the zoom state is checked a few times a second
+  var v = window.visualViewport; if (!v) return;
+  var k = v.scale.toFixed(3) + "|" + zf() + "|" + (v.scale > 1.02 ? Math.round(v.offsetLeft) + "," + Math.round(v.offsetTop) : "");
+  if (k === lastZ) return; lastZ = k; try { if (win && G) { applyGeo(); } } catch (x) {}
+}, 150);
+function unz(e) { if (e) { e.style.transform = ""; e.style.transformOrigin = ""; } }
+function vpRaw() { var v = window.visualViewport; return { w: v ? v.width : innerWidth, h: v ? v.height : innerHeight, x: v ? v.offsetLeft : 0, y: v ? v.offsetTop : 0 }; }
+function vp() { return zoomed() ? { w: VW(), h: VH(), x: 0, y: 0 } : vpRaw(); }   // zoomed: the window is laid out as on an unzoomed screen
 function defGeo() { var v = vp(), w = Math.min(330, v.w - 16), h = Math.min(430, Math.round(v.h * .7)); return { x: v.w - w - 8, y: v.h - h - 8, w: w, h: h }; }
 function loadGeo() { try { G = JSON.parse(ls("askGeo") || "null"); } catch (e) { G = null; } if (!G || !(G.w > 0) || !(G.h > 0)) G = defGeo(); if (!G.m) G.m = vp().w >= 1000 ? "right" : "float"; }   // first time on a wide screen: docked in the empty area on the right
 function rectFor(m) {   // where each snap place is; docks start below the corner buttons (profile top-right, themes top-left) so those stay visible
@@ -394,18 +495,58 @@ function rectFor(m) {   // where each snap place is; docks start below the corne
   if (m === "max") return { x: v.x + g, y: v.y + g, w: v.w - 2 * g, h: v.h - 2 * g };
   if (m === "bottom") { var bh = G && G.dh ? Math.max(MINH, Math.min(G.dh, Math.round(v.h * .85))) : Math.round(v.h * .55); return { x: v.x + g, y: v.y + v.h - bh - g, w: v.w - 2 * g, h: bh }; }
   W = G && G.dw ? Math.max(MINW, Math.min(G.dw, Math.round(v.w * .7))) : Math.max(300, Math.min(420, Math.round(v.w * .28)));
-  el = $(m === "right" ? "kProf" : "kThemeBtn"); if (el && el.offsetWidth) { r = el.getBoundingClientRect(); if (r.bottom < v.h * .5) t = Math.max(t, Math.round(r.bottom + g)); }
+  el = m === "right" ? null : $("kThemeBtn"); if (el && el.offsetWidth) { r = el.getBoundingClientRect(); if (r.bottom < v.h * .5) t = Math.max(t, Math.round(r.bottom + g)); }
   return { x: m === "right" ? v.x + v.w - W - 4 : v.x + 4, y: v.y + t, w: W, h: v.h - t - g };
 }
-function reserve() {   // a docked window pushes the page aside only as much as the empty space is not enough (bottom: room to scroll above it)
-  var m = G && winVisible() ? G.m : "float", v = vp(), wr = document.querySelector(".wrap"), mw = (wr && parseFloat(getComputedStyle(wr).maxWidth)) || 860, side = (v.w - mw) / 2, p = 0, pl = 0, pr = 0, pb = 0;
-  if (m === "right" || m === "left") { var need = rectFor(m).w + 10; if (v.w >= 900 && need > side) p = Math.round(need > 2 * side ? need : 2 * (need - side)); if (m === "right") pr = p; else pl = p; }
-  else if (m === "bottom") pb = rectFor("bottom").h + 8;
-  document.body.style.paddingRight = pr ? pr + "px" : ""; document.body.style.paddingLeft = pl ? pl + "px" : ""; document.body.style.paddingBottom = pb ? pb + "px" : ""; narrowLayout(v.w - pl - pr);
+function reserve() {   // docked windows push the page aside only as much as the empty space is not enough. Ask AI and the docked Chat (chat.js) share the right side: page | Chat | Ask AI
+  var m = G && winVisible() ? G.m : "float", v = vp(), Z = zf(), wr = document.querySelector(".wrap"), mw = ((wr && parseFloat(getComputedStyle(wr).maxWidth)) || 860) * Z, side = (v.w - mw) / 2, pl = 0, pr = 0, pb = 0;
+  function pad(need) { return need > side ? Math.round(need > 2 * side ? need : 2 * (need - side)) : 0; }
+  var rw = (m === "right" ? rectFor("right").w + 10 : 0) + (window.kChatDockW || 0), lw = m === "left" ? rectFor("left").w + 10 : 0;
+  if (v.w >= 900) { if (rw) pr = pad(rw); if (lw) pl = pad(lw); }
+  if (pr && v.w >= 900) { var nr = navRight() * Z; if (nr > pl) pl = nr; }   // a panel is docked: keep the page clear of the fixed menu buttons on the left, so it is not pushed under them
+  if (m === "bottom") pb = rectFor("bottom").h + 8;
+  document.body.style.paddingRight = pr ? (pr / Z) + "px" : ""; document.body.style.paddingLeft = pl ? (pl / Z) + "px" : ""; document.body.style.paddingBottom = pb ? (pb / Z) + "px" : ""; narrowLayout((v.w - pl - pr) / Z);
+  window.kRightW = v.w >= 900 && rw ? rw + 4 : 0; try { shiftCorner(window.kRightW / Z); } catch (e) {}
+  try { window.dispatchEvent(new Event("kdock")); } catch (e) {}   // tells the docked Chat to re-place itself
 }
+var cornerEls = null, cornerPx = 0;
+function shiftCorner(px) {   // the buttons in the top-right corner (profile, theme moon ...) move left of the docked windows, so a dock can reach the top
+  var vw = document.documentElement.clientWidth, i, e, r, cs;
+  if (cornerEls && px > cornerPx) { cornerEls.forEach(function (x) { x.style.translate = ""; }); cornerEls = null; }
+  if (!cornerEls) {
+    cornerEls = []; cornerPx = px; if (!px) return;
+    Array.prototype.forEach.call(document.querySelectorAll("#sky .moonbadge,#kProf"), function (x) { cornerEls.push(x); });   // the known corner buttons (moon in style.css, profile pill)
+    var all = document.body.getElementsByTagName("*"), n = Math.min(all.length, 4000);
+    for (i = 0; i < n; i++) {
+      e = all[i]; if (e.closest("#askWin,#askBar,#gcPanel,#gcStack,#gcSnap,#akSnap,#gcLB,.kpbox,.ak-mnu")) continue;
+      if (cornerEls.some(function (c) { return c.contains(e); })) continue;
+      cs = getComputedStyle(e); if (cs.position !== "fixed" && cs.position !== "absolute") continue;
+      r = e.getBoundingClientRect(); if (r.width < 24 || r.width > 260 || r.height < 24 || r.height > 200) continue;
+      if (r.right > vw - px - 8 && r.right <= vw + 2 && r.top < 130 && r.bottom > 0) cornerEls.push(e);
+    }
+  }
+  cornerEls.forEach(function (x) { x.style.translate = ""; var rr = x.getBoundingClientRect(), over = rr.right - (vw - px - 8); if (px && over > 0) x.style.translate = (-Math.round(over)) + "px 0"; });
+}
+window.addEventListener("resize", function () { if (cornerEls) { cornerEls.forEach(function (x) { x.style.translate = ""; }); cornerEls = null; } });
+var navEl = null;
+function navRight() {   // right edge (+ a gap) of the tall fixed menu column on the left (Home / Notes / Saved ...), 0 if there is none
+  function ok(e) {
+    if (!e || !e.isConnected) return 0; var r = e.getBoundingClientRect(), cs = getComputedStyle(e);
+    return cs.position === "fixed" && cs.display !== "none" && cs.visibility !== "hidden" && r.left <= 40 && r.right > 30 && r.width >= 40 && r.width <= 220 && r.height > 150 ? Math.round(r.right) : 0;
+  }
+  var x = ok(navEl); if (x) return x + 14;
+  navEl = null; var all = document.body.getElementsByTagName("*"), i, n = Math.min(all.length, 4000);
+  for (i = 0; i < n; i++) { var e = all[i]; if (e.closest && e.closest("#askWin,#askBar,#gcPanel,#gcStack")) continue; if ((x = ok(e))) { navEl = e; return x + 14; } }
+  return 0;
+}
+window.kReserve = function () { try { reserve(); } catch (e) {} };
+window.kDockGeo = function () {   // where a docked Chat goes: just left of the docked Ask AI (or at the right edge when Ask AI is not docked there)
+  var v = vp(), r = rectFor("right"), ask = !!(G && winVisible() && G.m === "right");
+  return { x0: ask ? r.x - 8 : v.x + v.w - 4, y: r.y, h: r.h };
+};
 var knDone = false;
 function narrowLayout(cw) {   // the docked chat squeezed the page below phone width: the page switches to its phone layout (copies of the phone-size CSS rules, turned on by the class "kn" on <html>)
-  var on = cw <= 640 && vp().w > 640;
+  var on = cw <= 640 && vp().w / zf() > 640;
   if (on && !knDone) { knDone = true; try { buildNarrow(); } catch (e) {} }
   document.documentElement.classList.toggle("kn", on);
 }
@@ -441,7 +582,8 @@ function snapShow(m) {
   if (snapEl.parentNode !== host()) host().appendChild(snapEl);
   var r = rectFor(m); snapEl.style.cssText = "display:block;left:" + r.x + "px;top:" + r.y + "px;width:" + r.w + "px;height:" + r.h + "px";
 }
-function applyGeo() {   // the saved geometry is clamped to what is visible now (a phone keyboard makes the window shrink / move up, and it comes back when the keyboard closes)
+function applyGeo() { applyGeo0(); if (win) unz(win); }
+function applyGeo0() {   // the saved geometry is clamped to what is visible now (a phone keyboard makes the window shrink / move up, and it comes back when the keyboard closes)
   if (!win || !G) return;
   if (G.m && G.m !== "float") { var q = rectFor(G.m); win.classList.add("dk"); win.classList.toggle("dkr", G.m === "right"); win.classList.toggle("dkl", G.m === "left"); win.classList.toggle("dkb", G.m === "bottom"); win.style.left = Math.round(q.x) + "px"; win.style.top = Math.round(q.y) + "px"; win.style.width = Math.round(q.w) + "px"; win.style.height = Math.round(q.h) + "px"; reserve(); return; }
   win.classList.remove("dk", "dkr", "dkl", "dkb"); var v = vp(), w = Math.max(Math.min(MINW, v.w - 8), Math.min(G.w, v.w - 8)), h = Math.max(Math.min(MINH, v.h - 8), Math.min(G.h, v.h - 8));
@@ -532,7 +674,7 @@ function anchorRect() {   // the bear (or the bear of the PDF viewer): the bar i
   return { left: r.left, right: r.right, top: r.top, bottom: r.bottom, width: r.width, viewer: !!(c && c.viewer) };
 }
 function placeBar() {
-  if (!bar || !barOpen) return; var vv = vp(), a = anchorRect(), W = Math.min(320, Math.round(vv.w * .84)), x, b;   // never the full width of the screen
+  if (!bar || !barOpen) return; var vv = vpRaw(), a = anchorRect(), W = Math.min(320, Math.round(vv.w * .84)), x, b;   // never the full width of the screen
   if (a) {
     var gap = a.viewer ? 66 : 40,   // room for the small "Ask AI" button that sits next to the bear
         sl = a.left - vv.x - 10 - (a.viewer ? 0 : gap), sr = vv.x + vv.w - a.right - 10 - gap, sp = Math.max(sl, sr);
@@ -628,7 +770,7 @@ function build() {
   };
   $("akPf").onclick = function () { showProfile(win.querySelector(".ak-in"), "ab"); };
   $("akNew").onclick = function () { if (!S.setup) return; if (view === "hist" || conv.msgs.length) { newConv(); setView("chat"); render(true); paintStat(); try { $("akIn").focus({ preventScroll: true }); } catch (e) {} } };
-  $("akHist").onclick = function () { if (!S.setup) return; if (view === "hist") { setView("chat"); render(true); } else showHist(); };
+  $("akHist").onclick = function () { if (view === "hist") backToChat(); else showHist(); };
   $("akCl").onclick = deleteCurrent; $("akSend").onclick = send; $("akSnd").onclick = function () { setSound(!S.sound); };
   var inp = $("akIn"); wirePk("akIn", "akMic", "akPic", "akPh");
   inp.addEventListener("keydown", function (e) { if (enterSends(e)) { e.preventDefault(); send(); } });
@@ -654,6 +796,7 @@ function openWindow(o) {
   build(); if (!conv) newConv(); if (win.parentNode !== host()) host().appendChild(win); closeBar();
   win.classList.remove("hidden"); applyGeo(); paintHeader(); wantHist = !!(o && o.hist);
   if (!wantHist) { setView("chat"); render(true); }
+  if (wantHist && !S.setup) { wantHist = false; showHist(); return; }   // old chats can be read before the "save this chat?" question is answered
   if (!S.setup) { setupCard($("akPop"), afterSetupWin); return; }
   afterSetupWin();
 }
@@ -702,6 +845,7 @@ function deleteCurrent() {   // deletes ONLY the chat that is open (the rest of 
 }
 
 // ---- chat history (only loaded when it is opened) ----
+function backToChat() { setView("chat"); render(true); if (!S.setup) setupCard($("akPop"), afterSetupWin); }   // the "save this chat?" question comes back if it is still unanswered
 function showHist() { setView("hist"); $("akPop").classList.add("hidden"); if (!hist || !hist.loaded) loadHist(false); else drawHist(); }
 async function loadHist(older) {
   if (!hist) hist = { items: [], more: false, cursor: 0, loaded: false, busy: false, err: "" };
@@ -733,8 +877,8 @@ function drawHist() {
 function histClick(e) {
   var t = e.target, bt = t.closest && t.closest("button"), mn = document.querySelector(".ak-mnu"); if (mn) mn.remove();
   if (view !== "hist") return;
-  if (bt && bt.id === "hhBack") { setView("chat"); render(true); return; }
-  if (bt && bt.id === "hhNew") { newConv(); setView("chat"); render(true); paintStat(); return; }
+  if (bt && bt.id === "hhBack") { backToChat(); return; }
+  if (bt && bt.id === "hhNew") { newConv(); backToChat(); paintStat(); return; }
   if (bt && bt.id === "hhMore") { loadHist(true); return; }
   if (bt && bt.id === "hhRetry") { hist.loaded = false; loadHist(false); return; }
   if (bt && bt.classList.contains("mb")) {
@@ -762,7 +906,7 @@ async function openConv(c) {
     if (id) { var r = await api({ getconv: c, id: id }); msgs = (r.msgs || []).map(function (x) { return { role: x.role, text: x.text, t: x.t }; }); }
     else { var a = lcGet().filter(function (x) { return x.c === c; })[0]; msgs = a ? a.msgs : []; }
   } catch (e) { hist.err = "Could not open this chat (offline?)"; drawHist(); return; }
-  conv = { c: c, title: it.title || "", msgs: msgs, first: false, saved: true }; setView("chat"); render(true); paintStat();
+  conv = { c: c, title: it.title || "", msgs: msgs, first: false, saved: true }; backToChat(); paintStat();
 }
 
 // ---- sending (from the bar or from the window) ----
