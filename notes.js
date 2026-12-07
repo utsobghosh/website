@@ -949,7 +949,7 @@ function toggleMenu(a,path){var m=$("nvMenu");if(m){var same=m.__a===a;m.remove(
  vOv.appendChild(m)}
 document.addEventListener("click",function(e){var m=$("nvMenu");if(m&&!(e.target.closest&&e.target.closest(".nvopen,#nvMenu")))m.remove()});
 function goFS(){var d=document.documentElement;try{if(!document.fullscreenElement&&d.requestFullscreen)d.requestFullscreen().catch(function(){var f=$("nvF");if(f)f.textContent="Press F11 for full screen"})}catch(x){}}
-async function openV(path,name){embOff();$("nvB")&&($("nvB").style.touchAction="");budSeen={};clearTimeout(budT);
+async function openV(path,name,pre){if($("nvDel"))nvDel(null);var _sb=$("nvS");if(_sb)_sb.style.display="";embOff();$("nvB")&&($("nvB").style.touchAction="");budSeen={};clearTimeout(budT);
  var o=viewer(),my=++vTok,b=$("nvB"),url=encodeURI(path);vZ=1;o.classList.remove("hidden");document.documentElement.style.overflow="hidden";
  goFS();   // full screen: hides the browser tabs/address bar (not on iPhone Safari)
  $("nvT").textContent=name;var sb=$("nvS");if(sb){sb.setAttribute("data-star",path);syncStars()}$("nvD").href=url;$("nvD").setAttribute("download",name+(isImg(path)?path.slice(path.lastIndexOf(".")):".pdf"));$("nvO").href=url;$("nvO").style.display=(isImg(path)||navigator.pdfViewerEnabled===true)?"":"none";$("nvD").style.visibility=$("nvO").style.visibility=FILES.some(function(x){return x.p===path&&x.id})?"hidden":"";   // Drive files have no real link until they are downloaded: buttons appear when ready   // "Open" only where the browser can really show PDFs (not phones)
@@ -957,8 +957,8 @@ async function openV(path,name){embOff();$("nvB")&&($("nvB").style.touchAction="
  window.__nvInf=inf;if(inf.length){pn.className="nvinfo";pn.innerHTML='<div class="nvit"><b>📋 '+esc((inf.length===1&&inf[0].title)||"Topics")+'</b>'+cpBtn('data-cpv="1"')+'<span class="nva">▾</span></div><div class="nvib">'+inf.map(function(e){return(inf.length>1&&e.title?'<div class="nvst">'+esc(e.title)+"</div>":"")+bodyHtml(e)}).join("")+"</div>"}
  else{pn.className="nvinfo hidden";pn.innerHTML=""}
  b.innerHTML='<div class="nvld">'+LD_SCENE+'<div class="tx">Bear is fetching your notes<span class="d">.</span><span class="d">.</span><span class="d">.</span></div><a class="nvgo nvopen" role="button" style="display:none"></a></div>';setOpen(b.querySelector(".nvopen"),path);setOpen($("nvOp"),path);$("nvNav").style.display="none";
- try{var buf=await getBuf(path,url);
-  if(isImg(path)){if(my!==vTok)return;b.innerHTML='<div class="nvi" id="nvI"><div class="nvp"><img alt="" style="display:block;width:100%;height:auto" src="'+esc($("nvD").href)+'"></div></div>';return}
+ try{var buf=pre?await pre:await getBuf(path,url);if(pre){var bu0=URL.createObjectURL(new Blob([buf],{type:"application/pdf"}));$("nvD").href=bu0;$("nvO").href=bu0;var oa0=$("nvOp");if(oa0&&oa0.getAttribute("href"))oa0.href=bu0;$("nvD").style.visibility=$("nvO").style.visibility="";if(my!==vTok)return}
+  if(isImg(path)){if(my!==vTok)return;b.innerHTML='<div class="nvi" id="nvI"><div class="nvp rdy"><img alt="" style="display:block;width:100%;height:auto" src="'+esc($("nvD").href)+'"></div></div>';return}
   var doc=await openPdf(buf);if(my!==vTok)return;
   var p1=await doc.getPage(1),v1=p1.getViewport({scale:1}),cw=b.clientWidth||360;
   b.innerHTML='<div class="nvi" id="nvI"></div>';var host=$("nvI");vZ=Math.min(1,900/cw);host.style.setProperty("--z",vZ);
@@ -996,7 +996,7 @@ function embCss(){if($("nvEcss"))return;var st=document.createElement("style");s
  st.textContent=".nv.emb .nvh{flex-wrap:nowrap!important;gap:3px!important;padding:3px 6px!important}.nv.emb .nvh button,.nv.emb .nvh a{padding:4px 9px!important;font-size:15px!important;min-width:0;white-space:nowrap}.nv.emb #nvT{font-size:13px!important;min-width:0;overflow:hidden;text-overflow:ellipsis}.nv.embv #nvM,.nv.embv #nvP,.nv.embv #nvS{display:none!important}.nv.emb #nvBe,.nv.emb #nvAsk{display:none!important}html.nvEmb body>*:not(.nv){visibility:hidden!important}#nvEx{display:none}@media (orientation:landscape) and (max-height:600px){.nv.emb .nvh{display:none!important}.nv.emb #nvEb{display:none!important}#nvEx{display:block;position:absolute;left:6px;top:6px;z-index:3;padding:3px 9px;border:0;border-radius:14px;background:rgba(0,0,0,.45);color:#fff;font:600 15px system-ui,sans-serif;opacity:.75}}";   /* phone turned sideways = the video takes the whole screen; paused page behind it so the phone has less to draw */
  document.head.appendChild(st);
  document.addEventListener("fullscreenchange",function(){var fe=document.fullscreenElement,so=screen.orientation;try{if(fe&&fe.id==="nvEf"&&eVid){if(so&&so.lock)so.lock("landscape").catch(function(){})}else if(!fe&&so&&so.unlock)so.unlock()}catch(x){}})}   /* full screen of the video = turns the phone view sideways by itself */
-function openEmb(path,name){eZ=1;var f=embFile(path);if(!f)return false;embCss();eVid=isVid(path)?1:0;
+function openEmb(path,name){if($("nvDel"))nvDel(null);var _sb=$("nvS");if(_sb)_sb.style.display="";eZ=1;var f=embFile(path);if(!f)return false;embCss();eVid=isVid(path)?1:0;
  var o=viewer(),b=$("nvB"),id=encodeURIComponent(f.id),op=$("nvOp");vTok++;vZ=1;if(vIO)vIO.disconnect();
  o.classList.remove("hidden");o.classList.add("emb");o.classList.toggle("embv",!!eVid);document.documentElement.classList.add("nvEmb");document.documentElement.style.overflow="hidden";$("nvT").textContent=name;
  var sb=$("nvS");if(sb){sb.setAttribute("data-star",path);syncStars()}
@@ -1010,6 +1010,21 @@ function openEmb(path,name){eZ=1;var f=embFile(path);if(!f)return false;embCss()
 document.addEventListener("click",function(e){var a=e.target.closest&&e.target.closest("a.nchip,a.nf,a.nfv,a.npin");if(!a||e.ctrlKey||e.metaKey||e.shiftKey)return;
  var p=a.getAttribute("data-p");if(p&&embFile(p)){e.preventDefault();openEmb(p,a.getAttribute("data-n")||"")}});
 window.__nvOpen=function(){return!!vOv&&!vOv.classList.contains("hidden")};
+function nvDel(cb){   /* chat files: a red Delete button in the viewer's top bar (cb = what to do; the viewer closes when it says it worked) */
+ var b=$("nvDel");if(!b){b=document.createElement("button");b.type="button";b.id="nvDel";b.innerHTML='\uD83D\uDDD1<span class="nl"> Delete</span>';b.style.cssText="color:#ff8a8a;border-color:#a44";$("nvD").parentNode.insertBefore(b,$("nvD"))}
+ b.style.display=cb?"":"none";b.disabled=false;b.onclick=cb?function(){b.disabled=true;cb(function(){$("nvX").click()},function(){b.disabled=false});b.disabled=false}:null}   /* cb asks with the kawaii popup itself */
+window.__nvEmb=function(fid,name,del){   /* Word / PowerPoint / Excel that were sent in the chat: shown with Drive's own preview inside this viewer (needs the file to be link-shared) */
+ var p="Chat/"+(name||"file.docx"),e={p:p,id:fid,m:"",chat:1};FILES.push(e);var ok=false;try{ok=openEmb(p,name)}finally{FILES=FILES.filter(function(x){return x!==e})}
+ var sb=$("nvS");if(sb)sb.style.display="none";if(ok)nvDel(del);return ok};
+window.__nvPdf=function(bufPromise,name,del){   /* shows a PDF that is not in Notes (the chat) in this same viewer: bufPromise gives its ArrayBuffer */
+ var n=name||"file.pdf",p=openV("Chat/"+n,n.replace(/\.pdf$/i,""),bufPromise),sb=$("nvS");if(sb)sb.style.display="none";nvDel(del);return p};
+window.__nvImage=function(src,name,dlHref,del){   /* shows any picture (a url, or a Promise of one) in this same full-screen viewer; used by the chat. dlHref = optional link for the Download button */
+ var o=viewer(),my=++vTok,b=$("nvB");embOff();b.style.touchAction="";budSeen={};clearTimeout(budT);vZ=1;o.classList.remove("hidden");document.documentElement.style.overflow="hidden";goFS();
+ $("nvT").textContent=name||"";nvDel(del);var sb=$("nvS");if(sb)sb.style.display="none";$("nvO").href="#";$("nvOp").style.display="none";$("nvNav").style.display="none";$("nvInfo").className="nvinfo hidden";$("nvInfo").innerHTML="";window.__nvInf=[];
+ $("nvD").removeAttribute("href");$("nvD").setAttribute("download",name||"image");$("nvD").style.visibility=dlHref?"":"hidden";if(dlHref)$("nvD").href=dlHref;
+ b.innerHTML='<div class="nvld">'+LD_SCENE+'<div class="tx">Bear is fetching your picture<span class="d">.</span><span class="d">.</span><span class="d">.</span></div></div>';
+ Promise.resolve(src).then(function(u){if(my!==vTok)return;b.innerHTML='<div class="nvi" id="nvI"><div class="nvp rdy"><img alt="" style="display:block;width:100%;height:auto"></div></div>';b.querySelector("img").src=u;if(!dlHref){$("nvD").href=u;$("nvD").style.visibility=""}})
+ .catch(function(){if(my===vTok)b.innerHTML='<p class="nvm">Could not show this picture here.</p>'})};
 window.__testLoading=function(){var o=viewer(),b=$("nvB"),f=FILES.filter(function(x){return x.id})[0]||FILES[0],path=f?f.p:"";   /* admin test button: shows the loading screen only, it never finishes (press Close) */
  vTok++;o.classList.remove("hidden");document.documentElement.style.overflow="hidden";
  $("nvT").textContent="🧪 Loading screen test";$("nvD").style.visibility="hidden";$("nvO").href=path?encodeURI(path):"#";$("nvO").style.visibility=(f&&f.id)?"hidden":"";

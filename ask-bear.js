@@ -3,7 +3,7 @@
    Chat and quiz answers are saved in the Google Sheet (tabs "Chats" and "QuizLog") by the Apps Script (Code-additions.gs).
    - PROFILE: round picture at the top-right of the page. The ID is remembered from the last visit; tap the picture to change it. No ID = the website simply works as before.
    - THE BEAR'S 💬 AI BUTTON opens a small text box beside the bear (sound, 💬 show conversation, send); the answer appears above it. The full conversation window opens from the 💬 button or from the profile's "Chat history".
-   - After every page refresh the first use asks: who is asking (ID typed or guest), then save or not save. Every question also sends a small screenshot of what the student is looking at (without the bear / bar / window); the bear uses it only when the question is about the page.
+   - After every page refresh the first use asks: who is asking (ID typed or guest), then save or not save. A 🖥️ button (off by default, remembered) decides whether questions also send a small screenshot + visible text of the page (without the bear / bar / window).
    - Every visit starts a NEW chat (like other AI apps); nothing old is loaded until the student opens "Chat history" (profile button or the 🕘 button).
    - ID known + "Save my chat"  -> chats live in the sheet (the last 500 conversations per student, the last 500 answered quiz questions)
    - no ID + "Save my chat"     -> chats live only in this browser (last 500 conversations)
@@ -33,7 +33,7 @@ function dayLabel(t) {
 
 // ---------- profile + the choices of this visit ----------
 // S lives only until the page is refreshed, so "who is asking" and "save or not" are asked again after a refresh. The remembered ID itself lives in localStorage.
-var S = { setup: false, guest: false, save: null, sound: ls("askSound") === "1", tip: false };
+var S = { setup: false, guest: false, save: null, sound: ls("askSound") === "1", shot: ls("askShot") === "1", tip: false };
 if (/iPad|iPhone|iPod/.test(navigator.userAgent)) document.documentElement.classList.add("ios");   // iPhones zoom into small text boxes, so those keep a bigger font
 function rememberedId() { var v = ls("askId") || ""; return /^\d{8}$/.test(v) ? v : ""; }
 function getId() { return S.guest ? "" : rememberedId(); }
@@ -145,19 +145,20 @@ async function pagePicture() {
     return cv.toDataURL("image/jpeg", .65).split(",")[1];
   } catch (e) { return ""; }
 }
-var ABOUT_PAGE = /\b(this|these|that|here|page|screen|screenshot|see|seeing|look|looking|showing|shown|displayed|visible|button|picture|image|above|below|on my)\b|এই|এখানে|পেজ|স্ক্রিন|দেখ|ছবি|বাটন|ওপরে|নিচে|উপরে/i;
-function captureShot(question) {   // {text: visible text (instant), img: promise of a small JPEG}. In the PDF viewer the picture is always taken (it is instant and the pages are pictures); on the website pages it is taken only when the question sounds like it is about the page, because drawing the page takes a second or two
+function captureShot() {   // null when the 🖥️ toggle is off (nothing about the page is sent). On: the visible text (instant) + a small JPEG of the page (promise); in the PDF viewer the picture is instant because the pages are pictures
+  if (!S.shot) return null;
   var inViewer = false; try { var c = window.__notesOpen && window.__notesOpen(); inViewer = !!(c && c.viewer); } catch (e) {}
-  return { text: inViewer ? "" : visibleText(), img: (inViewer || ABOUT_PAGE.test(question || "")) ? pagePicture() : Promise.resolve("") };
+  return { text: inViewer ? "" : visibleText(), img: pagePicture() };
 }
 
 // ---------- Gemini: the SAME kind of request the bear's messages and quiz already use (one user turn; the text comes from the transcript) ----------
-var SYS = "You are Teddy, a friendly kawaii teddy bear AI assistant on a student's notes website (a 2nd-year CSE class at a university). The student can ask you ANYTHING: studies, coding, maths, writing, advice, ideas or just curious questions. Answer correctly, clearly and in a short friendly way; use simple steps when it helps. Plain text only: no markdown headings or tables (short '-' lists and **bold** are fine). Reply in the language the student writes (English, Bangla or mixed). If you are not sure, say so. ALWAYS end your reply with at least one fitting emoji as the very last character.";
+var SYS = "You are Teddy, a friendly teddy bear assistant on a student's notes website (2nd-year CSE class). Answer short and friendly, in the student's language (English, Bangla or mixed), as plain text (no tables or headings), and end with an emoji.";
 function buildPrompt(hist, text, note, img, pageText, mine) {
   var t = SYS;
-  if (mine) t += "\nThe student attached " + (mine > 1 ? mine + " photos" : "a photo") + " to this message (the FIRST " + (mine > 1 ? mine + " images" : "image") + " attached). Look at " + (mine > 1 ? "them" : "it") + " carefully and answer their message about " + (mine > 1 ? "them" : "it") + "."; if (img || pageText) t += "\nYou can also see the page the student is looking at right now" + (img ? (mine ? " (a screenshot of it is attached as the LAST image)" : " (a screenshot is attached)") : "") + (pageText ? " and this is the text visible on it:\n<<<\n" + pageText + "\n>>>" : "") + "\nUse this ONLY if the question is about that page (for example 'this', 'here', 'what is on my screen', 'explain this page'); otherwise ignore it completely and just answer the question. Do not mention it unless it matters.";
-  if (note) t += "\n(Background only, ignore it if the question is about something else: the student currently has " + note + " open.)";
-  if (hist.length) t += "\n\nConversation so far:\n" + hist.map(function (m) { return (m.role === "user" ? "Student: " : "Teddy: ") + String(m.text).slice(0, 1000); }).join("\n");
+  if (mine) t += "\nThe student attached " + (mine > 1 ? mine + " photos (the first " + mine + " images)." : "a photo (the first image).");
+  if (img || pageText) t += "\nThe student's screen right now" + (img ? (mine ? " (screenshot = the last image)" : " (screenshot attached)") : "") + (pageText ? ", visible text:\n<<<\n" + pageText + "\n>>>" : ":") + "\nUse it only if the question is about it.";
+  if (note) t += "\n(Open on their side: " + note + ")";
+  if (hist.length) t += "\n\n" + hist.map(function (m) { return (m.role === "user" ? "Student: " : "Teddy: ") + String(m.text).slice(0, 1000); }).join("\n");
   return t + "\n\nStudent: " + text + "\nTeddy:";
 }
 function geminiOnce(g, key, prompt, shotP, voice, onText) {
@@ -222,7 +223,7 @@ var EMO = ["🧸", "✨", "😊", "💜", "🌟", "🍀", "🌸"];
 function tidy(r) {   // every answer ends with an emoji; the very first answer of a visit also gets one tiny tip
   r = String(r).trim();
   if (!/[\u{1F300}-\u{1FAFF}\u2600-\u27BF\u2B50\u2764]\uFE0F?\s*$/u.test(r)) r += " " + EMO[Math.floor(Math.random() * EMO.length)];
-  if (!S.tip) { S.tip = true; r += "\n\n👀 Tip: screenshot of the page you viewing gets send to me! you can ask about them!"; }
+  if (!S.tip && !S.shot) { S.tip = true; r += "\n\n👀 Tip: tap 🖥️ if you want me to see the page you are looking at!"; }
   return r;
 }
 
@@ -292,8 +293,8 @@ var CSS = [
   ".pk{border:0;border-radius:50%;width:32px;height:32px;flex:none;background:var(--line);color:var(--text);font-size:15px;cursor:pointer;align-self:flex-end;padding:0}.pk:disabled{opacity:.45}.ak-f button.pk{background:var(--line);color:var(--text)}.pk.rec,.ak-f button.pk.rec{background:#e5484d;color:#fff;animation:pkrec 1s ease-in-out infinite}@keyframes pkrec{50%{opacity:.55}}",
   ".ak-ph{display:flex;align-items:center;gap:8px;padding:6px 8px;background:var(--panel,#fff);border-top:1px solid var(--line);border-radius:14px}.ak-ph img{height:46px;width:46px;object-fit:cover;border-radius:8px}.ak-ph b{cursor:pointer;font-size:14px;padding:4px 8px}.ak-ph.hidden{display:none}.ak-pic{display:block;max-width:100%;max-height:160px;border-radius:10px;margin-bottom:4px}",
   ".ak-ph{flex-wrap:wrap}.ak-ph .ph1{position:relative;display:inline-block}.ak-ph .ph1 b{position:absolute;top:-6px;right:-6px;width:20px;height:20px;padding:0;display:flex;align-items:center;justify-content:center;border-radius:50%;background:#e5484d;color:#fff;font-size:11px}",
-  ".ab-row{flex-wrap:wrap;align-items:center;gap:4px 6px;padding:8px 8px 6px 12px}.ab-row textarea{order:0;flex:1 1 100%;min-height:46px;max-height:140px;font-size:14px;line-height:1.4;padding:6px 0}.ab-row #abPic{order:1}.ab-row #abMic{order:2}.ab-row #abSnd{order:3}.ab-row #abCv{order:4}.ab-row #abGo{order:5;margin-left:auto;width:56px;height:34px;border-radius:17px}",
-  ".ak-f{flex-wrap:wrap;gap:6px}.ak-f textarea{order:0;flex:1 1 100%;min-height:46px;max-height:140px;font-size:14px;line-height:1.4}.ak-f #akPic{order:1}.ak-f #akMic{order:2}.ak-f #akSnd{order:3}.ak-f #akSend{order:5;margin-left:auto;width:60px;border-radius:17px}",
+  ".ab-row{flex-wrap:wrap;align-items:center;gap:4px 6px;padding:8px 8px 6px 12px}.ab-row textarea{order:0;flex:1 1 100%;min-height:46px;max-height:140px;font-size:14px;line-height:1.4;padding:6px 0}.ab-row #abPic{order:1}.ab-row #abMic{order:2}.ab-row #abSnd{order:3}.ab-row #abShot{order:3}.ab-row #abCv{order:4}.ab-row #abGo{order:5;margin-left:auto;width:56px;height:34px;border-radius:17px}",
+  ".ak-f{flex-wrap:wrap;gap:6px}.ak-f textarea{order:0;flex:1 1 100%;min-height:46px;max-height:140px;font-size:14px;line-height:1.4}.ak-f #akPic{order:1}.ak-f #akMic{order:2}.ak-f #akSnd{order:3}.ak-f #akShot{order:3}.ak-f #akSend{order:5;margin-left:auto;width:60px;border-radius:17px}",
   ".pk{display:flex;align-items:center;justify-content:center}.pk svg{display:block}",
   ".ios .ab-row textarea,.ios .ak-f textarea,.ios .kpbox input,.ios .su-id,.ios .kqid input{font-size:16px}"
 ].join("");
@@ -655,13 +656,13 @@ function buildBar() {
   if (bar) return;
   bar = document.createElement("div"); bar.id = "askBar"; bar.className = "hidden";
   bar.innerHTML = '<div class="ab-pop hidden" id="abPop"></div><div class="ab-ans hidden" id="abAns"><div class="ab-h"><b>🧸 Teddy</b><span id="abAx" title="Hide the answer">✕</span></div><div class="ab-t" id="abTxt"></div></div>' +
-    '<div class="ak-ph hidden" id="abPh"><img alt=""><b title="Remove">✕</b></div><div class="ab-row"><button type="button" class="ab-x" id="abX" title="Close">✕</button><textarea id="abIn" rows="1" maxlength="1500" placeholder="Ask me anything…" enterkeyhint="send"></textarea><button type="button" class="pk" id="abMic" title="Speak (hold to switch English / বাংলা)">' + MICSVG + '</button><button type="button" class="pk" id="abPic" title="Add a photo">📷</button><button type="button" id="abSnd">🔇</button><button type="button" id="abCv" title="Show the conversation">💬</button><button type="button" class="go" id="abGo" title="Send">➤</button></div>';
+    '<div class="ak-ph hidden" id="abPh"><img alt=""><b title="Remove">✕</b></div><div class="ab-row"><button type="button" class="ab-x" id="abX" title="Close">✕</button><textarea id="abIn" rows="1" maxlength="1500" placeholder="Ask me anything…" enterkeyhint="send"></textarea><button type="button" class="pk" id="abMic" title="Speak (hold to switch English / বাংলা)">' + MICSVG + '</button><button type="button" class="pk" id="abPic" title="Add a photo">📷</button><button type="button" id="abSnd">🔇</button><button type="button" id="abShot">🖥️</button><button type="button" id="abCv" title="Show the conversation">💬</button><button type="button" class="go" id="abGo" title="Send">➤</button></div>';
   host().appendChild(bar);
   var t = $("abIn");
   t.addEventListener("keydown", function (e) { if (enterSends(e)) { e.preventDefault(); barSend(); } });
   t.addEventListener("input", function () { autosize(t, 110); placeBar(); });
   $("abGo").onclick = barSend; $("abX").onclick = closeBar; $("abAx").onclick = function () { $("abAns").classList.add("hidden"); placeBar(); };
-  $("abSnd").onclick = function () { setSound(!S.sound); }; $("abCv").onclick = function () { openWindow({}); }; wirePk("abIn", "abMic", "abPic", "abPh");
+  $("abSnd").onclick = function () { setSound(!S.sound); }; $("abShot").onclick = function () { setShot(!S.shot); }; $("abCv").onclick = function () { openWindow({}); }; wirePk("abIn", "abMic", "abPic", "abPh");
   document.addEventListener("keydown", function (e) { if (e.key === "Escape" && barOpen) closeBar(); });
   document.addEventListener("fullscreenchange", function () { if (bar && bar.parentNode !== host()) host().appendChild(bar); });
   if (window.visualViewport) { window.visualViewport.addEventListener("resize", placeBar); window.visualViewport.addEventListener("scroll", placeBar); }
@@ -750,7 +751,9 @@ function wirePk(inId, micId, picId, phId) {
 }
 function barSend() { var t = $("abIn"), text = (t.value || "").trim(); if ((!text && !photo.length) || pending || !S.setup) return; t.value = ""; t.style.height = "auto"; sendText(text); }
 function setSound(v) { S.sound = v; ls("askSound", v ? "1" : "0"); if (v) audioUnlock(); else stopVoice(); paintSound(); }
-function paintSound() { ["abSnd", "akSnd"].forEach(function (id) { var b = $(id); if (!b) return; b.textContent = S.sound ? "🔊" : "🔇"; b.classList.toggle("on", S.sound); b.title = S.sound ? "Voice is on (tap to turn it off)" : "Voice is off (tap to turn it on)"; }); }
+function setShot(v) { S.shot = v; ls("askShot", v ? "1" : "0"); paintShot(); }
+function paintShot() { ["abShot", "akShot"].forEach(function (id) { var b = $(id); if (!b) return; b.classList.toggle("on", S.shot); b.style.opacity = S.shot ? "" : ".6"; b.title = S.shot ? "I can see your screen with every question (tap to stop)" : "Screenshot is off (tap to let me see the page you are on)"; }); }
+function paintSound() { paintShot(); ["abSnd", "akSnd"].forEach(function (id) { var b = $(id); if (!b) return; b.textContent = S.sound ? "🔊" : "🔇"; b.classList.toggle("on", S.sound); b.title = S.sound ? "Voice is on (tap to turn it off)" : "Voice is off (tap to turn it on)"; }); }
 
 // ---------- the full conversation window ----------
 function build() {
@@ -758,7 +761,7 @@ function build() {
   win = document.createElement("div"); win.id = "askWin"; win.className = "hidden"; win.setAttribute("role", "dialog"); win.setAttribute("aria-label", "Ask AI");
   win.innerHTML = '<div class="ak-in"><div class="ak-h" title="Drag to move"><button type="button" class="ak-pf" id="akPf" title="Your profile"><span id="akAv"></span></button><div class="ak-t"><b>Ask AI 🧸</b><small id="akWho"></small></div><button type="button" class="ak-ib" id="akNew" title="New chat">＋</button><button type="button" class="ak-ib" id="akHist" title="Chat history">🕘</button><button type="button" class="ak-ib" id="akCl" title="Delete this chat">🗑</button><button type="button" class="ak-ib" id="akLay" title="Window layout">⧉</button><button type="button" class="ak-ib" id="akX" title="Close">✕</button></div>' +
     '<div class="ak-m" id="akM"></div><div class="ak-pop hidden" id="akPop"></div>' +
-    '<div class="ak-stat" id="akStat"></div><div class="ak-ph hidden" id="akPh"><img alt=""><b title="Remove">✕</b></div><div class="ak-f" id="akF"><textarea id="akIn" rows="1" maxlength="1500" placeholder="Ask me anything…" enterkeyhint="send"></textarea><button type="button" class="pk" id="akMic" title="Speak (hold to switch English / বাংলা)">' + MICSVG + '</button><button type="button" class="pk" id="akPic" title="Add a photo">📷</button><button type="button" class="snd" id="akSnd">🔇</button><button type="button" id="akSend" title="Send">➤</button></div></div>' +
+    '<div class="ak-stat" id="akStat"></div><div class="ak-ph hidden" id="akPh"><img alt=""><b title="Remove">✕</b></div><div class="ak-f" id="akF"><textarea id="akIn" rows="1" maxlength="1500" placeholder="Ask me anything…" enterkeyhint="send"></textarea><button type="button" class="pk" id="akMic" title="Speak (hold to switch English / বাংলা)">' + MICSVG + '</button><button type="button" class="pk" id="akPic" title="Add a photo">📷</button><button type="button" class="snd" id="akSnd">🔇</button><button type="button" class="snd" id="akShot">🖥️</button><button type="button" id="akSend" title="Send">➤</button></div></div>' +
     ["n", "s", "e", "w", "ne", "nw", "se", "sw"].map(function (d) { return '<div class="ak-rz" data-d="' + d + '"></div>'; }).join("");
   host().appendChild(win); loadGeo(); applyGeo(); wireGeo();
   $("akX").onclick = closeAsk;
@@ -771,7 +774,7 @@ function build() {
   $("akPf").onclick = function () { showProfile(win.querySelector(".ak-in"), "ab"); };
   $("akNew").onclick = function () { if (!S.setup) return; if (view === "hist" || conv.msgs.length) { newConv(); setView("chat"); render(true); paintStat(); try { $("akIn").focus({ preventScroll: true }); } catch (e) {} } };
   $("akHist").onclick = function () { if (view === "hist") backToChat(); else showHist(); };
-  $("akCl").onclick = deleteCurrent; $("akSend").onclick = send; $("akSnd").onclick = function () { setSound(!S.sound); };
+  $("akCl").onclick = deleteCurrent; $("akSend").onclick = send; $("akSnd").onclick = function () { setSound(!S.sound); }; $("akShot").onclick = function () { setShot(!S.shot); };
   var inp = $("akIn"); wirePk("akIn", "akMic", "akPic", "akPh");
   inp.addEventListener("keydown", function (e) { if (enterSends(e)) { e.preventDefault(); send(); } });
   inp.addEventListener("input", function () { autosize(inp, 110); });
@@ -947,7 +950,7 @@ function sendText(text) {
   stopVoice(); if (S.sound) audioUnlock();   // the tap / key press is what allows the phone to play sound
   var phs = photo.slice(); if (phs.length) { photo = []; paintPhoto(); text = text || (phs.length > 1 ? "Please look at my photos and help me." : "Please look at my photo and help me."); } stopMic(); var um = { role: "user", text: (phs.length ? "📷 " + (phs.length > 1 ? "×" + phs.length + " " : "") : "") + text, t: ts() }; if (phs.length) { Object.defineProperty(um, "img", { value: phs[0].url, enumerable: false, writable: true }); Object.defineProperty(um, "imgs", { value: phs.map(function (p) { return p.url; }), enumerable: false, writable: true }); } if (!conv.title) conv.title = titleOf(text);
   var h = conv.msgs.slice(-HIST_TURNS); conv.msgs.push(um); if (winVisible() && view === "chat") append(um);
-  run(conv, um, ctxNote(), h, phs.length ? (function () { var sh = captureShot(text); sh.img = pagePicture(); sh.imgs = phs.map(function (p) { return p.b64; }); sh.user = true; return sh; })() : captureShot(text));   // the screenshot is taken right now, while the page is still as the student sees it
+  run(conv, um, ctxNote(), h, phs.length ? (function () { var sh = captureShot(text) || { text: "" }; sh.imgs = phs.map(function (p) { return p.b64; }); sh.user = true; return sh; })() : captureShot(text));   // the screenshot is taken right now, while the page is still as the student sees it
 }
 function send() { var inp = $("akIn"), text = (inp.value || "").trim(); if ((!text && !photo.length) || pending || view !== "chat" || !S.setup) return; inp.value = ""; inp.style.height = "auto"; sendText(text); }
 

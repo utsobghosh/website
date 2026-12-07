@@ -46,6 +46,12 @@ function doGet(e) {
   if (p.front)   return json_(getFront_());
   if (p.home)    return json_(getHome_());   // the editable buttons of the Home screen (everybody may read)
   if (p.tfold)   return json_(getTfold_());   // the folders of the Tools list (everybody may read)
+  if (p.gcav)    return json_(gcAv_(p));   // group chat: profile picture of a sender (Code-chat.gs)
+  if (p.gcmedia) return json_(gcMedia_(p));   // group chat: every file sent (Code-chat.gs)
+  if (p.gcfile)  return json_(gcFileGet_(p));
+  if (p.gcreact) return json_(gcReactGet_(p));   // group chat: reactions (Code-chat.gs)
+  if (p.dthread) return json_(dmThread_(p));   // private chat: one conversation, newest first (Code-chat.gs)
+  if (p.gchat)   return json_(gcGet_(p));   // group chat: new messages (fast: no lock; see Code-chat.gs)
   if (p.nm)      return json_(getName_(String(p.nm)));
   if (p.folder)  return json_(listFolder_(String(p.folder)));
   if (p.tree)    return json_(fmPublic_(p));   // the notes folder tree from Drive (everybody may read it; ?tree=1&fresh=1&pin=ADMINPIN rebuilds it now)
@@ -83,6 +89,7 @@ function doPost(e) {
   var b = JSON.parse(e.postData.contents);
   if (b.action === "upload") return json_(handleUpload_(b));
   if (b.action === "fm") return json_(fmAct_(b));   // admin: rename / move / delete / new folder / shortcut / upload from the website (see FILE MANAGER at the bottom)
+  if (b.action === "gchat_file") return json_(gcFile_(b));   // group chat file upload (Code-chat.gs): before the lock, it can be slow
   if (b.action === "lib") return json_(libSet_(b));
   if (b.action === "libclean") return json_(libClean_(b));
   if (b.action === "libtext") return json_(ltSet_(b));
@@ -102,6 +109,11 @@ function doPost(e) {
     if (b.action === "ntfytest") return json_(ntfyTest_(b));
     if (b.action === "meta")   return json_(setMeta_(b));
     if (String(b.action).indexOf("auth_") === 0) return json_(handleAuth_(b));
+    if (b.action === "gchat_send") return json_(gcSend_(b));   // group chat (Code-chat.gs)
+    if (b.action === "gchat_del") return json_(gcDel_(b));
+    if (b.action === "gchat_react") return json_(gcReact_(b));   // react to a message with an emoji (Code-chat.gs)
+    if (b.action === "dm_send") return json_(dmSend_(b));   // private chats (Code-chat.gs)
+    if (b.action === "dm_del") return json_(dmDel_(b));
     if (b.action === "star") return json_(setStar_(b));
     if (b.action === "mine") return json_(setMine_(b));
     if (b.action === "chat" || b.action === "chat_del" || b.action === "chat_del_many") return json_(handleAsk_(b));
@@ -1070,13 +1082,13 @@ function mailCode_(id) {
   if (hr >= 5 || all >= 60) return { ok: false, error: "limit" };
   var code = ("000000" + (parseInt(hex_(Utilities.computeDigest(Utilities.DigestAlgorithm.SHA_256, Utilities.getUuid() + AUTH_SECRET)).slice(0, 8), 16) % 1000000)).slice(-6);
   try {
-    var plain = "Your code for Utsob's note zone is:\n\n    " + code + "\n\nIt works for 10 minutes. If you did not ask for it, just ignore this email: nothing changes.";
+    var plain = "Code requested\n\nYour verification code is:\n\n" + code + "\n\nIt works for ten minutes. If you did not ask for it, you can ignore this email.";
     var opt = { name: "Utsob's note zone", noReply: true };
     var html = '<div style="font-family:system-ui,Arial,sans-serif;max-width:420px">';
     if (MAIL_LOGO_FILE_ID) { try { opt.inlineImages = { logo: DriveApp.getFileById(MAIL_LOGO_FILE_ID).getBlob() }; html += '<img src="cid:logo" width="72" height="72" style="border-radius:50%;display:block;margin:0 0 12px">'; } catch (e2) {} }
-    html += '<p style="margin:0 0 8px">Your code for <b>Utsob\'s note zone</b>:</p><p style="font-size:32px;font-weight:700;letter-spacing:6px;margin:8px 0">' + code + '</p><p style="color:#666;font-size:13px;margin:0">It works for 10 minutes. If you did not ask for it, ignore this email.</p></div>';
+    html += '<p style="margin:0 0 6px;font-size:15px">Code requested</p><p style="margin:0 0 4px;color:#555;font-size:14px">Your verification code is:</p><p style="font-size:34px;font-weight:700;letter-spacing:5px;margin:6px 0 10px">' + code + '</p><p style="color:#666;font-size:13px;margin:0">It works for ten minutes. If you did not ask for it, you can ignore this email.</p></div>';
     opt.htmlBody = html;
-    GmailApp.sendEmail(id + "@" + UNI_DOMAIN, "Your code: " + code + " (Utsob's note zone)", plain, opt);
+    GmailApp.sendEmail(id + "@" + UNI_DOMAIN, "Verification code: " + code, plain, opt);
   } catch (e) { return { ok: false, error: "mail" }; }
   cache.put("mcs" + id, "1", 60); cache.put("mch" + id, String(hr + 1), 3600); cache.put("mcall", String(all + 1), 21600);
   cache.put("mc" + id, JSON.stringify({ h: mailMac_("code|" + id + "|" + code), n: 0 }), 600);
