@@ -69,7 +69,7 @@ var msgs = [], have = {}, last = 0, more = false, seen = Number(LS("gcSeen")) ||
 function ownK() { var id = myId(); return id ? (LS("gcK:" + id) || "") : "g" + dev.slice(0, 8); }   // the server's short code for this person: the same on every device that uses the same ID
 function isMine(m) { return !!m && (mine.indexOf(m.mid) >= 0 || (!!m.k && m.k === ownK())); }
 var mine = []; try { mine = JSON.parse(LS("gcMine") || "[]") || []; } catch (e) {}
-var isOpen = false, hidden = LS("gcHide") === "1", unread = 0, tm = 0, idle = 0, busy = false;
+var isOpen = false, hidden = LS("gcOn") !== "1", unread = 0, tm = 0, idle = 0, busy = false;
 var cur = "g", heads = [], dmc = {}, dmLast = 0, dmOwner = "", dmSeen = {}, lastFresh = null, T0 = document.title;
 try { heads = (JSON.parse(LS("gcHeads") || "[]") || []).filter(function (h) { return /^\d{8}$/.test(h); }); dmSeen = JSON.parse(LS("gcDmSeen") || "{}") || {}; } catch (e) {}
 var GC_ICON = "";   // optional: link to a picture for the group chat bubble. "" = the built-in picture
@@ -114,7 +114,7 @@ css.textContent = '#gcBall{position:fixed;z-index:9990;width:' + BALL + 'px;heig
   '#gcPanel .gcH{cursor:move;touch-action:none;user-select:none;-webkit-user-select:none}#gcPanel .gcRz{position:absolute;z-index:5;touch-action:none}#gcPanel .gcRz.n{top:0;left:16px;right:48px;height:8px;cursor:ns-resize}#gcPanel .gcRz.s{bottom:0;left:16px;right:16px;height:8px;cursor:ns-resize}#gcPanel .gcRz.e{right:0;top:48px;bottom:16px;width:8px;cursor:ew-resize}#gcPanel .gcRz.w{left:0;top:16px;bottom:16px;width:8px;cursor:ew-resize}' +
   '#gcPanel .gcRz.ne{top:0;right:0;width:14px;height:14px;cursor:nesw-resize}#gcPanel .gcRz.nw{top:0;left:0;width:16px;height:16px;cursor:nwse-resize}#gcPanel .gcRz.se{bottom:0;right:0;width:18px;height:18px;cursor:nwse-resize}#gcPanel .gcRz.sw{bottom:0;left:0;width:16px;height:16px;cursor:nesw-resize}' +
   '#gcStack{position:fixed;z-index:9990;width:54px;display:flex;flex-direction:column;align-items:center;gap:7px;touch-action:none;user-select:none;-webkit-user-select:none}#gcStack.snap{transition:left .2s ease,top .2s ease}' +
-  '#gcStack .gcHd{position:relative;width:54px;height:54px;border-radius:50%;border:2px solid #fff;box-shadow:0 4px 14px rgba(0,0,0,.28);cursor:pointer;background:#fff;transition:transform .15s}#gcStack .gcHd.dm{width:46px;height:46px}#gcStack .gcHd.drag{transform:scale(1.1);z-index:2}#gcStack .gcHd.near{transform:scale(.7);opacity:.8}#gcStack .gcHd.pulse{animation:gcPulse 1.4s ease-in-out infinite}' +
+  '#gcStack .gcHd{position:relative;width:54px;height:54px;border-radius:50%;border:2px solid #fff;box-shadow:0 4px 14px rgba(0,0,0,.28);cursor:pointer;background:#fff;transition:transform .15s}#gcStack .gcHd.dm{width:46px;height:46px}#gcStack .gcHd.drag{transform:scale(1.1);z-index:2}#gcStack.dragging .gcHd:not(.drag){opacity:.3}#gcStack .gcHd.near{transform:scale(.7);opacity:.8}#gcStack .gcHd.pulse{animation:gcPulse 1.4s ease-in-out infinite}' +
   '@keyframes gcPulse{0%,100%{box-shadow:0 4px 14px rgba(0,0,0,.28),0 0 0 0 rgba(229,57,53,.55)}50%{box-shadow:0 4px 14px rgba(0,0,0,.28),0 0 0 9px rgba(229,57,53,0)}}' +
   '#gcStack .gcA{width:100%;height:100%;border-radius:50%;display:flex;align-items:center;justify-content:center;overflow:hidden;font-size:24px;background:#fff}#gcStack .gcHd.dm .gcA{font-size:21px}#gcStack .gcA img{width:100%;height:100%;object-fit:cover;display:block;-webkit-user-drag:none}' +
   '#gcStack .gcB{position:absolute;top:-5px;right:-5px;min-width:20px;height:20px;padding:0 5px;box-sizing:border-box;border-radius:10px;background:#e53935;color:#fff;font:700 12px/20px system-ui,sans-serif;text-align:center;border:2px solid #fff;display:none}' +
@@ -129,6 +129,7 @@ css.textContent = '#gcBall{position:fixed;z-index:9990;width:' + BALL + 'px;heig
   '#gcPanel .gcRz.ne{top:-9px;right:-9px;width:26px;height:26px}#gcPanel .gcRz.nw{top:-9px;left:-9px;width:26px;height:26px}#gcPanel .gcRz.se{bottom:-9px;right:-9px;width:26px;height:26px}#gcPanel .gcRz.sw{bottom:-9px;left:-9px;width:26px;height:26px}' +
   '#gcPanel .gcRz::after{content:"";position:absolute;left:50%;top:50%;width:11px;height:11px;margin:-7px 0 0 -7px;border-radius:50%;background:var(--panel,#fff);border:2px solid var(--accent,#ff6fae);opacity:.9}';
 css.textContent += '#gcPanel .gcHb.gcTx{width:auto;padding:0 11px;border-radius:14px;font-size:12px;font-weight:700;white-space:nowrap}#gcPanel.gcDk{border-radius:18px}#gcPanel.gcDk .gcRz{display:none}#gcPanel.gcDk .gcRz.w{display:block}#gcSnap{position:fixed;z-index:9990;display:none;box-sizing:border-box;border:3px dashed var(--accent,#e0679a);background:rgba(255,105,180,.12);border-radius:18px;pointer-events:none}';
+css.textContent += '@media (max-width:760px),(pointer:coarse){#gcStack{width:40px;gap:6px}#gcStack .gcHd{width:40px;height:40px}#gcStack .gcHd.dm{width:34px;height:34px}#gcStack .gcA{font-size:19px}#gcStack .gcB{top:-4px;right:-4px;min-width:16px;height:16px;padding:0 4px;font:700 10px/16px system-ui,sans-serif;border-width:1.5px}#gcStack .gcPv{font-size:12px;padding:5px 9px}}';
 document.head.appendChild(css);
 
 var css2 = document.createElement("style");
@@ -822,6 +823,7 @@ function updateHead() {
 }
 function showList() { view = "list"; showMedia = false; thr.style.display = "none"; inbox.style.display = "block"; err(""); updateHead(); renderInbox(); paintBadges(); }
 function showThread(h) {
+  if (h === "g") pinGroup();
   cur = h; view = "thread"; showMedia = false; inbox.style.display = "none"; thr.style.display = "flex"; media.style.display = "none"; list.style.display = foot.style.display = ""; who.style.display = "none"; err("");
   updateHead(); renderAll(); list.scrollTop = list.scrollHeight; markSeen();
   var dc = h !== "g" ? dmc[h] : null;
@@ -834,7 +836,7 @@ function toggleMedia() {
 backB.onclick = function () { showList(); }; newB.onclick = function () { newOpen = !newOpen; renderInbox(); }; mediaB.onclick = toggleMedia;
 function openChat(h) {
   if (h !== "g") { conv(h); if (heads.indexOf(h) < 0) { heads.push(h); saveHeads(); paintHeads(); } }
-  cur = h; if (isOpen) showThread(h); else open();
+  cur = h; if (isOpen) showThread(h); else { view = "thread"; open(); }   // a bubble opens ITS chat, not the inbox
 }
 /* ---------- checking for new messages ---------- */
 function delay() { if (isOpen) return idle < 6 ? 4000 : idle < 15 ? 8000 : 15000; return 45000; }
@@ -1048,8 +1050,8 @@ function placePanel0() {   // docked: a full-height column left of Ask AI. Other
   head.addEventListener("dblclick", function (e) { if (e.target.closest && e.target.closest("button")) return; box = null; LS("gcBox", null); dock = false; LS("gcDock", null); placePanel(); tell(); });
 })();
 window.addEventListener("resize", function () { if (isOpen) { placePanel(); tell(); } });
+function pinGroup() { LS("gcOn", "1"); if (hidden) { hidden = false; LS("gcHide", null); paintHeads(); } }   // the GROUP bubble stays (also in later sessions) once the group chat was opened, until it is removed with the ✕
 function open() {
-  if (hidden) { hidden = false; LS("gcHide", null); paintHeads(); }
   isOpen = true; placePanel(); tell(); panel.style.display = "flex"; placePanel(); refreshStack(); err(""); if (view === "thread") showThread(cur); else showList();
   idle = 0; poll();
   if (!(window.matchMedia && matchMedia("(pointer:coarse)").matches)) setTimeout(function () { ta.focus(); }, 40);
@@ -1058,7 +1060,7 @@ function close() { isOpen = false; panel.style.display = "none"; tell(); refresh
 closeB.onclick = close;
 document.addEventListener("keydown", function (e) { if (e.key === "Escape") { var lb = document.getElementById("gcLB"); if (lb) lb.remove(); else if (isOpen) close(); } });
 if (window.visualViewport) { visualViewport.addEventListener("resize", function () { if (isOpen) placePanel(); placeStack(); }); visualViewport.addEventListener("scroll", function () { if (zoomed()) { if (isOpen) placePanel(); placeStack(); } }); }
-function show() { hidden = false; LS("gcHide", null); if (!isOpen) paintHeads(); }
+function show() { hidden = false; if (!isOpen) paintHeads(); }   // only for this page view: a new message shows the bubble, it is not remembered until the chat is opened
 
 /* ---------- the chat bubbles: group + friends, stacked. Drag the stack anywhere (snaps to an edge); drop a bubble on the ✕ to remove it ---------- */
 function refreshStack() { stack.style.display = isOpen || !stack.children.length ? "none" : "flex"; }
@@ -1074,16 +1076,17 @@ function paintHeads() {
 function clampY(y) { return Math.max(70, Math.min(VH() - stack.offsetHeight - 100, y)); }
 function placeStack(animate) {
   if (animate) stack.classList.add("snap");
-  stack.style.left = (pos.s === "l" ? 8 : VW() - (window.kRightW || 0) - BALL - 8) + "px";   // right side: stays left of the docked windows stack.style.top = clampY(pos.y * VH()) + "px";
+  stack.style.left = (pos.s === "l" ? 8 : VW() - (window.kRightW || 0) - (stack.offsetWidth || BALL) - 8) + "px";   // right side: stays left of the docked windows
+  stack.style.top = clampY(pos.y * VH()) + "px";
   if (animate) setTimeout(function () { stack.classList.remove("snap"); }, 260);
   unz(stack);
 }
 window.addEventListener("resize", function () { placeStack(); });
 window.addEventListener("kdock", function () { placeStack(); });
 function dismiss(h) {
-  if (h === "g") { hidden = true; LS("gcHide", "1"); seen = last; LS("gcSeen", String(seen)); }
+  if (h === "g") { hidden = true; LS("gcHide", "1"); LS("gcOn", null); seen = last; LS("gcSeen", String(seen)); }
   else { heads = heads.filter(function (x) { return x !== h; }); saveHeads(); if (dmc[h]) { dmSeen[h] = dmc[h].last; LS("gcDmSeen", JSON.stringify(dmSeen)); } }
-  paintHeads(); toastMsg("Chat bubble hidden. It comes back when someone writes.");
+  paintHeads(); toastMsg((h === "g" ? "Group chat" : (conv(h).name || "This chat")) + " bubble hidden. It comes back when someone writes.");
 }
 (function () {
   var sx = 0, sy = 0, ox = 0, oy = 0, moved = false, down = false, dh = null;
@@ -1091,15 +1094,15 @@ function dismiss(h) {
   stack.addEventListener("pointerdown", function (e) { var h = e.target.closest && e.target.closest(".gcHd"); if (!h) return; down = true; moved = false; dh = h; sx = e.clientX; sy = e.clientY; var r = stack.getBoundingClientRect(); ox = e.clientX - r.left; oy = e.clientY - r.top; try { stack.setPointerCapture(e.pointerId); } catch (x) {} });
   stack.addEventListener("pointermove", function (e) {
     if (!down) return;
-    if (!moved && Math.abs(e.clientX - sx) + Math.abs(e.clientY - sy) > 8) { moved = true; stack.style.transform = ""; stack.classList.remove("snap"); dh.classList.add("drag"); cross.style.display = "block"; }
+    if (!moved && Math.abs(e.clientX - sx) + Math.abs(e.clientY - sy) > 8) { moved = true; stack.style.transform = ""; stack.classList.remove("snap"); dh.classList.add("drag"); stack.classList.add("dragging"); cross.style.display = "block"; }
     if (!moved) return;
-    stack.style.left = Math.max(0, Math.min(window.innerWidth - BALL, e.clientX - ox)) + "px"; stack.style.top = Math.max(0, Math.min(window.innerHeight - stack.offsetHeight, e.clientY - oy)) + "px";
+    stack.style.left = Math.max(0, Math.min(window.innerWidth - (stack.offsetWidth || BALL), e.clientX - ox)) + "px"; stack.style.top = Math.max(0, Math.min(window.innerHeight - stack.offsetHeight, e.clientY - oy)) + "px";
     var n = overCross(dh); cross.classList.toggle("near", n); dh.classList.toggle("near", n);
   });
   function end() {
     if (!down) return; down = false; var h = dh; dh = null;
     if (!moved) { openChat(h.dataset.h); return; }
-    var n = overCross(h); h.classList.remove("drag", "near"); cross.classList.remove("near"); cross.style.display = "none";
+    stack.classList.remove("dragging"); var n = overCross(h); h.classList.remove("drag", "near"); cross.classList.remove("near"); cross.style.display = "none";
     if (n) { dismiss(h.dataset.h); placeStack(); return; }
     var r = stack.getBoundingClientRect(); pos = { s: r.left + r.width / 2 < window.innerWidth / 2 ? "l" : "r", y: r.top / window.innerHeight }; LS("gcPos", JSON.stringify(pos)); placeStack(true);
   }
