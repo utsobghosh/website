@@ -152,7 +152,7 @@ function captureShot() {   // null when the 🖥️ toggle is off (nothing about
 }
 
 // ---------- Gemini: the SAME kind of request the bear's messages and quiz already use (one user turn; the text comes from the transcript) ----------
-var SYS = "You are Teddy, a friendly teddy bear assistant on a student's notes website (2nd-year CSE class). Answer short and friendly, in the student's language (English, Bangla or mixed), as plain text (no tables or headings), and end with an emoji.";
+var SYS = "You are Teddy, a friendly teddy bear assistant on a student's notes website (2nd-year CSE class). Answer short and friendly, as plain text (no tables or headings), and end with an emoji. LANGUAGE RULE: reply in the language of the student's LAST message. If that message is English, reply in English, even if earlier messages or the website use Bangla. Use Bangla (or Banglish) only when the last message is written in Bangla or Banglish. Never switch language on your own. If an image or page contains a table, calendar or schedule, read it carefully row by row and quote the exact dates or values you find; only say you cannot find something after checking it properly, and never invent a date. Today is " + new Date().toDateString() + ".";
 function buildPrompt(hist, text, note, img, pageText, mine) {
   var t = SYS;
   if (mine) t += "\nThe student attached " + (mine > 1 ? mine + " photos (the first " + mine + " images)." : "a photo (the first image).");
@@ -191,6 +191,184 @@ function geminiOnce(g, key, prompt, shotP, voice, onText) {
     ws.onclose = function (ev) { fin(txt.trim() || null, new Error("closed " + ev.code + (ev.reason ? " " + ev.reason.slice(0, 80) : ""))); };
   });
 }
+// ---------- model picker: the bear can use several Gemini models. Each has a daily limit (RPD) that is SHARED by everyone on the site, so the count lives in the sheet (Code-chat.gs). ----------
+// rpd = requests per day from Google AI Studio (change the numbers here when Google changes them), q = how smart (5 best). "Gemini Decision 1" is left out on purpose: it only makes closed choices (yes/no, score, route), it cannot chat.
+var BM = [
+  { id: "gemini-4-hydrogen",     n: "Gemini 4 Hydrogen",     rpd: 20,  q: 5, au: "#ffc83d", tip: "Smartest of the list" },
+  { id: "gemini-3.8-flash",      n: "Gemini 3.8 Flash",      rpd: 20,  q: 4, au: "#a46bff", tip: "Strong and quick" },
+  { id: "gemini-3.5-flash-lite", n: "Gemini 3.5 Flash-Lite", rpd: 500, q: 3, au: "#3da5ff", tip: "Fast, lots of uses" },
+  { id: "gemini-3.1-flash-lite", n: "Gemini 3.1 Flash-Lite", rpd: 500, q: 2, au: "#27c9b0", tip: "Older, lots of uses" }
+];
+var BM_LIVE = { id: "live", n: "Bear Live", rpd: 0, q: 3, au: "#5ccf6e", tip: "Voice model, no daily limit", live: true };
+var AUTO_STOP = 0.5;   // "Auto" stops choosing a model once half of its day is used
+var QS = { d: "", n: {}, x: {}, t: 0 }, QOFF = {}, QWAIT = {}, QERR = {}, lastUsed = null, mdResolved = false;
+function pacDay() { try { return new Intl.DateTimeFormat("en-CA", { timeZone: "America/Los_Angeles" }).format(new Date()); } catch (e) { return new Date().toISOString().slice(0, 10); } }   // Google resets the daily limits at midnight Pacific time
+function qLocal() { var o; try { o = JSON.parse(ls("askQ") || "{}"); } catch (e) { o = {}; } if (o.d !== pacDay()) o = { d: pacDay(), n: {}, x: {} }; return o; }
+function qSave() { ls("askQ", JSON.stringify({ d: QS.d, n: QS.n, x: QS.x })); }
+function qUseLocal() { var l = qLocal(); QS = { d: l.d, n: l.n || {}, x: l.x || {}, t: Date.now() }; }
+function qLoad(force) {
+  if (!force && Date.now() - QS.t < 15000 && QS.d === pacDay()) return Promise.resolve(QS);
+  QS.t = Date.now();
+  if (!URL_) { qUseLocal(); return Promise.resolve(QS); }
+  return api({ aiq: 1 }).then(function (r) { if (r && r.ok && r.d) QS = { d: r.d, n: r.n || {}, x: r.x || {}, t: Date.now() }; else qUseLocal(); paintMd(); return QS; }).catch(function () { qUseLocal(); return QS; });
+}
+function qUse(id, limited) {   // one more request used (or: Google said this model is out for today)
+  if (QS.d !== pacDay()) QS = { d: pacDay(), n: {}, x: {}, t: Date.now() };
+  if (limited) QS.x[id] = 1; else QS.n[id] = (QS.n[id] || 0) + 1;
+  qSave(); paintMd();
+  if (URL_) try { post({ action: "aiq_use", model: id, limited: limited ? 1 : 0 }).catch(function () {}); } catch (e) {}
+}
+function used(m) { return QS.d === pacDay() ? (QS.n[m.id] || 0) : 0; }
+function gone(m) { return !!QOFF[m.id] || (QS.d === pacDay() && !!QS.x[m.id]) || (m.rpd && used(m) >= m.rpd); }
+function usable(m) { return !gone(m) && !(QWAIT[m.id] > Date.now()) && used(m) < m.rpd * AUTO_STOP; }   // what "Auto" may pick
+function canPick(m) { return !gone(m) && !(QWAIT[m.id] > Date.now()); }                                  // what a person may pick by hand
+function autoList() { return BM.filter(usable); }
+function candidates() {
+  var sel = ls("askModel") || "auto", list = [], m = BM.filter(function (x) { return x.id === sel; })[0];
+  if (m && canPick(m)) list.push(m);
+  BM.forEach(function (x) { if (list.indexOf(x) < 0 && usable(x)) list.push(x); });
+  return list;   // the live model (no limit) is always tried last
+}
+function leftOf(m) { return m.rpd ? Math.max(0, m.rpd - used(m)) : null; }
+function resetIn() {   // time until the next Pacific midnight
+  try {
+    var p = new Intl.DateTimeFormat("en-GB", { timeZone: "America/Los_Angeles", hour: "numeric", minute: "numeric", second: "numeric", hourCycle: "h23" }).formatToParts(new Date()), g = {}; p.forEach(function (x) { g[x.type] = +x.value; });
+    var sec = 86400 - (g.hour * 3600 + g.minute * 60 + g.second), h = Math.floor(sec / 3600), mi = Math.floor(sec % 3600 / 60); return h + "h " + mi + "m";
+  } catch (e) { return "tomorrow"; }
+}
+async function resolveModels(key) {   // checks the names with Google once (a name that does not exist is skipped, not an error for the student)
+  if (mdResolved) return; mdResolved = true;
+  try {
+    var r = await fetch("https://generativelanguage.googleapis.com/v1beta/models?pageSize=200&key=" + encodeURIComponent(key)); if (!r.ok) return;
+    var j = await r.json(), names = (j.models || []).map(function (x) { return String(x.name || "").replace(/^models\//, ""); });
+    BM.forEach(function (m) {
+      if (names.indexOf(m.id) >= 0) return;
+      var k = m.id.replace(/^gemini-/, "").split("-"), hit = names.filter(function (nm) { return k.every(function (p) { return nm.indexOf(p) >= 0; }) && !/image|tts|live|audio|embed|vision/.test(nm); }).sort(function (a, b) { return a.length - b.length; })[0];
+      if (hit) m.rid = hit; else QOFF[m.id] = 1;
+    });
+    paintMd();
+  } catch (e) {}
+}
+function imgB64(im) {   // always a plain base64 string (an object here is what made Google answer "Starting an object on a scalar field")
+  var d = im && typeof im === "object" ? im.data : im;
+  if (d && typeof d === "object" && !(d instanceof ArrayBuffer) && d.data) d = d.data;
+  if (d instanceof ArrayBuffer) { var u = new Uint8Array(d), s = ""; for (var i = 0; i < u.length; i += 8192) s += String.fromCharCode.apply(null, u.subarray(i, i + 8192)); d = btoa(s); }
+  d = typeof d === "string" ? d.replace(/^data:[^,]*,/, "") : "";
+  return d;
+}
+function toJpeg(b64, mime) {   // any browser-readable picture -> white-background JPEG (max 2000 px) as base64
+  return new Promise(function (ok, bad) {
+    var im = new Image();
+    im.onload = function () { var sc = Math.min(1, 2000 / Math.max(im.width, im.height, 1)), c = document.createElement("canvas"); c.width = Math.max(1, Math.round(im.width * sc)); c.height = Math.max(1, Math.round(im.height * sc)); var x = c.getContext("2d"); x.fillStyle = "#fff"; x.fillRect(0, 0, c.width, c.height); x.drawImage(im, 0, 0, c.width, c.height); ok(c.toDataURL("image/jpeg", .85).split(",")[1]); };
+    im.onerror = function () { bad(new Error("image")); }; im.src = "data:" + mime + ";base64," + b64;
+  });
+}
+async function geminiRest(m, key, prompt, imgs, onText) {
+  var parts = [{ text: prompt }]; (imgs || []).forEach(function (im) { var d = imgB64(im); if (d) parts.push({ inlineData: { mimeType: (im && im.mime) || "image/jpeg", data: d } }); });
+  if ((imgs || []).length && parts.length === 1) throw new Error("the picture data was empty (the file did not load), so nothing was sent to Gemini");   // never ask the model about a picture it does not get
+  var ctl = new AbortController(), to = setTimeout(function () { ctl.abort(); }, 60000), stream = !!onText && typeof TextDecoder !== "undefined";
+  try {
+    var r = await fetch("https://generativelanguage.googleapis.com/v1beta/models/" + encodeURIComponent(m.rid || m.id) + (stream ? ":streamGenerateContent?alt=sse&key=" : ":generateContent?key=") + encodeURIComponent(key), { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ contents: [{ role: "user", parts: parts }] }), signal: ctl.signal });
+    function textOf(j) { var c = j && j.candidates && j.candidates[0], ps = c && c.content && c.content.parts || []; return ps.filter(function (p) { return p.text && !p.thought; }).map(function (p) { return p.text; }).join(""); }
+    if (!r.ok) { var j0 = await r.json().catch(function () { return {}; }); if (Array.isArray(j0)) j0 = j0[0] || {}; var e = new Error(String((j0.error && j0.error.message) || ("HTTP " + r.status)).slice(0, 140)); e.code = r.status; e.daily = /PerDay|per day|daily/i.test(JSON.stringify(j0.error || {})); throw e; }
+    var tx = "";
+    if (stream && r.body && r.body.getReader) {   // words show up while Google is still writing
+      var rd = r.body.getReader(), dec = new TextDecoder(), buf = "";
+      for (;;) {
+        var x = await rd.read(); if (x.done) break; buf += dec.decode(x.value, { stream: true }); var ln;
+        while ((ln = buf.indexOf("\n")) >= 0) { var line = buf.slice(0, ln).trim(); buf = buf.slice(ln + 1); if (line.indexOf("data:") !== 0) continue; try { tx += textOf(JSON.parse(line.slice(5))); onText(tx); } catch (e2) {} }
+      }
+    } else tx = textOf(await r.json().catch(function () { return {}; }));
+    if (!tx.trim()) throw new Error("empty answer"); return tx.trim();
+  } finally { clearTimeout(to); }
+}
+function noteFail(m, e) {
+  QERR[m.id] = String((e && e.message) || "error").replace(/\s+/g, " ").slice(0, 70);
+  if (e && e.code === 429) { if (e.daily) qUse(m.id, true); else QWAIT[m.id] = Date.now() + 60000; }   // out for today / only for this minute
+  else if (e && e.code === 404) QOFF[m.id] = 1;
+  else QWAIT[m.id] = Date.now() + 120000;   // any other error: rest for 2 minutes
+  paintMd();
+}
+async function imgList(ui, shotP) {   // the pictures of one question, as plain base64 jpegs
+  var imgs = (ui || []).slice(); if (shotP) { try { var pg = await Promise.race([shotP, sleep(2500).then(function () { return ""; })]); if (pg) imgs.push(pg); } catch (e) {} } return imgs;
+}
+/* ---------- the model chip + menu (aura = how good the model is; grey = used up for today) ---------- */
+function stars(n) { return "★★★★★".slice(0, n) + "☆☆☆☆☆".slice(0, 5 - n); }
+function autoNow() { return autoList()[0] || BM_LIVE; }
+function mdName() { var sel = ls("askModel") || "auto", m = BM.filter(function (x) { return x.id === sel; })[0]; if (sel === "live") return "Bear Live"; if (m && canPick(m)) return m.n; return "Auto"; }
+function paintMd() {
+  var sel = ls("askModel") || "auto", m = BM.filter(function (x) { return x.id === sel; })[0], cur = (sel === "live") ? BM_LIVE : (m && canPick(m)) ? m : autoNow();
+  var b2 = $("abMd"); if (b2) { b2.style.setProperty("--au", cur.au); b2.innerHTML = "<i></i>" + (sel === "auto" || (m && !canPick(m)) ? "Auto · " : "") + esc(cur.n) + " <span>" + (cur.rpd ? leftOf(cur) + " left" : "∞") + "</span> ▾"; }
+  var b = $("akMd"); if (!b) return;
+  b.style.setProperty("--au", cur.au); b.innerHTML = (sel === "auto" || (m && !canPick(m)) ? "✨ Auto · " : "") + esc(cur.n) + ' <span class="mdl">' + (cur.rpd ? leftOf(cur) + " left" : "∞") + "</span> ▾";
+}
+function menuHtml() {
+  var sel = ls("askModel") || "auto", now = autoNow();
+  function row(id, au, name, tip, q, left, rpd, cls, extra) {
+    var pct = rpd ? Math.max(0, Math.min(100, Math.round(100 * left / rpd))) : 100;
+    return '<button type="button" class="mr ' + cls + '" data-id="' + id + '" style="--au:' + au + '"><span class="mn"><b>' + name + "</b><small>" + tip + "</small></span>" + (q ? '<span class="mq">' + stars(q) + "</span>" : "") +
+      '<span class="ml"><i style="width:' + pct + '%"></i></span><span class="mu">' + (extra || (rpd ? left + " left of " + rpd + " today" : "no daily limit")) + "</span></button>";
+  }
+  var h = '<div class="mh">Pick the AI model · the daily uses are shared by everyone</div>' +
+    row("auto", "#ff7ab8", "✨ Auto <em>recommended</em>", "Smartest model that still has more than half of its day left, then the next one, then Bear Live", 0, 0, 0, (sel === "auto" ? "sel " : "") + "best", "Now: " + esc(now.n));
+  BM.forEach(function (m) {
+    var off = !canPick(m), half = !off && !usable(m), l = leftOf(m), nowPick = sel === "auto" && now === m, why = QERR[m.id] && (QOFF[m.id] || QWAIT[m.id] > Date.now());
+    h += row(m.id, m.au, esc(m.n), esc(m.tip), m.q, l, m.rpd, (sel === m.id ? "sel " : "") + (off ? "off " : "") + (half ? "half " : "") + (nowPick ? "best" : ""),
+      off ? (why ? "can't use now: " + esc(QERR[m.id]) : "used up · back in " + resetIn()) : null);
+  });
+  h += row("live", BM_LIVE.au, esc(BM_LIVE.n), esc(BM_LIVE.tip), BM_LIVE.q, 0, 0, (sel === "live" ? "sel " : "") + (now === BM_LIVE && sel === "auto" ? "best" : ""), null);
+  return h + '<div class="mf">Resets at midnight Pacific time (in ' + resetIn() + '). “Half used” models are skipped by Auto but you can still pick them.</div>';
+}
+function openMd() {
+  var old = win && win.querySelector(".ak-mm"); if (old) { old.remove(); return; }
+  var inn = win.querySelector(".ak-in"), chip = $("akMd"), a = inn.getBoundingClientRect(), r = chip.getBoundingClientRect(), menu = document.createElement("div");
+  menu.className = "ak-mm"; menu.style.bottom = Math.round(a.bottom - r.top + 4) + "px"; menu.style.maxHeight = Math.max(160, Math.round(r.top - a.top - 8)) + "px";
+  menu.innerHTML = menuHtml(); inn.appendChild(menu);
+  ["wheel", "touchmove"].forEach(function (ev) { menu.addEventListener(ev, function (e) { e.stopPropagation(); }, { passive: true }); });   // the page behind must not scroll
+  menu.onclick = function (e) { var b = e.target.closest && e.target.closest("button.mr"); if (!b || b.classList.contains("off")) return; ls("askModel", b.getAttribute("data-id") === "auto" ? null : b.getAttribute("data-id")); menu.remove(); paintMd(); };
+  var before = JSON.stringify([QS.n, QS.x]);
+  qLoad(true).then(function () { if (menu.parentNode && JSON.stringify([QS.n, QS.x]) !== before) { var st = menu.scrollTop; menu.innerHTML = menuHtml(); menu.scrollTop = st; } });   // fresh numbers, without jumping back to the top
+  setTimeout(function () { document.addEventListener("pointerdown", function away(e) { if (!menu.parentNode) { document.removeEventListener("pointerdown", away, true); return; } if (!(e.target.closest && (e.target.closest(".ak-mm") || e.target.closest("#akMd")))) { menu.remove(); document.removeEventListener("pointerdown", away, true); } }, true); }, 0);
+}
+function openBarMd() {   // the same model menu, opened above the small ask bar
+  var old = document.querySelector(".ak-mm.abm"); if (old) { old.remove(); return; }
+  var btn = $("abMd"); if (!btn || !bar) return; var rowEl = bar.querySelector(".ab-row") || btn, r = rowEl.getBoundingClientRect(), bb = bar.getBoundingClientRect(), vv = vpRaw(), menu = document.createElement("div"), W = Math.min(Math.max(280, Math.round(bb.width)), vv.w - 16);
+  menu.className = "ak-mm abm"; menu.innerHTML = menuHtml(); menu.style.width = W + "px";
+  menu.style.left = Math.round(Math.max(vv.x + 8, Math.min(bb.left, vv.x + vv.w - W - 8))) + "px";
+  menu.style.bottom = Math.round(innerHeight - r.top + 6) + "px"; menu.style.maxHeight = Math.max(160, Math.round(r.top - vv.y - 14)) + "px";
+  host().appendChild(menu);
+  ["wheel", "touchmove"].forEach(function (ev) { menu.addEventListener(ev, function (e) { e.stopPropagation(); }, { passive: true }); });
+  menu.onclick = function (e) { var b = e.target.closest && e.target.closest("button.mr"); if (!b || b.classList.contains("off")) return; ls("askModel", b.getAttribute("data-id") === "auto" ? null : b.getAttribute("data-id")); menu.remove(); paintMd(); };
+  var before = JSON.stringify([QS.n, QS.x]);
+  qLoad(true).then(function () { if (menu.parentNode && JSON.stringify([QS.n, QS.x]) !== before) { var st = menu.scrollTop; menu.innerHTML = menuHtml(); menu.scrollTop = st; } });
+  setTimeout(function () { document.addEventListener("pointerdown", function away(e) { if (!menu.parentNode) { document.removeEventListener("pointerdown", away, true); return; } if (!(e.target.closest && (e.target.closest(".ak-mm") || e.target.closest("#abMd")))) { menu.remove(); document.removeEventListener("pointerdown", away, true); } }, true); }, 0);
+}
+/* for the chat (@bear, @model): ask one model without the bear's chat window */
+window.__bear = {
+  models: function () { return BM.concat([BM_LIVE]).map(function (m) { return { id: m.id, n: m.n, q: m.q, rpd: m.rpd, left: leftOf(m), ok: m.live || canPick(m), au: m.au }; }); },
+  liveName: function () { var g = (window.__gem && window.__gem()) || {}; return String(g.m || "models/gemini-3.8-live").replace(/^models\//, ""); },
+  load: qLoad,
+  ask: async function (prompt, o) {   // o.model: "auto" | model id | "live";  o.images: [{mime, data}] -> { text, model }
+    o = o || {}; var g = (window.__gem && window.__gem()) || {}, key = g.k; if (!key && g.u) key = (await (await fetch(g.u)).text()).trim(); if (!key) throw new Error("no Gemini key");
+    await qLoad(); await resolveModels(key);
+    var sel = o.model || "auto", m = BM.filter(function (x) { return x.id === sel; })[0], list = [];
+    if (sel !== "live" || (o.images || []).length) { if (m && canPick(m)) list.push(m);   // a file is attached: the live (voice) model cannot read pictures well, so even @bear uses the normal Gemini models first
+      BM.forEach(function (x) { if (list.indexOf(x) < 0 && usable(x)) list.push(x); }); }
+    var firstErr = null, errs = [];
+    for (var i = 0; i < list.length; i++) { try { var t = await geminiRest(list[i], key, prompt, o.images); qUse(list[i].id, false); lastUsed = list[i]; paintMd(); return { text: t, model: list[i].n }; } catch (e) { if (!firstErr) firstErr = e; errs.push(list[i].n + ": " + String((e && e.message) || e).replace(/\s+/g, " ").slice(0, 110)); noteFail(list[i], e); } }
+    if ((o.images || []).length) {   // a file is attached: the live (voice) model cannot read it, so never let it answer. Show the REAL reason instead.
+      throw new Error(errs.length ? errs.join(" | ").slice(0, 380) : "no Gemini model can be used right now (used up for today or resting after an error): " + BM.map(function (x) { return x.n + (QERR[x.id] ? " [" + QERR[x.id] + "]" : ""); }).join(", ").slice(0, 300));
+    }
+    var jp = [];   // the live model gets JPEG only: other picture types (png, webp, gif) are converted here
+    for (var ji = 0; ji < (o.images || []).length; ji++) {
+      var jx = o.images[ji], jd = imgB64(jx), jm = (jx && jx.mime) || "image/jpeg"; if (!jd) continue;
+      if (/jpeg|jpg/.test(jm)) jp.push(jd); else if (/^image\//.test(jm)) { try { jp.push(await toJpeg(jd, jm)); } catch (e3) { console.warn("image convert failed", e3); } }
+    }
+    if ((o.images || []).length && !jp.length) prompt += "\n\n(Note: the attached file could not be shown to you, because the live model reads only JPEG photos. Say so honestly instead of guessing.)";
+    try { var tl = await geminiOnce(g, key, prompt, jp.length ? { u: jp, p: null } : null, false, null); lastUsed = BM_LIVE; paintMd(); return { text: tl, model: BM_LIVE.n }; }
+    catch (e2) { throw new Error(firstErr ? (String(firstErr.message || firstErr) + " | live: " + String(e2.message || e2)).slice(0, 220) : e2); }
+  }
+};
 async function gemini(hist, text, note, shot, onText) {
   var shotP = shot && shot.img, pageText = shot ? shot.text : "", ui = (shot && shot.imgs) || [], mine = ui.length;
   if (window.__askMock) { var mr = await window.__askMock(hist, text, note, shot); if (S.sound) speakTTS(mr); return mr; }   // (test hook)
@@ -198,6 +376,19 @@ async function gemini(hist, text, note, shot, onText) {
   if (!key && g.u) key = (await (await fetch(g.u)).text()).trim();
   if (!key) throw new Error("no Gemini key");
   stopVoice(); if (S.sound) audioUnlock();
+  if (QS.d !== pacDay()) await qLoad(); else qLoad();   // the counters refresh in the background (they are not worth waiting for)
+  await resolveModels(key);
+  var cands = candidates();
+  if (cands.length) {
+    var imgs0 = await imgList(ui, shotP);
+    for (var ci = 0; ci < cands.length; ci++) {
+      try {
+        var rr = await geminiRest(cands[ci], key, buildPrompt(hist, text, note, imgs0.length > mine, pageText, mine), imgs0, onText);
+        qUse(cands[ci].id, false); lastUsed = cands[ci]; paintMd(); if (onText) try { onText(rr); } catch (e) {} if (S.sound) speakTTS(rr); return rr;
+      } catch (e) { noteFail(cands[ci], e); }   // out of uses / not found / error: the next model tries
+    }
+  }
+  lastUsed = BM_LIVE; paintMd();
   // if the server refuses the picture or the voice setting, the next try drops it, so a question never fails only because of an extra
   var tries = []; if (shotP || mine) tries.push({ img: true, voice: S.sound }); if (mine) { if (S.sound) tries.push({ img: true, voice: false }); } else { tries.push({ img: false, voice: S.sound }); if (S.sound) tries.push({ img: false, voice: false }); }
   var last;
@@ -281,6 +472,7 @@ var CSS = [
   "#askBar{position:fixed;z-index:10004;left:0;bottom:12px;width:300px;display:flex;flex-direction:column;gap:6px;color:var(--text,#3b2f45);font:13px/1.35 system-ui,-apple-system,'Segoe UI',sans-serif}#askBar.hidden{display:none}",
   ".ab-row{position:relative;display:flex;align-items:flex-end;gap:5px;background:var(--panel,#fff);border:1px solid var(--line);border-radius:22px;padding:5px 5px 5px 12px;box-shadow:0 6px 22px var(--shadow,rgba(60,30,90,.35)),0 2px 6px rgba(0,0,0,.15)}",
   ".ab-row textarea{flex:1;min-width:0;resize:none;border:0;outline:0;background:transparent;color:var(--text);font:inherit;font-size:13px;line-height:1.3;max-height:110px;padding:7px 0;margin:0}.ab-row textarea:disabled{opacity:.6}",
+  ".ab-md{align-self:stretch;box-sizing:border-box;text-align:center;padding:2px 10px;border-radius:999px;background:var(--panel,#fff);border:1px solid var(--line);box-shadow:0 0 0 1px var(--au,#ff7ab8),0 3px 10px var(--shadow,rgba(60,30,90,.25));font-size:10.5px;line-height:1.5;color:var(--muted,#777);cursor:pointer;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;-webkit-tap-highlight-color:transparent}.ab-md i{display:inline-block;width:7px;height:7px;border-radius:50%;background:var(--au,#ff7ab8);margin-right:5px;vertical-align:0}.ab-md span{opacity:.7}.ab-md:active{transform:translateY(1px)}.ab-pop{overflow-y:auto;overscroll-behavior:contain}.ak-mm.abm{position:fixed;z-index:10007;left:auto;right:auto}.ak-mm.abm button.mr{margin:0;font-family:inherit;transform:none}.kpbox .kp-size button#kpWalk{position:relative;flex:none;width:44px;min-width:44px;height:24px;padding:0;border:0;border-radius:999px;background:var(--line,#c9c9d2);cursor:pointer;transition:background .2s}.kpbox .kp-size button#kpWalk::after{content:'';position:absolute;top:3px;left:3px;width:18px;height:18px;border-radius:50%;background:#fff;box-shadow:0 1px 3px rgba(0,0,0,.35);transition:transform .2s}.kpbox .kp-size button#kpWalk.on{background:var(--accent,#8a4dff)}.kpbox .kp-size button#kpWalk.on::after{transform:translateX(20px)}",
   "#askBar button{flex:none;width:32px;height:32px;border:0;border-radius:50%;padding:0;margin:0;display:flex;align-items:center;justify-content:center;font-size:15px;line-height:1;cursor:pointer;background:var(--line);color:var(--text);box-shadow:none;transform:none;font-family:inherit}",
   "#askBar button.go,#askBar button.on{background:var(--accent);color:var(--onacc,#fff)}#askBar button:disabled{opacity:.45}#askBar button.ab-x{position:absolute;right:-4px;top:-9px;width:20px;height:20px;font-size:10px;background:var(--panel);box-shadow:0 1px 4px rgba(0,0,0,.3)}",
   ".ab-ans{background:var(--panel,#fff);border:1px solid var(--line);border-radius:16px;box-shadow:0 6px 22px var(--shadow,rgba(60,30,90,.35));padding:8px 11px 9px;max-height:min(42vh,300px);overflow-y:auto;-webkit-overflow-scrolling:touch;overscroll-behavior:contain}.ab-ans.hidden{display:none}",
@@ -299,6 +491,19 @@ var CSS = [
   ".ios .ab-row textarea,.ios .ak-f textarea,.ios .kpbox input,.ios .su-id,.ios .kqid input{font-size:16px}"
 ].join("");
 var stEl = document.createElement("style"); stEl.textContent = CSS; document.head.appendChild(stEl);
+var mdEl = document.createElement("style");
+mdEl.textContent =
+  "#askWin .ak-mdr{padding:4px 12px 0;display:flex;justify-content:flex-start}#askWin .ak-md{border:0!important;border-radius:999px!important;padding:5px 12px!important;font:700 12px system-ui,sans-serif;cursor:pointer;color:var(--text);background:var(--panel)!important;box-shadow:0 0 0 2px var(--au,#ff7ab8),0 0 12px var(--au,#ff7ab8)!important;max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.ak-md .mdl{opacity:.7;font-weight:600}" +
+  ".ak-mm{position:absolute;z-index:14;left:8px;right:8px;max-height:72%;overflow-y:auto;overscroll-behavior:contain;touch-action:pan-y;-webkit-overflow-scrolling:touch;box-sizing:border-box;padding:8px;border-radius:18px;background:var(--panel);color:var(--text);border:1px solid var(--line);box-shadow:0 10px 30px rgba(0,0,0,.35);display:flex;flex-direction:column;gap:7px}" +
+  ".ak-mm .mh{font-size:11.5px;opacity:.75;padding:0 4px}.ak-mm .mf{font-size:11px;opacity:.65;padding:2px 4px 0}" +
+  "#askWin .ak-mm .mr{flex:none;position:relative;display:grid;grid-template-columns:1fr auto;gap:2px 8px;align-items:center;text-align:left;padding:8px 11px;border-radius:14px;border:0;background:var(--bg,transparent);color:var(--text);cursor:pointer;font:inherit;box-shadow:0 0 0 1.5px var(--au),0 0 9px color-mix(in srgb,var(--au) 70%,transparent)}" +
+  ".ak-mm .mr .mn b{font-size:13.5px}.ak-mm .mr .mn em{font-style:normal;font-size:10px;background:var(--au);color:#fff;border-radius:999px;padding:1px 7px;margin-left:4px;vertical-align:1px}.ak-mm .mr small{display:block;font-size:11px;opacity:.7}" +
+  ".ak-mm .mq{color:var(--au);letter-spacing:1px;font-size:12px;text-shadow:0 0 6px var(--au)}.ak-mm .ml{grid-column:1/3;height:5px;border-radius:99px;background:rgba(128,128,128,.25);overflow:hidden}.ak-mm .ml i{display:block;height:100%;border-radius:99px;background:var(--au)}.ak-mm .mu{grid-column:1/3;font-size:11px;opacity:.8}" +
+  ".ak-mm .mr.best{animation:mdAura 1.8s ease-in-out infinite}.ak-mm .mr.sel{outline:2.5px solid var(--au);outline-offset:1px}" +
+  "@keyframes mdAura{0%,100%{box-shadow:0 0 0 1.5px var(--au),0 0 8px var(--au)}50%{box-shadow:0 0 0 2px var(--au),0 0 22px 3px var(--au)}}" +
+  ".ak-mm .mr.half{box-shadow:0 0 0 1.5px var(--au)}.ak-mm .mr.off{filter:grayscale(1);opacity:.5;cursor:not-allowed;box-shadow:0 0 0 1.5px #888}";
+document.head.appendChild(mdEl);
+
 
 
 // ---------- optional password: all of it lives in auth.js (this file only calls it) ----------
@@ -314,7 +519,7 @@ function closeProfile() { var b = document.querySelector(".kpbox"); if (b) b.rem
 function showProfile(parent, cls) {
   var had = document.querySelector(".kpbox"); if (had) { var same = had.parentNode === parent; had.remove(); if (same) return; }
   var id = getId(), box = document.createElement("div"); box.className = "kpbox " + cls;
-  box.innerHTML = '<div class="kp-top"><span id="kpAv"></span><div><b id="kpName"></b><small id="kpSub"></small></div></div><input id="kpId" inputmode="numeric" maxlength="8" placeholder="e.g. 25101000" value="' + esc(rememberedId()) + '" autocomplete="off"><div class="ak-n" id="kpN"></div><div class="kp-row"><button type="button" id="kpSave">Save</button><button type="button" class="alt" id="kpClear" title="Forget the ID on this phone. Nothing saved is deleted.">Log out</button></div><div class="kp-row" id="kpPwRow"></div><div class="kp-voice"><select id="kpVoice" title="Voice of the bear">' + VOICES.map(function (v) { return '<option value="' + v[0] + '"' + (v[0] === voiceName() ? " selected" : "") + ">" + v[0] + " · " + v[1] + "</option>"; }).join("") + '</select><button type="button" id="kpPlay">▶ Hear</button></div><div class="kp-theme"><span>🎨 Theme</span><div class="kp-seg" role="group" aria-label="Light or dark theme"><button type="button" id="kpAuto" title="Follow the phone / computer setting">💻 Auto</button><button type="button" id="kpLight">☀️ Light</button><button type="button" id="kpDark">🌙 Dark</button></div></div><div class="kp-size"><span>🐻 Size</span><input type="range" id="kpSize" min="0.3" max="3" step="0.05" aria-label="Bear size"><button type="button" id="kpSizeReset" title="Back to normal size">↺</button></div><button type="button" class="kp-hist" id="kpHist">💬 Chat history</button>';
+  box.innerHTML = '<div class="kp-top"><span id="kpAv"></span><div><b id="kpName"></b><small id="kpSub"></small></div></div><input id="kpId" inputmode="numeric" maxlength="8" placeholder="e.g. 25101000" value="' + esc(rememberedId()) + '" autocomplete="off"><div class="ak-n" id="kpN"></div><div class="kp-row"><button type="button" id="kpSave">Save</button><button type="button" class="alt" id="kpClear" title="Forget the ID on this phone. Nothing saved is deleted.">Log out</button></div><div class="kp-row" id="kpPwRow"></div><div class="kp-voice"><select id="kpVoice" title="Voice of the bear">' + VOICES.map(function (v) { return '<option value="' + v[0] + '"' + (v[0] === voiceName() ? " selected" : "") + ">" + v[0] + " · " + v[1] + "</option>"; }).join("") + '</select><button type="button" id="kpPlay">▶ Hear</button></div><div class="kp-theme"><span>🎨 Theme</span><div class="kp-seg" role="group" aria-label="Light or dark theme"><button type="button" id="kpAuto" title="Follow the phone / computer setting">💻 Auto</button><button type="button" id="kpLight">☀️ Light</button><button type="button" id="kpDark">🌙 Dark</button></div></div><div class="kp-size"><span>🐻 Size</span><input type="range" id="kpSize" min="0.3" max="3" step="0.05" aria-label="Bear size"><button type="button" id="kpSizeReset" title="Back to normal size">↺</button></div><div class="kp-size" id="kpWalkRow"><span style="flex:1">🚶 Bear walks around</span><button type="button" id="kpWalk"></button></div><button type="button" class="kp-hist" id="kpHist">💬 Chat history</button>';
   parent.appendChild(box);
   var inp = box.querySelector("#kpId"), note = box.querySelector("#kpN");
   function top() { paintPw(box); var cur = getId(); paintAvatar(box.querySelector("#kpAv"), cur, 44); box.querySelector("#kpName").textContent = cur ? (nameOf(cur) || "ID " + cur) : "Guest"; box.querySelector("#kpSub").textContent = cur ? "ID " + cur + " · remembered on this device" : "Add your ID to save your chats and quiz answers"; }
@@ -330,6 +535,11 @@ function showProfile(parent, cls) {
     sz.oninput = function () { window.__setBearSize(parseFloat(this.value)); };
     box.querySelector("#kpSizeReset").onclick = function () { window.__setBearSize(null); sz.value = window.__bearScale(); };
   } else box.querySelector(".kp-size").style.display = "none";   // bear is turned off
+  (function () {   // "Bear walks around": off by default, remembered on this device
+    var wk = box.querySelector("#kpWalk"), wr = box.querySelector("#kpWalkRow"); if (!$("bear") && !window.__bearScale) { wr.style.display = "none"; return; }
+    wk.setAttribute("role", "switch"); var pw = function () { wk.setAttribute("aria-checked", bearWalk ? "true" : "false"); wk.className = bearWalk ? "on" : ""; wk.title = bearWalk ? "The bear walks around by itself. Tap to make it stand still." : "The bear stands still. Tap to let it walk around."; };
+    pw(); wk.onclick = function () { setBearWalk(!bearWalk); pw(); };
+  })();
   (function () {   // Auto / Light / Dark switch: Auto follows the device; a choice is remembered on this device and the page reloads once so every colour is redrawn
     var sv = ""; try { sv = localStorage.getItem("themeMode") || ""; } catch (e) {}
     var cur = sv === "light" || sv === "dark" ? sv : "auto";
@@ -656,17 +866,17 @@ function buildBar() {
   if (bar) return;
   bar = document.createElement("div"); bar.id = "askBar"; bar.className = "hidden";
   bar.innerHTML = '<div class="ab-pop hidden" id="abPop"></div><div class="ab-ans hidden" id="abAns"><div class="ab-h"><b>🧸 Teddy</b><span id="abAx" title="Hide the answer">✕</span></div><div class="ab-t" id="abTxt"></div></div>' +
-    '<div class="ak-ph hidden" id="abPh"><img alt=""><b title="Remove">✕</b></div><div class="ab-row"><button type="button" class="ab-x" id="abX" title="Close">✕</button><textarea id="abIn" rows="1" maxlength="1500" placeholder="Ask me anything…" enterkeyhint="send"></textarea><button type="button" class="pk" id="abMic" title="Speak (hold to switch English / বাংলা)">' + MICSVG + '</button><button type="button" class="pk" id="abPic" title="Add a photo">📷</button><button type="button" id="abSnd">🔇</button><button type="button" id="abShot">🖥️</button><button type="button" id="abCv" title="Show the conversation">💬</button><button type="button" class="go" id="abGo" title="Send">➤</button></div>';
+    '<div class="ak-ph hidden" id="abPh"><img alt=""><b title="Remove">✕</b></div><div class="ab-row"><button type="button" class="ab-x" id="abX" title="Close">✕</button><textarea id="abIn" rows="1" maxlength="1500" placeholder="Ask me anything…" enterkeyhint="send"></textarea><button type="button" class="pk" id="abMic" title="Speak (hold to switch English / বাংলা)">' + MICSVG + '</button><button type="button" class="pk" id="abPic" title="Add a photo">📷</button><button type="button" id="abSnd">🔇</button><button type="button" id="abShot">🖥️</button><button type="button" id="abCv" title="Show the conversation">💬</button><button type="button" class="go" id="abGo" title="Send">➤</button></div><div class="ab-md" id="abMd" role="button" tabindex="0" title="Tap to pick the AI model"></div>';
   host().appendChild(bar);
   var t = $("abIn");
   t.addEventListener("keydown", function (e) { if (enterSends(e)) { e.preventDefault(); barSend(); } });
   t.addEventListener("input", function () { autosize(t, 110); placeBar(); });
   $("abGo").onclick = barSend; $("abX").onclick = closeBar; $("abAx").onclick = function () { $("abAns").classList.add("hidden"); placeBar(); };
-  $("abSnd").onclick = function () { setSound(!S.sound); }; $("abShot").onclick = function () { setShot(!S.shot); }; $("abCv").onclick = function () { openWindow({}); }; wirePk("abIn", "abMic", "abPic", "abPh");
+  $("abSnd").onclick = function () { setSound(!S.sound); }; $("abShot").onclick = function () { setShot(!S.shot); }; $("abCv").onclick = function () { openWindow({}); }; $("abMd").onclick = openBarMd; $("abMd").onkeydown = function (e) { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); openBarMd(); } }; wirePk("abIn", "abMic", "abPic", "abPh");
   document.addEventListener("keydown", function (e) { if (e.key === "Escape" && barOpen) closeBar(); });
   document.addEventListener("fullscreenchange", function () { if (bar && bar.parentNode !== host()) host().appendChild(bar); });
   if (window.visualViewport) { window.visualViewport.addEventListener("resize", placeBar); window.visualViewport.addEventListener("scroll", placeBar); }
-  window.addEventListener("resize", placeBar); paintSound();
+  window.addEventListener("resize", placeBar); paintSound(); try { paintMd(); } catch (e) {}
 }
 function anchorRect() {   // the bear (or the bear of the PDF viewer): the bar is placed BESIDE it so the bear stays visible
   var c = null; try { c = window.__notesOpen && window.__notesOpen(); } catch (e) {}
@@ -683,7 +893,11 @@ function placeBar() {
     else { x = a.left + a.width / 2 - W / 2; b = vv.y + vv.h - a.top + 8; }                                                                      // not enough room beside it: above it
   } else { x = vv.x + (vv.w - W) / 2; b = 12; }
   x = Math.max(vv.x + 8, Math.min(x, vv.x + vv.w - W - 8)); b = Math.max(8, Math.min(b, vv.h - 70));
-  bar.style.width = Math.round(W) + "px"; bar.style.left = Math.round(x) + "px"; bar.style.bottom = Math.round(b + (innerHeight - (vv.y + vv.h))) + "px";
+  bar.style.width = Math.round(W) + "px"; bar.style.left = Math.round(x) + "px";
+  var room = Math.max(120, vv.h - 90), pa = $("abAns"), pp = $("abPop");   // long content scrolls inside its box instead of growing off the screen
+  if (pa) pa.style.maxHeight = Math.min(300, Math.round(room * .45)) + "px"; if (pp) pp.style.maxHeight = Math.round(room * .6) + "px";
+  var bh = bar.offsetHeight || 60; b = Math.max(8, Math.min(b, vv.h - bh - 8));   // the TOP of the bar must stay on the screen too
+  bar.style.bottom = Math.round(b + (innerHeight - (vv.y + vv.h))) + "px";
 }
 function paintBar() {
   if (!bar) return; var ok = S.setup; $("abIn").disabled = !ok; $("abIn").placeholder = ok ? "Ask me anything…" : "Answer above first ☝️"; $("abGo").disabled = !ok || pending; paintSound(); micPicOk();
@@ -693,10 +907,13 @@ function openBar() {
   bar.classList.remove("hidden"); barOpen = true; freezeBear(true); placeBar(); clearInterval(barTimer); barTimer = setInterval(placeBar, 700); paintBar();
   if (!S.setup) setupCard($("abPop"), function () { paintBar(); placeBar(); focusBar(); }); else focusBar();
 }
-function closeBar() { if (!bar) return; bar.classList.add("hidden"); barOpen = false; clearInterval(barTimer); freezeBear(false); }
+function closeBar() { if (!bar) return; var mm = document.querySelector(".ak-mm.abm"); if (mm) mm.remove(); bar.classList.add("hidden"); barOpen = false; clearInterval(barTimer); freezeBear(false); }
+var bearWalk = ls("bearWalk") === "1";   // off by default; app.js reads the same "bearWalk" key
+function stillBear() { var b = $("bear"); if (!b) return; try { var r = b.getBoundingClientRect(); b.style.transitionDuration = "0s"; b.style.left = Math.round(r.left) + "px"; b.style.top = Math.round(r.top) + "px"; b.classList.remove("moving"); } catch (e) {} }
+function setBearWalk(on) { bearWalk = !!on; ls("bearWalk", on ? "1" : "0"); try { if (on) { if (window.__bearWander) window.__bearWander(); } else { if (window.__bearStay) window.__bearStay(); stillBear(); } } catch (e) {} }
+window.__bearWalk = function () { return bearWalk; }; window.__setBearWalk = setBearWalk;
 function freezeBear(on) {   // while the ask bar is open the bear stands still (the bar is placed beside it, so a walking bear dragged the whole box around)
-  window.__askBarOpen = !!on; if (!on) return; var b = $("bear"); if (!b) return;
-  try { var r = b.getBoundingClientRect(); b.style.transitionDuration = "0s"; b.style.left = Math.round(r.left) + "px"; b.style.top = Math.round(r.top) + "px"; b.classList.remove("moving"); } catch (e) {}
+  window.__askBarOpen = !!on; if (!on) return; stillBear();
 }
 function focusBar() { setTimeout(function () { try { $("abIn").focus({ preventScroll: true }); } catch (e) {} }, 60); }
 function showAns(html) { if (!barOpen) return; var a = $("abAns"); a.classList.remove("hidden"); $("abTxt").innerHTML = html; a.scrollTop = 0; placeBar(); }
@@ -761,6 +978,7 @@ function build() {
   win = document.createElement("div"); win.id = "askWin"; win.className = "hidden"; win.setAttribute("role", "dialog"); win.setAttribute("aria-label", "Ask AI");
   win.innerHTML = '<div class="ak-in"><div class="ak-h" title="Drag to move"><button type="button" class="ak-pf" id="akPf" title="Your profile"><span id="akAv"></span></button><div class="ak-t"><b>Ask AI 🧸</b><small id="akWho"></small></div><button type="button" class="ak-ib" id="akNew" title="New chat">＋</button><button type="button" class="ak-ib" id="akHist" title="Chat history">🕘</button><button type="button" class="ak-ib" id="akCl" title="Delete this chat">🗑</button><button type="button" class="ak-ib" id="akLay" title="Window layout">⧉</button><button type="button" class="ak-ib" id="akX" title="Close">✕</button></div>' +
     '<div class="ak-m" id="akM"></div><div class="ak-pop hidden" id="akPop"></div>' +
+    '<div class="ak-mdr"><button type="button" class="ak-md" id="akMd" title="Choose the AI model"></button></div>' +
     '<div class="ak-stat" id="akStat"></div><div class="ak-ph hidden" id="akPh"><img alt=""><b title="Remove">✕</b></div><div class="ak-f" id="akF"><textarea id="akIn" rows="1" maxlength="1500" placeholder="Ask me anything…" enterkeyhint="send"></textarea><button type="button" class="pk" id="akMic" title="Speak (hold to switch English / বাংলা)">' + MICSVG + '</button><button type="button" class="pk" id="akPic" title="Add a photo">📷</button><button type="button" class="snd" id="akSnd">🔇</button><button type="button" class="snd" id="akShot">🖥️</button><button type="button" id="akSend" title="Send">➤</button></div></div>' +
     ["n", "s", "e", "w", "ne", "nw", "se", "sw"].map(function (d) { return '<div class="ak-rz" data-d="' + d + '"></div>'; }).join("");
   host().appendChild(win); loadGeo(); applyGeo(); wireGeo();
@@ -784,6 +1002,7 @@ function build() {
   document.addEventListener("fullscreenchange", function () { if (win && win.parentNode !== host()) host().appendChild(win); });
   if (window.visualViewport) { window.visualViewport.addEventListener("resize", applyGeo); window.visualViewport.addEventListener("scroll", applyGeo); }
   window.addEventListener("resize", applyGeo); paintSound();
+  $("akMd").onclick = openMd; paintMd(); qLoad(true);
 }
 function setView(v) { view = v; if (win) win.querySelector(".ak-in").classList.toggle("hist", v === "hist"); var mn = document.querySelector(".ak-mnu"); if (mn) mn.remove(); }
 function paintHeader() {

@@ -151,6 +151,16 @@ css2.textContent =
   ".gcPa button{padding:6px 12px;border-radius:999px;border:2px solid #ffb3d1;background:#fff;color:#5a2a40;font:700 13px system-ui,sans-serif;cursor:pointer}.gcPa button.x{color:#d32f2f;border-color:#ff9aa8}";
 document.head.appendChild(css2);
 
+var css3 = document.createElement("style");
+css3.textContent =
+  "#gcPanel .gcRp{display:flex;align-items:center;gap:4px;padding:5px 10px;font-size:12.5px;background:#ffe6f1;border-top:1.5px solid #ffc2dc;color:#5a2a40}#gcPanel .gcRp.hidden{display:none}#gcPanel .gcRp .sn{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;opacity:.8}#gcPanel .gcRp button{border:0;background:#fff;border-radius:50%;width:22px;height:22px;cursor:pointer;padding:0;color:#c2336f}" +
+  "#gcPanel .gcQ{cursor:pointer;margin:0 0 5px;padding:4px 8px;border-left:3px solid #ff6fa8;border-radius:8px;background:rgba(255,111,168,.14);font-size:12.5px;max-width:260px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}#gcPanel .gcQ b{margin-right:2px}" +
+  "#gcPanel .gcAi{font-size:11.5px;font-weight:800;margin:0 0 4px;color:#b25e00}#gcPanel .gcR.ai .gcT{background:linear-gradient(135deg,#fff3c4,#ffe3f1)!important;box-shadow:0 0 0 1.5px #ffd27a}" +
+  "#gcPanel .gcR.flash .gcT{animation:gcFl 1.4s ease-out}@keyframes gcFl{0%,60%{box-shadow:0 0 0 3px #ff6fa8,0 0 18px #ff6fa8}100%{box-shadow:none}}" +
+  "#gcPanel .gcMn{position:absolute;left:8px;right:8px;bottom:64px;z-index:6;max-height:46%;overflow-y:auto;overscroll-behavior:contain;padding:6px;border-radius:16px;background:#fff;border:2px solid #ffb3d1;box-shadow:0 8px 24px rgba(200,60,120,.3);display:flex;flex-direction:column;gap:3px}" +
+  "#gcPanel .gcMn .mi{flex:none;display:flex;justify-content:space-between;align-items:center;gap:8px;text-align:left;border:0;background:transparent;padding:7px 10px;border-radius:12px;cursor:pointer;color:#5a2a40;font:inherit}#gcPanel .gcMn .mi b{font-size:13.5px}#gcPanel .gcMn .mi small{font-size:11px;opacity:.7;text-align:right}#gcPanel .gcMn .mi.on,#gcPanel .gcMn .mi:active{background:#ffe3ef;box-shadow:0 0 0 1.5px var(--au,#ffb3d1)}#gcPanel .gcMn .mi.off{opacity:.45}";
+document.head.appendChild(css3);
+
 function el(tag, cls, parent, txt) { var e = document.createElement(tag); if (cls) e.className = cls; if (txt != null) e.textContent = txt; if (parent) parent.appendChild(e); return e; }
 var stack = el("div", "", document.body); stack.id = "gcStack";
 var cross = el("div", "", document.body, "✕"); cross.id = "gcX";
@@ -409,9 +419,23 @@ function noteCard(ref, parent) {
   var c = el("div", "gcNote", parent); el("span", "ic", c, ref.folder ? "\uD83D\uDCC1" : "\uD83D\uDCD6"); var w = el("span", "", c); el("span", "fn", w, ref.name || "Notes"); el("span", "sz", w, "from Notes \u00B7 tap to open");
   c.onclick = function (e) { e.stopPropagation(); if (window.__lib && window.__lib.goTo) window.__lib.goTo(ref.id); else toastMsg("Notes are not ready yet."); };
 }
+var AI_MAX_FILES = 20, AI_MAX_MB = 14, AI_RECENT = 20;   // most files per AI question, their total size (MB; Google allows about 20 MB per request), recent chat messages the AI reads
+function noteTxt(s) { var nm = String(s.n || "Notes").replace(/[|\]\[\n]/g, " ").slice(0, 120); return "[[note:" + s.id + "|" + nm + "|" + (s.f ? "d" : "f") + "]]"; }
+var staged = [], flushing = false, stBar = document.createElement("div"); stBar.className = "gcRp hidden"; thr.insertBefore(stBar, foot);
+function paintStaged() {   // Notes files picked but NOT sent yet: write your question, then press send
+  stBar.classList.toggle("hidden", !staged.length); stBar.innerHTML = ""; if (!staged.length) return;
+  el("span", "", stBar, "\uD83D\uDCCE Ready to send: ");
+  staged.forEach(function (s, i) {
+    var w = el("span", "", stBar); w.style.cssText = "display:inline-flex;align-items:center;gap:3px;margin-right:8px;max-width:150px";
+    var t = el("span", "", w, "\uD83D\uDCD6 " + String(s.n || "Notes")); t.style.cssText = "overflow:hidden;text-overflow:ellipsis;white-space:nowrap";
+    var x = el("button", "", w, "\u2715"); x.type = "button"; x.onclick = function () { staged.splice(i, 1); paintStaged(); };
+  });
+}
 function sendNote(sel) {
-  if (!sel || !sel.id) return; var nm = String(sel.n || "Notes").replace(/[|\]\[\n]/g, " ").slice(0, 120), draft = ta.value;
-  ta.value = "[[note:" + sel.id + "|" + nm + "|" + (sel.f ? "d" : "f") + "]]"; send(); ta.value = draft; grow();
+  if (!sel || !sel.id) return;
+  if (staged.some(function (s) { return s.id === sel.id; })) { toastMsg("Already added."); return; }
+  if (staged.length >= AI_MAX_FILES) { toastMsg("Up to " + AI_MAX_FILES + " Notes files at once."); return; }
+  staged.push({ id: sel.id, n: sel.n, f: sel.f }); paintStaged(); toastMsg("Added. Write your question (for example @gemini ...), then press send."); try { ta.focus(); } catch (e) {}
 }
 function openAtt() {
   var old = document.getElementById("gcPop"); if (old) { var same = old.__b === attB; closePop(); if (same) return; }
@@ -423,20 +447,151 @@ function openAtt() {
   var r = attB.getBoundingClientRect(), w = p.offsetWidth, h = p.offsetHeight; p.style.left = Math.max(8, Math.min(innerWidth - w - 8, r.left)) + "px"; p.style.top = Math.max(8, r.top - h - 8) + "px";
   document.addEventListener("pointerdown", popAway, true);
 }
+/* ---------- replies + the AI in the chat (everything is plain text, no new columns): [[re:MID|name|snippet]] = a reply, [[ai:model|asker]] = an AI answer ---------- */
+function clean1(s, n) { return String(s || "").replace(/[\[\]|\n\r]+/g, " ").replace(/\s+/g, " ").trim().slice(0, n); }
+function parseHdr(text) {
+  var re = null, ai = null, b = String(text || ""), x;
+  while ((x = /^\[\[(re|ai):([^\]]*)\]\]\n?/.exec(b))) { var p = x[2].split("|"); if (x[1] === "re") re = { mid: p[0], name: p[1] || "", snip: p.slice(2).join("|") }; else ai = { model: p[0], asker: p[1] || "" }; b = b.slice(x[0].length); }
+  return { re: re, ai: ai, body: b };
+}
+function snipOf(m) { if (m.f) return "\uD83D\uDCCE " + m.f.fn; var b = parseHdr(m.text).body, nr = noteRef(b); return nr ? "\uD83D\uDCDA " + nr.name : b; }
+var replyTo = null, replyBar = document.createElement("div"); replyBar.className = "gcRp hidden"; thr.insertBefore(replyBar, foot);
+function paintReply() {
+  replyBar.classList.toggle("hidden", !replyTo); replyBar.innerHTML = ""; if (!replyTo) return;
+  el("span", "", replyBar, "\u21A9 Replying to "); el("b", "", replyBar, replyTo.name); el("span", "sn", replyBar, " \u00B7 " + replyTo.snip + ((replyTo.more || []).length ? "  (+" + replyTo.more.length + " more)" : ""));
+  var x = el("button", "", replyBar, "\u2715"); x.type = "button"; x.onclick = function () { replyTo = null; paintReply(); };
+}
+function isFileMsg(m) { return !!(m && (m.f || noteRef(parseHdr(m.text).body))); }
+function setReply(m) {
+  var it = { mid: m.mid, name: (isMine(m) || m.out) ? "yourself" : (m.name || "Guest"), snip: clean1(snipOf(m), 60), m: m, cur: cur };
+  if (replyTo && replyTo.cur === cur && replyTo.mid !== m.mid && isFileMsg(m) && isFileMsg(replyTo.m)) {   // reply to several files: each extra file is added (up to 4)
+    var all = [replyTo].concat(replyTo.more || []);
+    if (all.some(function (x) { return x.mid === m.mid; })) toastMsg("Already added.");
+    else if (all.length >= AI_MAX_FILES) toastMsg("Up to " + AI_MAX_FILES + " files at once.");
+    else { replyTo.more = (replyTo.more || []).concat(it); toastMsg("Added. " + (all.length + 1) + " files selected."); }
+  } else replyTo = it;
+  paintReply(); try { ta.focus(); } catch (e) {}
+}
+function aiMentions() {
+  var ms = window.__bear ? window.__bear.models() : [], out = [{ t: "@bear", model: "live", label: "Bear" }];
+  ms.filter(function (x) { return x.id !== "live"; }).forEach(function (x) { out.push({ t: "@" + x.n.toLowerCase(), model: x.id, label: x.n }); }); out.push({ t: "@gemini", model: "auto", label: "Gemini" });
+  return out.sort(function (a, b) { return b.t.length - a.t.length; });
+}
+function detectAi(text) {
+  var low = text.toLowerCase(), list = aiMentions();
+  for (var k = 0; k < list.length; k++) {
+    var i = low.indexOf(list[k].t); if (i < 0) continue; var end = i + list[k].t.length, nx = low.charAt(end), pv = i ? low.charAt(i - 1) : " ";
+    if (/\s/.test(pv) && (!nx || /[\s.,!?:;)]/.test(nx))) return { model: list[k].model, label: list[k].label, q: (text.slice(0, i) + " " + text.slice(end)).replace(/\s+/g, " ").trim() };
+  }
+  return null;
+}
+function abToB64(buf) { var u = new Uint8Array(buf), s = "", i; for (i = 0; i < u.length; i += 8192) s += String.fromCharCode.apply(null, u.subarray(i, i + 8192)); return btoa(s); }
+async function ctxFile(m) {   // what the replied-to message is: text, a chat file, or a file from Notes
+  var body = parseHdr(m.text).body;
+  if (m.f) {
+    var mime = m.f.mime || "", sz = m.f.size || 0;
+    if (sz > 14e6) return { note: "(the file \"" + m.f.fn + "\" is over 14 MB, too big for me)" };
+    if (!/^image\/(jpeg|png|webp|gif)$|^application\/pdf$/.test(mime)) return { note: "(the file \"" + m.f.fn + "\" is a type I cannot read: " + (mime || "unknown") + ")" };
+    var u = await viaScript(m.f), buf = await (await fetch(u)).arrayBuffer(); if (!buf || !buf.byteLength) throw new Error("the file downloaded as 0 bytes"); return { img: { mime: mime, data: abToB64(buf) }, note: "The attached file: \"" + m.f.fn + "\"." };
+  }
+  var nr = noteRef(body);
+  if (nr) {
+    if (!nr.folder && window.__lib && window.__lib.pathOf && window.__nvBytes) { var p = window.__lib.pathOf(nr.id); if (p) { try { var o = await window.__nvBytes(p); if (o && typeof o.data !== "string" && o.data && o.data.data) o = { mime: o.mime, data: o.data.data }; return { img: o, note: "The Notes file \"" + nr.name + "\"." }; } catch (e) {} } }
+    return { note: "A Notes " + (nr.folder ? "folder" : "file") + " called \"" + nr.name + "\" (I cannot open it)." };
+  }
+  return { text: body };
+}
+function ctxItems(ctx) {   // the replied-to message(s) + the messages THEY replied to (2 levels), so a reply to a reply keeps its context
+  var out = [], seen = {};
+  function add(m, name, depth) {
+    if (!m || out.length >= AI_MAX_FILES) return; var k = m.mid || m.text; if (seen[k]) return; seen[k] = 1; out.push({ m: m, name: name });
+    var hd0 = parseHdr(m.text); if (hd0.ai && depth < 2) { var ms = curMsgs(), ix = -1; for (var q = 0; q < ms.length; q++) if (ms[q].mid === m.mid) { ix = q; break; } if (ix > 0) add(ms[ix - 1], (isMine(ms[ix - 1]) || ms[ix - 1].out) ? "yourself" : (ms[ix - 1].name || "Guest"), depth + 1); }
+    var h = hd0.re; if (h && depth < 2) { var o = curMsgs().filter(function (x) { return x.mid === h.mid; })[0]; if (o) add(o, (isMine(o) || o.out) ? "yourself" : (o.name || "Guest"), depth + 1); }
+  }
+  if (ctx) { add(ctx.m, ctx.name, 0); (ctx.more || []).forEach(function (x) { add(x.m, x.name, 0); }); }
+  return out;
+}
+function myAsker() { var id = myId(); return clean1((typeof STUDENTS !== "undefined" && STUDENTS[id]) || (id ? "ID " + id : guestName()), 30); }
+var aiBusy = 0;
+async function askAi(ai, ctx) {
+  if (!window.__bear) { err("The AI is not ready yet."); return; }
+  if (Date.now() - aiBusy < 5000) { err("One AI question at a time \uD83E\uDDF8"); return; } aiBusy = Date.now();
+  var id = myId(), asker = clean1((typeof STUDENTS !== "undefined" && STUDENTS[id]) || (id ? "ID " + id : guestName()), 30), ph = rowFor({ name: "", text: "[[ai:" + clean1(ai.label, 40) + "|" + asker + "]]\n\uD83E\uDDF8 thinking\u2026" }, true); list.appendChild(ph); list.scrollTop = list.scrollHeight;
+  try {
+    var parts = ["You are Teddy, a friendly teddy bear study buddy answering inside a class group chat (2nd-year CSE). Answer clearly and not too long, as plain text (code in ``` blocks is fine, no headings or tables). LANGUAGE RULE: reply in the language of the student's LAST message; English message = English reply; use Bangla or Banglish only when the last message is Bangla or Banglish. Never switch language on your own. If an attached image or file contains a table, calendar or schedule, read it carefully row by row and quote the exact dates or values you find; only say you cannot find something after checking properly, and never invent a date. Today is " + new Date().toDateString() + "."];
+    var recent = curMsgs().slice(-AI_RECENT).map(function (m) { var b = parseHdr(m.text).body; return (m.out || isMine(m) ? "Student" : (m.name || "Guest")) + ": " + (m.f ? "[file " + m.f.fn + "] " : "") + (noteRef(b) ? "[Notes file]" : b.slice(0, 300)); }).join("\n");
+    if (recent) parts.push("Recent chat:\n" + recent);
+    var images = [];
+    var items = ctxItems(ctx), imgBytes = 0;
+    for (var ci = 0; ci < items.length; ci++) {
+      var it = items[ci], cf = await ctxFile(it.m), who = items.length > 1 ? "Message " + (ci + 1) + " (from " + it.name + ")" : "this message from " + it.name;
+      if (cf.text) parts.push("The student is replying to " + who + ":\n<<<\n" + cf.text.slice(0, 3000) + "\n>>>");
+      if (cf.note) parts.push((items.length > 1 ? "Message " + (ci + 1) + ": " : "") + cf.note);
+      if (cf.img) {
+        var sz = String((cf.img && cf.img.data) || "").length * 0.75;
+        if (images.length >= AI_MAX_FILES || (imgBytes + sz) / 1048576 > AI_MAX_MB) parts.push("(a file of this message was too big to send together with the others, so it is missing: say so if it matters)");
+        else { imgBytes += sz; images.push(cf.img); parts.push("(that file is attached as image/document number " + images.length + ")"); }
+      }
+    }
+    parts.push("Student: " + ai.q + "\nAnswer:");
+    try { console.info("Ask AI files:", images.map(function (i) { return (i.mime || "?") + " " + Math.round(String(i.data || "").length * 0.75 / 1024) + " KB"; })); } catch (e0) {}
+    var res = await window.__bear.ask(parts.join("\n\n"), { model: ai.model, images: images });
+    ph.remove(); aiPost = true; var keep = ta.value; ta.value = "[[ai:" + clean1(res.model, 40) + "|" + asker + "]]\n" + String(res.text).slice(0, 3500); send(); ta.value = keep; grow(); aiPost = false;
+  } catch (e) { ph.remove(); aiPost = false; err("The AI could not answer: " + String((e && e.message) || "error").slice(0, 420)); }
+}
+var aiPost = false;
+/* ---------- @ suggestions: the bear, the Gemini models and the class names ---------- */
+var sg = null, sgIdx = 0, sgItems = [];
+function tokenAt() { var v = ta.value, c = ta.selectionStart == null ? v.length : ta.selectionStart, x = /(^|\s)@([^\s@]*)$/.exec(v.slice(0, c)); return x ? { q: x[2], start: c - x[2].length - 1, end: c } : null; }
+function sgCands(q) {
+  q = q.toLowerCase(); var out = [], ms = window.__bear ? window.__bear.models() : [];
+  function score(s) { s = s.toLowerCase(); if (!q) return 1; if (s.indexOf(q) === 0) return 0; return s.split(/[\s\-.]+/).some(function (w) { return w && w.indexOf(q) === 0; }) ? 1 : -1; }
+  if (score("bear") >= 0) out.push({ ins: "@bear ", label: "\uD83E\uDDF8 Bear", sub: "uses the live model: " + (window.__bear ? window.__bear.liveName() : ""), au: "#ffb703" });
+  if (score("gemini") >= 0) out.push({ ins: "@Gemini ", label: "\u2728 Gemini (auto)", sub: "best model that still has uses left", au: "#ff7ab8" });
+  ms.filter(function (m) { return m.id !== "live" && score(m.n) >= 0; }).sort(function (a, b) { return score(a.n) - score(b.n); }).slice(0, 5).forEach(function (m) { out.push({ ins: "@" + m.n + " ", label: m.n, sub: m.ok ? (m.rpd ? m.left + " left today" : "no limit") : "used up for today", au: m.au, dis: !m.ok }); });
+  var st = []; try { st = typeof STUDENTS !== "undefined" ? Object.keys(STUDENTS).map(function (k) { return STUDENTS[k]; }) : []; } catch (e) {}
+  st.filter(function (n) { return score(n) >= 0; }).sort(function (a, b) { return score(a) - score(b) || a.localeCompare(b); }).slice(0, Math.max(2, 8 - out.length)).forEach(function (n) { out.push({ ins: "@" + n + " ", label: n, sub: "" }); });
+  return out;
+}
+function hideSg() { if (sg) { sg.remove(); sg = null; } sgItems = []; }
+function pickSg(it) { var tk = tokenAt(); if (!tk || !it || it.dis) return; var v = ta.value; ta.value = v.slice(0, tk.start) + it.ins + v.slice(tk.end); var p = tk.start + it.ins.length; try { ta.setSelectionRange(p, p); } catch (e) {} grow(); hideSg(); try { ta.focus(); } catch (e) {} }
+function refreshSg() {
+  var tk = tokenAt(); if (!tk) { hideSg(); return; } sgItems = sgCands(tk.q); if (!sgItems.length) { hideSg(); return; } if (sgIdx >= sgItems.length) sgIdx = 0;
+  if (!sg) { sg = document.createElement("div"); sg.className = "gcMn"; thr.appendChild(sg); }
+  sg.innerHTML = ""; sgItems.forEach(function (it, i) {
+    var b = el("button", "mi" + (i === sgIdx ? " on" : "") + (it.dis ? " off" : ""), sg); b.type = "button"; if (it.au) b.style.setProperty("--au", it.au);
+    el("b", "", b, it.label); if (it.sub) el("small", "", b, it.sub);
+    b.addEventListener("mousedown", function (e) { e.preventDefault(); }); b.onclick = function () { pickSg(it); };
+  });
+}
+ta.addEventListener("input", function () { sgIdx = 0; refreshSg(); });
+ta.addEventListener("click", refreshSg); ta.addEventListener("blur", function () { setTimeout(hideSg, 150); });
+ta.addEventListener("keydown", function (e) {
+  if (!sg || !sgItems.length) return;
+  if (e.key === "ArrowDown" || e.key === "ArrowUp") { e.preventDefault(); e.stopImmediatePropagation(); sgIdx = (sgIdx + (e.key === "ArrowDown" ? 1 : sgItems.length - 1)) % sgItems.length; refreshSg(); }
+  else if (e.key === "Enter" || e.key === "Tab") { e.preventDefault(); e.stopImmediatePropagation(); pickSg(sgItems[sgIdx]); }
+  else if (e.key === "Escape") { e.stopImmediatePropagation(); hideSg(); }
+}, true);
 function rowFor(m, pending) {
   var me = isMine(m) || pending || !!m.out, r = el("div", "gcR" + (me ? " me" : "") + (pending ? " pend" : ""));
   if (m.mid) r.dataset.mid = m.mid;
   avEl(r, m.name, cur !== "g" ? "p" + (me ? myId() : cur) : m.k, m.mid, m.reg, 0, cur !== "g" ? (me ? myId() : cur) : (me && !pending ? myId() : ""));
   var box = el("div", "gcBox", r);
   if (!me && cur === "g") el("div", "gcN", box, m.name || "Guest");
-  var t = el("div", "gcT", box);
+  var t = el("div", "gcT", box), hd = m.text ? parseHdr(m.text) : { re: null, ai: null, body: "" }, body = hd.body;
+  if (hd.ai) { r.classList.add("ai"); el("div", "gcAi", t, "\uD83E\uDD16 " + hd.ai.model + (hd.ai.asker ? " \u00B7 for " + hd.ai.asker : "")); }
+  if (hd.re) {
+    var qb = el("div", "gcQ", t); el("b", "", qb, "\u21A9 " + (hd.re.name || "")); el("span", "", qb, " " + hd.re.snip);
+    qb.onclick = function (e) { e.stopPropagation(); var tg = list.querySelector('.gcR[data-mid="' + hd.re.mid + '"]'); if (tg) { tg.scrollIntoView({ block: "center", behavior: "smooth" }); tg.classList.add("flash"); setTimeout(function () { tg.classList.remove("flash"); }, 1500); } else toastMsg("That message is not here any more."); };
+  }
   if (m.f) { t.classList.add("mdia"); t.appendChild(fileEl(m)); }
-  var nref = m.text && noteRef(m.text); if (nref) { noteCard(nref, t); t.classList.remove("mdia"); } else if (m.text) { if (m.f) t.classList.remove("mdia"); if (renderText(m.text, t)) { t.classList.add("blk"); box.classList.add("wide"); } }
+  var nref = body && noteRef(body); if (nref) { noteCard(nref, t); t.classList.remove("mdia"); } else if (body) { if (m.f) t.classList.remove("mdia"); if (renderText(body, t)) { t.classList.add("blk"); box.classList.add("wide"); } }
   var s = el("div", "gcS", box, pending ? "Sending…" : when(m.t));
   if (!pending && m.mid) {
     fillRx(el("div", "gcRx", t), m.mid);   // the reactions under the message
     var sd = el("div", "gcSd", r);   // round buttons beside the message: download (files), react, delete (only where you may)
     function rb(cls, title, svg, fn) { var b = el("button", "gcSb" + (cls ? " " + cls : ""), sd); b.type = "button"; b.title = title; b.setAttribute("aria-label", title); b.innerHTML = '<svg viewBox="0 0 24 24">' + svg + '</svg>'; b.onclick = function (e) { e.stopPropagation(); fn(b); }; return b; }
+    rb("", "Reply", '<path d="M9 8 4 12l5 4M4 12h11a5 5 0 0 1 5 5v1"/>', function () { setReply(m); });
     if (m.f) rb("", "Download", '<path d="M12 4v11m0 0-4-4m4 4 4-4M5 19h14"/>', function () { saveFile(m.f); });
     rb("", "React", '<circle cx="12" cy="12" r="9"/><path d="M8.5 14c1 1.4 2.2 2 3.5 2s2.5-.6 3.5-2"/><circle cx="9" cy="10" r=".6"/><circle cx="15" cy="10" r=".6"/>', function (b) { openPop(m, b); });
     if (canDel(m)) rb("x", "Delete", '<path d="M4 7h16M10 11v6M14 11v6M6 7l1 13h10l1-13M9 7V4h6v3"/>', function () { askDelete(m); });
@@ -463,7 +618,7 @@ function add(arr, older) {   // returns how many are really new (from other peop
   if (msgs.length > 400) { msgs = msgs.slice(-400); }
   return n;
 }
-function oneLine(m) { var nr = !m.f && noteRef(m.text); return nr ? "\uD83D\uDCDA " + nr.name : m.f ? "📎 " + m.f.fn : String(m.text || "").replace(/\s+/g, " ").slice(0, 70); }
+function oneLine(m) { var bd = parseHdr(m.text).body, nr = !m.f && noteRef(bd); return nr ? "\uD83D\uDCDA " + nr.name : m.f ? "📎 " + m.f.fn : String(bd || "").replace(/\s+/g, " ").slice(0, 70); }
 function gUnread() { return msgs.filter(function (m) { return m.t > seen && !isMine(m); }).length; }
 function viewing(h) { return isOpen && view === "thread" && cur === h && !showMedia; }
 function dmUnread(id) { var c = dmc[id]; if (!c || viewing(id)) return 0; var s0 = dmSeen[id] || 0; return c.msgs.filter(function (m) { return !m.out && m.t > s0; }).length; }
@@ -670,7 +825,31 @@ function sendDm(text) {
   });
 }
 function send() {
-  var text = ta.value.replace(/^\s+|\s+$/g, ""); if (!text) return;
+  var text = ta.value.replace(/^\s+|\s+$/g, ""), st = null;
+  if (staged.length && !aiPost && !flushing) {   // the picked Notes files go first as cards, then your message
+    st = staged; staged = []; paintStaged();
+    var keepT = ta.value, rpKeep = replyTo; replyTo = null; flushing = true;
+    st.forEach(function (s) { ta.value = noteTxt(s); send(); });
+    flushing = false; replyTo = rpKeep; ta.value = keepT; grow();
+    text = ta.value.replace(/^\s+|\s+$/g, "");
+  }
+  if (!text) return;
+  hideSg();
+  if (!aiPost && text.indexOf("[[ai:") !== 0) {
+    var rp = (replyTo && replyTo.cur === cur) ? replyTo : null, ai = detectAi(text);
+    if (!ai && rp && !st) {   // replying to an AI answer that YOU asked for = ask the same AI again (no @tag needed)
+      var rh = parseHdr(rp.m.text).ai;
+      if (rh && rh.asker === myAsker()) { var mm = aiMentions().filter(function (x) { return String(x.label).toLowerCase() === String(rh.model).toLowerCase() || (/bear/i.test(rh.model) && x.model === "live"); })[0]; ai = { model: mm ? mm.model : "auto", label: mm ? mm.label : rh.model, q: text }; }
+    }
+    if (ai && cur !== "g" && !myId()) ai = null;
+    if (rp) text = ta.value = "[[re:" + clean1(rp.mid, 20) + "|" + clean1(rp.name, 30) + "|" + clean1(rp.snip, 44) + ((rp.more || []).length ? " +" + rp.more.length + " more" : "") + "]]\n" + text;
+    replyTo = null; paintReply();
+    if (ai) {
+      var ctx2 = rp;
+      if (st && st.length) { var ex = st.map(function (s) { return { m: { text: noteTxt(s) }, name: "yourself" }; }); ctx2 = rp ? { m: rp.m, name: rp.name, more: (rp.more || []).concat(ex) } : { m: ex[0].m, name: ex[0].name, more: ex.slice(1) }; }
+      if (!ai.q && ctx2) ai.q = "Explain this."; if (!ai.q) ai.q = "Hi!"; setTimeout(function () { askAi(ai, ctx2); }, 0);
+    }
+  }
   if (cur !== "g") { sendDm(text); return; }
   var id = myId(); err(""); ta.value = ""; grow();
   var tmp = rowFor({ name: id ? "" : guestName(), text: text }, true); list.appendChild(tmp); list.scrollTop = list.scrollHeight;

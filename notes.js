@@ -1013,6 +1013,11 @@ window.__nvOpen=function(){return!!vOv&&!vOv.classList.contains("hidden")};
 function nvDel(cb){   /* chat files: a red Delete button in the viewer's top bar (cb = what to do; the viewer closes when it says it worked) */
  var b=$("nvDel");if(!b){b=document.createElement("button");b.type="button";b.id="nvDel";b.innerHTML='\uD83D\uDDD1<span class="nl"> Delete</span>';b.style.cssText="color:#ff8a8a;border-color:#a44";$("nvD").parentNode.insertBefore(b,$("nvD"))}
  b.style.display=cb?"":"none";b.disabled=false;b.onclick=cb?function(){b.disabled=true;cb(function(){$("nvX").click()},function(){b.disabled=false});b.disabled=false}:null}   /* cb asks with the kawaii popup itself */
+window.__nvBytes=async function(path){   /* a Notes file as base64 for the chat AI: {mime, data} (images and PDFs, up to ~14 MB) */
+ var f=FILES.filter(function(x){return x.p===path})[0],ext=(path.split(".").pop()||"").toLowerCase(),mime=(f&&f.m)||({pdf:"application/pdf",jpg:"image/jpeg",jpeg:"image/jpeg",png:"image/png",webp:"image/webp",gif:"image/gif"}[ext]||"");
+ if(!/^image\/(jpeg|png|webp|gif)$|^application\/pdf$/.test(mime))throw new Error("type");
+ if(f&&f.id){var r=await fetch((f.x?SCRIPT_URL+"?dfile=":window.DRIVE_URL+"?id=")+encodeURIComponent(f.id)),t=(await r.text()).trim();if(!t||t==="denied"||t.length<50)throw new Error("Drive file not available");if(t.length>19e6)throw new Error("big");return{mime:mime,data:t}}
+ var r0=await fetch(encodeURI(path));if(!r0.ok)throw new Error("x");var u=new Uint8Array(await r0.arrayBuffer());if(u.length>14e6)throw new Error("big");var sb="";for(var i=0;i<u.length;i+=8192)sb+=String.fromCharCode.apply(null,u.subarray(i,i+8192));return{mime:mime,data:btoa(sb)}};
 window.__nvEmb=function(fid,name,del){   /* Word / PowerPoint / Excel that were sent in the chat: shown with Drive's own preview inside this viewer (needs the file to be link-shared) */
  var p="Chat/"+(name||"file.docx"),e={p:p,id:fid,m:"",chat:1};FILES.push(e);var ok=false;try{ok=openEmb(p,name)}finally{FILES=FILES.filter(function(x){return x!==e})}
  var sb=$("nvS");if(sb)sb.style.display="none";if(ok)nvDel(del);return ok};

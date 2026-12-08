@@ -402,6 +402,7 @@ function txSave(id, tabs, openId) {
 }
 // ---------- used by the front page "Topics" buttons (notes.js): name of an item, open it, choose one ----------
 L.info = function (id) { var n = IDX[id]; return n ? { n: n.f ? n.n : disp(n.n), f: !!n.f } : null; };
+L.pathOf = function (id) { var n = IDX[id]; return n && !n.f ? pOf(n) : ""; };   // the path of a Notes file (the chat AI reads it with __nvBytes)
 L.goTo = function (id) {   // a folder opens in Notes; a file opens in the viewer (or in Drive when it cannot be shown here)
   var n = IDX[id]; if (!T || !n) { note("That folder or file is not in Notes (any more).", 1); return; }
   window.show(["sn"]);

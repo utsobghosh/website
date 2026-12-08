@@ -133,13 +133,14 @@ function runGuide(){
  var x,y,tx=null,ty=null;
  if(t&&t.el){if(t.point?!hintOn:!cheering)t=null;else{var q=t.el.getBoundingClientRect();if(q.bottom<0||q.top>innerHeight)t=null}}   // off screen: never scroll the page
  else t=null;
+ if(!walkOn())t=null;   // walking is off: no trips to buttons or the banner
  if(t){
   var r=t.el.getBoundingClientRect();
   x=r.right-BW+10;y=r.top-BH+8;if(y<6)y=r.bottom-8;           // stand on top of it (or under it if no room)
   x=Math.max(6,Math.min(innerWidth-BW-6,x));y=Math.max(6,Math.min(innerHeight-BH-6,y));
   if(t.point){t.el.classList.add("bear-target");lastTarget=t.el;tx=r.width<260?r.left+r.width/2:x+BW/2-80;ty=r.top+r.height/2}
  }else{x=wx;y=wy}                                              // playing around
- if(lastX===null||Math.abs(x-lastX)>2||Math.abs(y-lastY)>2){var wd=lastX===null?3.5:Math.max(1.6,Math.min(8,Math.hypot(x-lastX,y-lastY)/60));bear.style.transitionDuration=wd+"s";bear.classList.add("moving");clearTimeout(moveTimer);moveTimer=setTimeout(function(){bear.classList.remove("moving")},wd*1000+80)}   // slow walk: ~60px/s
+ if(lastX===null||Math.abs(x-lastX)>2||Math.abs(y-lastY)>2){if(!walkOn()){bear.style.transitionDuration="0s";bear.classList.remove("moving")}else{var wd=lastX===null?3.5:Math.max(1.6,Math.min(8,Math.hypot(x-lastX,y-lastY)/60));bear.style.transitionDuration=wd+"s";bear.classList.add("moving");clearTimeout(moveTimer);moveTimer=setTimeout(function(){bear.classList.remove("moving")},wd*1000+80)}}   // slow walk: ~60px/s
  bear.style.left=x+"px";bear.style.top=y+"px";lastX=x;lastY=y;
  var L=$("armL"),R=$("armR");bear.classList.remove("pointL","pointR");
  if(cheering){L.style.transform="rotate(160deg)";R.style.transform="rotate(-160deg)";return}
@@ -148,6 +149,7 @@ function runGuide(){
   (left?L:R).style.transform="rotate("+deg+"deg)";bear.classList.add(left?"pointL":"pointR")}}
 
 // Pointing is only a side task: the bear plays around, and every so often walks to the next button for a few seconds.
+function walkOn(){try{return localStorage.getItem("bearWalk")==="1"}catch(e){return false}}   // "Bear walks around" in the profile menu: OFF unless the person turns it on
 function pickSpot(){var sp=[[10,innerHeight-BH-10],[innerWidth-BW-10,innerHeight-BH-10],[innerWidth-BW-10,innerHeight*.45],[10,innerHeight*.5],[innerWidth*.5-BW/2,innerHeight-BH-10],[innerWidth-BW-10,innerHeight*.25]],c=sp[Math.floor(Math.random()*sp.length)];wx=c[0];wy=c[1]}
 function startHintCycle(delay){return;   /* pointing at buttons is OFF (remove this "return;" to turn it back on) */
 
@@ -298,7 +300,9 @@ if(BEAR_ON){
  window.addEventListener("resize",function(){guide(200)});window.addEventListener("scroll",function(){guide(250)},{passive:true});
  ["sid","sname","cid"].forEach(function(id){$(id).addEventListener("input",bearStep)});
  ["pointerdown","keydown"].forEach(function(ev){document.addEventListener(ev,function(){if(hintOn){hintOn=false;guide(0);startHintCycle(9000)}})});
- (function wloop(){setTimeout(function(){if(!hintOn&&!cheering&&!dragging&&!busyAct&&!window.__bearTalking&&!window.__askBarOpen&&!bear.classList.contains("moving")&&Date.now()>holdUntil&&bear.style.display!=="none"){pickSpot();guide(0)}wloop()},14000+Math.random()*8000)})();
+ (function wloop(){setTimeout(function(){if(walkOn()&&!hintOn&&!cheering&&!dragging&&!busyAct&&!window.__bearTalking&&!window.__askBarOpen&&!bear.classList.contains("moving")&&Date.now()>holdUntil&&bear.style.display!=="none"){pickSpot();guide(0)}wloop()},14000+Math.random()*8000)})();
+ window.__bearWander=function(){if(!bear||bear.style.display==="none"||dragging)return;pickSpot();guide(0)};   // switch turned ON: walk to a new spot right away
+ window.__bearStay=function(){if(!bear)return;var r=bear.getBoundingClientRect();wx=r.left;wy=r.top;lastX=wx;lastY=wy;bear.style.transitionDuration="0s";bear.style.left=wx+"px";bear.style.top=wy+"px";bear.classList.remove("moving")};   // switch turned OFF: stop where it is
  new MutationObserver(bearStep).observe($("clist"),{childList:true});
  new MutationObserver(bearStep).observe($("banner"),{attributes:true,attributeFilter:["class"]});
 }
