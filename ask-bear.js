@@ -155,7 +155,7 @@ function captureShot() {   // null when the 🖥️ toggle is off (nothing about
 var SYS = "You are Teddy, a friendly teddy bear assistant on a student's notes website (2nd-year CSE class). Answer short and friendly, as plain text (no tables or headings), and end with an emoji. LANGUAGE RULE: reply in the language of the student's LAST message. If that message is English, reply in English, even if earlier messages or the website use Bangla. Use Bangla (or Banglish) only when the last message is written in Bangla or Banglish. Never switch language on your own. If an image or page contains a table, calendar or schedule, read it carefully row by row and quote the exact dates or values you find; only say you cannot find something after checking it properly, and never invent a date. Today is " + new Date().toDateString() + ".";
 function buildPrompt(hist, text, note, img, pageText, mine) {
   var t = SYS;
-  if (mine) t += "\nThe student attached " + (mine > 1 ? mine + " photos (the first " + mine + " images)." : "a photo (the first image).");
+  if (mine) t += "\nThe student attached " + (mine > 1 ? mine + " files (photos or PDF documents; the first " + mine + " attachments)." : "a file (a photo or a PDF document; the first attachment).") + " Read them carefully and quote exact values.";
   if (img || pageText) t += "\nThe student's screen right now" + (img ? (mine ? " (screenshot = the last image)" : " (screenshot attached)") : "") + (pageText ? ", visible text:\n<<<\n" + pageText + "\n>>>" : ":") + "\nUse it only if the question is about it.";
   if (note) t += "\n(Open on their side: " + note + ")";
   if (hist.length) t += "\n\n" + hist.map(function (m) { return (m.role === "user" ? "Student: " : "Teddy: ") + String(m.text).slice(0, 1000); }).join("\n");
@@ -176,7 +176,7 @@ function geminiOnce(g, key, prompt, shotP, voice, onText) {
       if (m.error) { fin(null, new Error((m.error.message || JSON.stringify(m.error)).slice(0, 120))); return; }
       if (m.setupComplete) {
         var imgs = []; if (shotP) { imgs = (shotP.u || []).slice(); try { var pg = shotP.p ? await Promise.race([shotP.p, sleep(2500).then(function () { return ""; })]) : ""; if (pg) imgs.push(pg); } catch (e) {} }
-        var parts = [{ text: prompt }]; imgs.forEach(function (im) { parts.push({ inlineData: { mimeType: "image/jpeg", data: im } }); });
+        var parts = [{ text: prompt }]; imgs.forEach(function (im) { if (im && typeof im === "object" && !/^image\/jpeg$/.test(im.mime || "")) return; var d = imgB64(im); if (d) parts.push({ inlineData: { mimeType: "image/jpeg", data: d } }); });
         if (!done) ws.send(JSON.stringify({ clientContent: { turns: [{ role: "user", parts: parts }], turnComplete: true } }));
       }
       var sc = m.serverContent; if (!sc) return;
@@ -210,8 +210,12 @@ function qLoad(force) {
   if (!force && Date.now() - QS.t < 15000 && QS.d === pacDay()) return Promise.resolve(QS);
   QS.t = Date.now();
   if (!URL_) { qUseLocal(); return Promise.resolve(QS); }
-  return api({ aiq: 1 }).then(function (r) { if (r && r.ok && r.d) QS = { d: r.d, n: r.n || {}, x: r.x || {}, t: Date.now() }; else qUseLocal(); paintMd(); return QS; }).catch(function () { qUseLocal(); return QS; });
+  return api({ aiq: 1 }).then(function (r) { if (r && r.ok && r.d) QS = { d: r.d, n: r.n || {}, x: r.x || {}, t: Date.now() }; else qUseLocal(); paintMd(); return QS; }).catch(function () { qUseLocal(); paintMd(); return QS; });
 }
+function qTick() { if (document.hidden) return; var open = false; try { open = barOpen || winVisible(); } catch (e) {} if (open) qLoad(true).then(paintMd, function () {}); }
+setInterval(qTick, 20000);
+document.addEventListener("visibilitychange", function () { if (!document.hidden) qTick(); });
+window.addEventListener("focus", qTick);
 function qUse(id, limited) {   // one more request used (or: Google said this model is out for today)
   if (QS.d !== pacDay()) QS = { d: pacDay(), n: {}, x: {}, t: Date.now() };
   if (limited) QS.x[id] = 1; else QS.n[id] = (QS.n[id] || 0) + 1;
@@ -332,7 +336,7 @@ function openMd() {
 }
 function openBarMd() {   // the same model menu, opened above the small ask bar
   var old = document.querySelector(".ak-mm.abm"); if (old) { old.remove(); return; }
-  var btn = $("abMd"); if (!btn || !bar) return; var rowEl = bar.querySelector(".ab-row") || btn, r = rowEl.getBoundingClientRect(), bb = bar.getBoundingClientRect(), vv = vpRaw(), menu = document.createElement("div"), W = Math.min(Math.max(280, Math.round(bb.width)), vv.w - 16);
+  var btn = $("abMd"); if (!btn || !bar) return; var rowEl = bar.querySelector(".ab-row") || btn, r = rowEl.getBoundingClientRect(), bb = bar.getBoundingClientRect(), vv = vp(), menu = document.createElement("div"), W = Math.min(Math.max(280, Math.round(bb.width)), vv.w - 16);
   menu.className = "ak-mm abm"; menu.innerHTML = menuHtml(); menu.style.width = W + "px";
   menu.style.left = Math.round(Math.max(vv.x + 8, Math.min(bb.left, vv.x + vv.w - W - 8))) + "px";
   menu.style.bottom = Math.round(innerHeight - r.top + 6) + "px"; menu.style.maxHeight = Math.max(160, Math.round(r.top - vv.y - 14)) + "px";
@@ -378,16 +382,17 @@ async function gemini(hist, text, note, shot, onText) {
   stopVoice(); if (S.sound) audioUnlock();
   if (QS.d !== pacDay()) await qLoad(); else qLoad();   // the counters refresh in the background (they are not worth waiting for)
   await resolveModels(key);
-  var cands = candidates();
+  var cands = candidates(), cErr = null;
   if (cands.length) {
     var imgs0 = await imgList(ui, shotP);
     for (var ci = 0; ci < cands.length; ci++) {
       try {
         var rr = await geminiRest(cands[ci], key, buildPrompt(hist, text, note, imgs0.length > mine, pageText, mine), imgs0, onText);
         qUse(cands[ci].id, false); lastUsed = cands[ci]; paintMd(); if (onText) try { onText(rr); } catch (e) {} if (S.sound) speakTTS(rr); return rr;
-      } catch (e) { noteFail(cands[ci], e); }   // out of uses / not found / error: the next model tries
+      } catch (e) { cErr = e; noteFail(cands[ci], e); }   // out of uses / not found / error: the next model tries
     }
   }
+  if (ui.some(function (x) { return x && typeof x === "object" && x.mime !== "image/jpeg"; })) throw new Error("the Gemini models could not read your file right now (" + String((cErr && cErr.message) || "none is free").slice(0, 80) + "). Try again in a minute");   // the voice model cannot read PDFs / PNGs, so it must not guess
   lastUsed = BM_LIVE; paintMd();
   // if the server refuses the picture or the voice setting, the next try drops it, so a question never fails only because of an extra
   var tries = []; if (shotP || mine) tries.push({ img: true, voice: S.sound }); if (mine) { if (S.sound) tries.push({ img: true, voice: false }); } else { tries.push({ img: false, voice: S.sound }); if (S.sound) tries.push({ img: false, voice: false }); }
@@ -484,7 +489,7 @@ var CSS = [
   "@media (max-width:430px){.kpbox{width:min(236px,calc(100vw - 20px));padding:10px}.kpbox input,.su-id{font-size:13px;padding:6px 8px}.kpbox .kp-top b{font-size:13px}.ab-pop,.ak-pop{font-size:11.5px}.ak-row button{padding:6px 9px;font-size:11.5px}}",
   ".pk{border:0;border-radius:50%;width:32px;height:32px;flex:none;background:var(--line);color:var(--text);font-size:15px;cursor:pointer;align-self:flex-end;padding:0}.pk:disabled{opacity:.45}.ak-f button.pk{background:var(--line);color:var(--text)}.pk.rec,.ak-f button.pk.rec{background:#e5484d;color:#fff;animation:pkrec 1s ease-in-out infinite}@keyframes pkrec{50%{opacity:.55}}",
   ".ak-ph{display:flex;align-items:center;gap:8px;padding:6px 8px;background:var(--panel,#fff);border-top:1px solid var(--line);border-radius:14px}.ak-ph img{height:46px;width:46px;object-fit:cover;border-radius:8px}.ak-ph b{cursor:pointer;font-size:14px;padding:4px 8px}.ak-ph.hidden{display:none}.ak-pic{display:block;max-width:100%;max-height:160px;border-radius:10px;margin-bottom:4px}",
-  ".ak-ph{flex-wrap:wrap}.ak-ph .ph1{position:relative;display:inline-block}.ak-ph .ph1 b{position:absolute;top:-6px;right:-6px;width:20px;height:20px;padding:0;display:flex;align-items:center;justify-content:center;border-radius:50%;background:#e5484d;color:#fff;font-size:11px}",
+  ".ak-ph{flex-wrap:wrap}.ak-ph .ph1{position:relative;display:inline-block}.ak-ph .ph1.fl{display:inline-flex;align-items:center;min-height:46px;padding:0 14px 0 10px;border-radius:10px;background:var(--line);font-size:12px;max-width:190px}.ak-ph .ph1.fl .fc{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.ak-ph .ph1 b{position:absolute;top:-6px;right:-6px;width:20px;height:20px;padding:0;display:flex;align-items:center;justify-content:center;border-radius:50%;background:#e5484d;color:#fff;font-size:11px}",
   ".ab-row{flex-wrap:wrap;align-items:center;gap:4px 6px;padding:8px 8px 6px 12px}.ab-row textarea{order:0;flex:1 1 100%;min-height:46px;max-height:140px;font-size:14px;line-height:1.4;padding:6px 0}.ab-row #abPic{order:1}.ab-row #abMic{order:2}.ab-row #abSnd{order:3}.ab-row #abShot{order:3}.ab-row #abCv{order:4}.ab-row #abGo{order:5;margin-left:auto;width:56px;height:34px;border-radius:17px}",
   ".ak-f{flex-wrap:wrap;gap:6px}.ak-f textarea{order:0;flex:1 1 100%;min-height:46px;max-height:140px;font-size:14px;line-height:1.4}.ak-f #akPic{order:1}.ak-f #akMic{order:2}.ak-f #akSnd{order:3}.ak-f #akShot{order:3}.ak-f #akSend{order:5;margin-left:auto;width:60px;border-radius:17px}",
   ".pk{display:flex;align-items:center;justify-content:center}.pk svg{display:block}",
@@ -885,7 +890,7 @@ function anchorRect() {   // the bear (or the bear of the PDF viewer): the bar i
   return { left: r.left, right: r.right, top: r.top, bottom: r.bottom, width: r.width, viewer: !!(c && c.viewer) };
 }
 function placeBar() {
-  if (!bar || !barOpen) return; var vv = vpRaw(), a = anchorRect(), W = Math.min(320, Math.round(vv.w * .84)), x, b;   // never the full width of the screen
+  if (!bar || !barOpen) return; var vv = vp(), a = anchorRect(), W = Math.min(320, Math.round(vv.w * .84)), x, b;   // never the full width of the screen
   if (a) {
     var gap = a.viewer ? 66 : 40,   // room for the small "Ask AI" button that sits next to the bear
         sl = a.left - vv.x - 10 - (a.viewer ? 0 : gap), sr = vv.x + vv.w - a.right - 10 - gap, sp = Math.max(sl, sr);
@@ -904,7 +909,7 @@ function paintBar() {
 }
 function openBar() {
   buildBar(); if (!conv) newConv(); if (bar.parentNode !== host()) host().appendChild(bar); if (winVisible()) closeAsk();
-  bar.classList.remove("hidden"); barOpen = true; freezeBear(true); placeBar(); clearInterval(barTimer); barTimer = setInterval(placeBar, 700); paintBar();
+  bar.classList.remove("hidden"); barOpen = true; freezeBear(true); placeBar(); qLoad(true).then(paintMd, function () {}); clearInterval(barTimer); barTimer = setInterval(placeBar, 700); paintBar();
   if (!S.setup) setupCard($("abPop"), function () { paintBar(); placeBar(); focusBar(); }); else focusBar();
 }
 function closeBar() { if (!bar) return; var mm = document.querySelector(".ak-mm.abm"); if (mm) mm.remove(); bar.classList.add("hidden"); barOpen = false; clearInterval(barTimer); freezeBear(false); }
@@ -918,7 +923,7 @@ function freezeBear(on) {   // while the ask bar is open the bear stands still (
 function focusBar() { setTimeout(function () { try { $("abIn").focus({ preventScroll: true }); } catch (e) {} }, 60); }
 function showAns(html) { if (!barOpen) return; var a = $("abAns"); a.classList.remove("hidden"); $("abTxt").innerHTML = html; a.scrollTop = 0; placeBar(); }
 // ---------- voice to text (🎤) and photo (📷) ----------
-var MAXPH = 4, photo = [], SR = window.SpeechRecognition || window.webkitSpeechRecognition, rec = null;
+var MAXPH = 6, MAXMB = 14, photo = [], SR = window.SpeechRecognition || window.webkitSpeechRecognition, rec = null;
 function micLang() { return ls("askLang") === "bn-BD" ? "bn-BD" : "en-US"; }
 function note2(ta, msg) { var old = ta.placeholder; ta.placeholder = msg; setTimeout(function () { if (ta.placeholder === msg) ta.placeholder = old; }, 1800); }
 function micPaint() { ["akMic", "abMic"].forEach(function (id) { var b = $(id); if (b) b.classList.toggle("rec", !!rec); }); }
@@ -946,12 +951,65 @@ function resizePhoto(file) {   // small JPEG (max 1280 px) so weak phones and th
     im.src = u;
   });
 }
-function paintPhoto() { ["akPh", "abPh"].forEach(function (id) { var el = $(id); if (!el) return; el.classList.toggle("hidden", !photo.length); el.innerHTML = photo.map(function (p, i) { return '<span class="ph1"><img alt="" src="' + p.url + '"><b data-i="' + i + '" title="Remove">✕</b></span>'; }).join(""); }); if (barOpen) placeBar(); }
+function paintPhoto() { ["akPh", "abPh"].forEach(function (id) { var el = $(id); if (!el) return; el.classList.toggle("hidden", !photo.length); el.innerHTML = photo.map(function (p, i) { return p.url ? '<span class="ph1"><img alt="" src="' + p.url + '"><b data-i="' + i + '" title="Remove">✕</b></span>' : '<span class="ph1 fl"><span class="fc">' + (p.kind === "note" ? "📖 " : "📕 ") + esc(String(p.name || "file").slice(0, 28)) + '</span><b data-i="' + i + '" title="Remove">✕</b></span>'; }).join(""); }); if (barOpen) placeBar(); }
+function totalMB() { return photo.reduce(function (a, p) { return a + String(p.b64 || "").length * 0.75; }, 0) / 1048576; }
+function readB64(file) { return new Promise(function (ok, bad) { var fr = new FileReader(); fr.onload = function () { ok(String(fr.result).split(",")[1] || ""); }; fr.onerror = bad; fr.readAsDataURL(file); }); }
+function addDeviceFile(file) {   // a picture is shrunk to a small JPEG; a PDF goes as it is
+  if (/^image\//.test(file.type)) return resizePhoto(file).catch(function () { return null; });
+  if (file.type === "application/pdf" || /\.pdf$/i.test(file.name || "")) {
+    if (file.size > MAXMB * 1048576) return Promise.resolve({ big: 1 });
+    return readB64(file).then(function (b) { return b ? { b64: b, mime: "application/pdf", name: file.name || "file.pdf", kind: "file", url: "" } : null; }).catch(function () { return null; });
+  }
+  return Promise.resolve({ bad: 1 });
+}
 function fileInput() {
   var f = $("akFile"); if (f) return f;
-  f = document.createElement("input"); f.type = "file"; f.accept = "image/*"; f.multiple = true; f.id = "akFile"; f.style.display = "none";
-  f.onchange = function () { var fl = Array.prototype.slice.call(f.files || []).slice(0, MAXPH - photo.length); f.value = ""; var tt = $(barOpen ? "abIn" : "akIn"); if (!fl.length) { if (tt && photo.length >= MAXPH) note2(tt, "Up to " + MAXPH + " photos"); return; } Promise.all(fl.map(function (file) { return resizePhoto(file).catch(function () { return null; }); })).then(function (ps) { var okp = ps.filter(Boolean); if (okp.length < fl.length && tt) note2(tt, "Could not open some photos (try JPG or PNG)"); photo = photo.concat(okp).slice(0, MAXPH); paintPhoto(); }); };
+  f = document.createElement("input"); f.type = "file"; f.accept = "image/*,application/pdf,.pdf"; f.multiple = true; f.id = "akFile"; f.style.display = "none";
+  f.onchange = function () {
+    var fl = Array.prototype.slice.call(f.files || []).slice(0, MAXPH - photo.length); f.value = ""; var tt = $(barOpen ? "abIn" : "akIn");
+    if (!fl.length) { if (tt && photo.length >= MAXPH) note2(tt, "Up to " + MAXPH + " files"); return; }
+    Promise.all(fl.map(addDeviceFile)).then(function (ps) {
+      var okp = ps.filter(function (x) { return x && x.b64; }), msg = "";
+      if (ps.some(function (x) { return x && x.big; })) msg = "A PDF is over " + MAXMB + " MB";
+      else if (ps.some(function (x) { return x && x.bad; })) msg = "Only pictures and PDFs can be read";
+      else if (okp.length < fl.length) msg = "Could not open some files (try JPG, PNG or PDF)";
+      photo = photo.concat(okp).slice(0, MAXPH);
+      if (totalMB() > MAXMB) { while (photo.length > 1 && totalMB() > MAXMB) photo.pop(); msg = "Too big together (max " + MAXMB + " MB), the last files were left out"; }
+      paintPhoto(); if (msg && tt) note2(tt, msg);
+    });
+  };
   document.body.appendChild(f); return f;
+}
+function b64Blob(b64, mime) { var bin = atob(b64), u = new Uint8Array(bin.length); for (var i = 0; i < bin.length; i++) u[i] = bin.charCodeAt(i); return new Blob([u], { type: mime }); }
+function addNote(sel) {   // a file picked from the website's Notes (same helpers the group chat uses)
+  var tt = $(barOpen ? "abIn" : "akIn"), say = function (m) { if (tt) note2(tt, m); };
+  if (!sel || !sel.id) return;
+  if (sel.f) { say("Pick a file, not a folder"); return; }
+  if (photo.length >= MAXPH) { say("Up to " + MAXPH + " files"); return; }
+  if (photo.some(function (x) { return x.noteId === sel.id; })) { say("Already added"); return; }
+  var path = window.__lib && window.__lib.pathOf && window.__lib.pathOf(sel.id);
+  if (!path || !window.__nvBytes) { say("Notes are not ready yet"); return; }
+  say("Getting the file…");
+  window.__nvBytes(path).then(function (o) {
+    if (o && typeof o.data !== "string" && o.data && o.data.data) o = { mime: o.mime, data: o.data.data };
+    var mime = (o && o.mime) || "", b64 = imgB64(o);
+    if (!b64) throw new Error("empty");
+    if (!/^image\/(jpeg|png|webp|gif)$|^application\/pdf$/.test(mime)) { say("That kind of file cannot be read (" + (mime || "unknown") + ")"); return; }
+    if (b64.length * 0.75 / 1048576 > MAXMB || totalMB() + b64.length * 0.75 / 1048576 > MAXMB) { say("Too big (max " + MAXMB + " MB together)"); return; }
+    var isImg = /^image\//.test(mime), url = ""; try { if (isImg) url = URL.createObjectURL(b64Blob(b64, mime)); } catch (e) {}
+    photo.push({ b64: b64, mime: mime, name: sel.n || "Notes file", kind: "note", url: url, noteId: sel.id, isImg: isImg }); paintPhoto(); say("Added ✔");
+  }).catch(function () { say("Could not open that Notes file"); });
+}
+function openAttMenu(btn) {   // 📎 menu: from this device / from the website's Notes
+  var old = document.querySelector(".ak-mnu.ak-att"); if (old) { old.remove(); return; }
+  var m = document.createElement("div"); m.className = "ak-mnu ak-att"; m.style.cssText = "position:fixed;z-index:10020;visibility:hidden";
+  var b1 = document.createElement("button"), b2 = document.createElement("button"); b1.type = b2.type = "button";
+  b1.textContent = "📱 From this device"; b2.textContent = "📚 From Notes (this website)";
+  b1.onclick = function () { m.remove(); fileInput().click(); };
+  b2.onclick = function () { m.remove(); if (window.__lib && window.__lib.pick) window.__lib.pick(addNote); else { var tt = $(barOpen ? "abIn" : "akIn"); if (tt) note2(tt, "Notes are not ready yet"); } };
+  m.appendChild(b1); m.appendChild(b2); document.body.appendChild(m);
+  var r = btn.getBoundingClientRect(), w = m.offsetWidth, h = m.offsetHeight;
+  m.style.left = Math.max(8, Math.min(innerWidth - w - 8, r.left)) + "px"; m.style.top = Math.max(8, r.top - h - 8 > 8 ? r.top - h - 8 : r.bottom + 8) + "px"; m.style.visibility = "";
 }
 function micPicOk() { ["akMic", "abMic", "akPic", "abPic"].forEach(function (id) { var b = $(id); if (b) b.disabled = !S.setup || pending; }); }
 function wirePk(inId, micId, picId, phId) {
@@ -963,7 +1021,7 @@ function wirePk(inId, micId, picId, phId) {
     ["pointerup", "pointerleave", "pointercancel"].forEach(function (ev) { mic.addEventListener(ev, function () { clearTimeout(lp); }); });
     mic.addEventListener("click", function () { if (long) { long = false; return; } micToggle(ta); });
   }
-  pic.addEventListener("click", function () { fileInput().click(); });
+  pic.title = "Attach: from this device or from Notes"; pic.addEventListener("click", function () { openAttMenu(pic); });
   ph.addEventListener("click", function (e) { var b = e.target.closest && e.target.closest("b[data-i]"); if (b) { photo.splice(+b.getAttribute("data-i"), 1); paintPhoto(); } });
 }
 function barSend() { var t = $("abIn"), text = (t.value || "").trim(); if ((!text && !photo.length) || pending || !S.setup) return; t.value = ""; t.style.height = "auto"; sendText(text); }
@@ -1167,9 +1225,9 @@ async function run(cv, um, note, h, shotP) {
 function sendText(text) {
   if ((!text && !photo.length) || pending || !S.setup) return;
   stopVoice(); if (S.sound) audioUnlock();   // the tap / key press is what allows the phone to play sound
-  var phs = photo.slice(); if (phs.length) { photo = []; paintPhoto(); text = text || (phs.length > 1 ? "Please look at my photos and help me." : "Please look at my photo and help me."); } stopMic(); var um = { role: "user", text: (phs.length ? "📷 " + (phs.length > 1 ? "×" + phs.length + " " : "") : "") + text, t: ts() }; if (phs.length) { Object.defineProperty(um, "img", { value: phs[0].url, enumerable: false, writable: true }); Object.defineProperty(um, "imgs", { value: phs.map(function (p) { return p.url; }), enumerable: false, writable: true }); } if (!conv.title) conv.title = titleOf(text);
+  var phs = photo.slice(); if (phs.length) { photo = []; paintPhoto(); var allPic = phs.every(function (p) { return p.url && !p.kind; }); text = text || (phs.length > 1 ? (allPic ? "Please look at my photos and help me." : "Please look at my files and help me.") : (allPic ? "Please look at my photo and help me." : "Please look at my file and help me.")); } stopMic(); var um = { role: "user", text: (phs.length ? (allPic ? "📷 " + (phs.length > 1 ? "×" + phs.length + " " : "") : "📎 " + phs.map(function (p) { return String(p.name || "photo").slice(0, 40); }).join(", ") + " ") : "") + text, t: ts() }; var shown = phs.filter(function (p) { return p.url; }); if (shown.length) { Object.defineProperty(um, "img", { value: shown[0].url, enumerable: false, writable: true }); Object.defineProperty(um, "imgs", { value: shown.map(function (p) { return p.url; }), enumerable: false, writable: true }); } if (!conv.title) conv.title = titleOf(text);
   var h = conv.msgs.slice(-HIST_TURNS); conv.msgs.push(um); if (winVisible() && view === "chat") append(um);
-  run(conv, um, ctxNote(), h, phs.length ? (function () { var sh = captureShot(text) || { text: "" }; sh.imgs = phs.map(function (p) { return p.b64; }); sh.user = true; return sh; })() : captureShot(text));   // the screenshot is taken right now, while the page is still as the student sees it
+  run(conv, um, ctxNote(), h, phs.length ? (function () { var sh = captureShot(text) || { text: "" }; sh.imgs = phs.map(function (p) { return p.kind ? { mime: p.mime, data: p.b64 } : p.b64; }); sh.user = true; return sh; })() : captureShot(text));   // the screenshot is taken right now, while the page is still as the student sees it
 }
 function send() { var inp = $("akIn"), text = (inp.value || "").trim(); if ((!text && !photo.length) || pending || view !== "chat" || !S.setup) return; inp.value = ""; inp.style.height = "auto"; sendText(text); }
 

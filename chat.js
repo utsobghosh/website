@@ -155,7 +155,7 @@ var css3 = document.createElement("style");
 css3.textContent =
   "#gcPanel .gcRp{display:flex;align-items:center;gap:4px;padding:5px 10px;font-size:12.5px;background:#ffe6f1;border-top:1.5px solid #ffc2dc;color:#5a2a40}#gcPanel .gcRp.hidden{display:none}#gcPanel .gcRp .sn{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;opacity:.8}#gcPanel .gcRp button{border:0;background:#fff;border-radius:50%;width:22px;height:22px;cursor:pointer;padding:0;color:#c2336f}" +
   "#gcPanel .gcQ{cursor:pointer;margin:0 0 5px;padding:4px 8px;border-left:3px solid #ff6fa8;border-radius:8px;background:rgba(255,111,168,.14);font-size:12.5px;max-width:260px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}#gcPanel .gcQ b{margin-right:2px}" +
-  "#gcPanel .gcAi{font-size:11.5px;font-weight:800;margin:0 0 4px;color:#b25e00}#gcPanel .gcR.ai .gcT{background:linear-gradient(135deg,#fff3c4,#ffe3f1)!important;box-shadow:0 0 0 1.5px #ffd27a}" +
+  "#gcPanel .gcAi{font-size:11.5px;font-weight:800;margin:0 0 4px;color:#b25e00}#gcPanel .gcR.ai .gcT{background:linear-gradient(135deg,#fff3c4,#ffe3f1)!important;color:#3a2230!important;box-shadow:0 0 0 1.5px #ffd27a}#gcPanel .gcR.ai .gcT *{color:inherit}#gcPanel .gcR.ai .gcT a{color:#b0246a!important}#gcPanel .gcR.ai .gcT code,#gcPanel .gcR.ai .gcT pre{color:#3a2230!important;background:rgba(0,0,0,.07)!important}" +
   "#gcPanel .gcR.flash .gcT{animation:gcFl 1.4s ease-out}@keyframes gcFl{0%,60%{box-shadow:0 0 0 3px #ff6fa8,0 0 18px #ff6fa8}100%{box-shadow:none}}" +
   "#gcPanel .gcMn{position:absolute;left:8px;right:8px;bottom:64px;z-index:6;max-height:46%;overflow-y:auto;overscroll-behavior:contain;padding:6px;border-radius:16px;background:#fff;border:2px solid #ffb3d1;box-shadow:0 8px 24px rgba(200,60,120,.3);display:flex;flex-direction:column;gap:3px}" +
   "#gcPanel .gcMn .mi{flex:none;display:flex;justify-content:space-between;align-items:center;gap:8px;text-align:left;border:0;background:transparent;padding:7px 10px;border-radius:12px;cursor:pointer;color:#5a2a40;font:inherit}#gcPanel .gcMn .mi b{font-size:13.5px}#gcPanel .gcMn .mi small{font-size:11px;opacity:.7;text-align:right}#gcPanel .gcMn .mi.on,#gcPanel .gcMn .mi:active{background:#ffe3ef;box-shadow:0 0 0 1.5px var(--au,#ffb3d1)}#gcPanel .gcMn .mi.off{opacity:.45}";
@@ -440,12 +440,75 @@ function sendNote(sel) {
 function openAtt() {
   var old = document.getElementById("gcPop"); if (old) { var same = old.__b === attB; closePop(); if (same) return; }
   var p = document.createElement("div"); p.id = "gcPop"; p.className = "gcPop"; p.__b = attB; var col = el("div", "gcPm", p);
-  var b1 = el("button", "", col, "\uD83D\uDCF1 From this device"), b2 = el("button", "", col, "\uD83D\uDCDA From Notes (this website)"); b1.type = b2.type = "button";
+  var b1 = el("button", "", col, "\uD83D\uDCF1 From this device"), b2 = el("button", "", col, "\uD83D\uDCDA From Notes (this website)"), b3 = el("button", "", col, "\uD83D\uDDC2 From this chat's files"); b1.type = b2.type = b3.type = "button";
+  b3.onclick = function () { closePop(); openFilePick(); };
   b1.onclick = function () { closePop(); if (!myId()) { err(ERR.needid); paintWho(true); return; } fileIn.click(); };
   b2.onclick = function () { closePop(); if (window.__lib && window.__lib.pick) window.__lib.pick(sendNote); else toastMsg("Notes are not ready yet."); };
   document.body.appendChild(p);
   var r = attB.getBoundingClientRect(), w = p.offsetWidth, h = p.offsetHeight; p.style.left = Math.max(8, Math.min(innerWidth - w - 8, r.left)) + "px"; p.style.top = Math.max(8, r.top - h - 8) + "px";
   document.addEventListener("pointerdown", popAway, true);
+}
+/* ---------- 🗂 pick files that are ALREADY in this conversation: they become the context of your next message (e.g. "@gemini explain these") ---------- */
+var css4 = document.createElement("style");
+css4.textContent =
+  "#gcPanel .gcFp{position:absolute;left:0;right:0;top:0;bottom:0;z-index:30;display:flex;flex-direction:column;background:var(--panel,#fff);color:var(--text,#333)}" +
+  "#gcPanel .gcFp .fph{display:flex;align-items:center;gap:8px;padding:10px 12px;border-bottom:1px solid var(--line,#eee)}#gcPanel .gcFp .fph b{flex:1}" +
+  "#gcPanel .gcFp .fph button{border:0;background:transparent;font-size:18px;cursor:pointer;color:inherit;padding:2px 8px}" +
+  "#gcPanel .gcFp .fpb{flex:1;min-height:0;overflow-y:auto;overscroll-behavior:contain;padding:8px 10px}" +
+  "#gcPanel .gcFp .fpf{padding:8px 10px;border-top:1px solid var(--line,#eee)}" +
+  "#gcPanel .gcFp .fpf button{width:100%;padding:10px;border-radius:999px;border:0;font:700 14px system-ui,sans-serif;cursor:pointer;background:var(--accent,#e0679a);color:#fff}#gcPanel .gcFp .fpf button:disabled{opacity:.45;cursor:default}" +
+  "#gcPanel .gcFp .gcTile{position:relative}#gcPanel .gcFp .gcTile.fpon .gcTh{outline:3px solid var(--accent,#e0679a)}" +
+  "#gcPanel .gcFp .gcTile .ck{position:absolute;top:5px;right:5px;width:22px;height:22px;border-radius:50%;background:var(--accent,#e0679a);color:#fff;font-size:13px;display:none;align-items:center;justify-content:center;font-weight:800}#gcPanel .gcFp .gcTile.fpon .ck{display:flex}";
+document.head.appendChild(css4);
+var fpBox = null, fpSel = {}, fpItems = [], fpMore = false, fpBusy = false;
+function fpKey(it) { return String(it.mid || (it.f && it.f.fid) || ""); }
+function fpClose() { if (fpBox) { fpBox.remove(); fpBox = null; } fpSel = {}; fpItems = []; fpMore = false; fpBusy = false; }
+function fpCount() { return Object.keys(fpSel).length; }
+function fpPaint() {
+  if (!fpBox) return; var body = fpBox.querySelector(".fpb"), btn = fpBox.querySelector(".fpf button"); body.innerHTML = "";
+  if (!fpItems.length) el("div", "gcEmpty", body, fpBusy ? "Loading\u2026" : "No files in this chat yet.");
+  else {
+    var g = el("div", "gcG", body);
+    fpItems.forEach(function (it) {
+      var k = fpKey(it), tl = el("div", "gcTile" + (fpSel[k] ? " fpon" : ""), g), th = el("div", "gcTh", tl);
+      if (isImage(it.f)) th.appendChild(imgEl(it.f, 300)); else th.textContent = fIcon(it.f);
+      el("span", "ck", tl, "\u2713"); el("div", "gcTn", tl, it.name || "Guest"); el("div", "gcTs", tl, when(it.t)); el("div", "gcTf", tl, it.f.fn);
+      tl.onclick = function () {
+        if (fpSel[k]) delete fpSel[k]; else if (fpCount() >= AI_MAX_FILES) { toastMsg("Up to " + AI_MAX_FILES + " files at once."); return; } else fpSel[k] = it;
+        tl.classList.toggle("fpon", !!fpSel[k]); fpPaint2();
+      };
+    });
+    if (fpMore) { var b = el("button", "gcMore", body, "Older files"); b.type = "button"; b.style.marginTop = "10px"; b.onclick = function () { fpLoad(false); }; }
+  }
+  fpPaint2();
+}
+function fpPaint2() { if (!fpBox) return; var btn = fpBox.querySelector(".fpf button"), n = fpCount(); btn.disabled = !n; btn.textContent = n ? "Use " + n + " file" + (n > 1 ? "s" : "") + " in my message" : "Tap the files you want"; }
+function fpLoad(reset) {
+  if (cur !== "g") {   // a private chat: its files are the messages that have one
+    var c = dmc[cur]; fpItems = (c ? c.msgs : []).filter(function (m) { return m.f; }).reverse().map(function (m) { return { t: m.t, name: m.out ? "You" : c.name, mid: m.mid, f: m.f, out: m.out }; }); fpMore = false; fpPaint(); return;
+  }
+  if (fpBusy) return; fpBusy = true; if (reset) { fpItems = []; fpMore = false; fpPaint(); }
+  api({ gcmedia: 1, before: reset || !fpItems.length ? 0 : fpItems[fpItems.length - 1].t, limit: 60 }).then(function (r) { fpBusy = false; if (r && r.ok) { fpItems = fpItems.concat(r.items || []); fpMore = !!r.more; } fpPaint(); }).catch(function () { fpBusy = false; err("No internet?"); fpPaint(); });
+}
+function fpDone() {
+  var picked = fpItems.filter(function (it) { return fpSel[fpKey(it)]; }).slice(0, AI_MAX_FILES);
+  if (!picked.length) { fpClose(); return; }
+  var its = picked.map(function (x) {
+    var m = { mid: x.mid, f: x.f, t: x.t, name: x.name, out: x.out, text: "" };
+    return { mid: x.mid || x.f.fid, name: (isMine(m) || x.out) ? "yourself" : (x.name || "Guest"), snip: clean1("\uD83D\uDCCE " + x.f.fn, 60), m: m, cur: cur };
+  });
+  var base = (replyTo && replyTo.cur === cur && isFileMsg(replyTo.m)) ? replyTo : null;
+  if (base) {   // files already chosen stay; the new ones are added
+    var have = {}; [base].concat(base.more || []).forEach(function (x) { have[x.mid] = 1; });
+    its.forEach(function (x) { if (!have[x.mid] && 1 + (base.more || []).length < AI_MAX_FILES) base.more = (base.more || []).concat(x); });
+  } else { replyTo = its[0]; replyTo.more = its.slice(1); }
+  paintReply(); fpClose(); toastMsg("Added. Write your question (for example @gemini explain these), then press send."); try { ta.focus(); } catch (e) {}
+}
+function openFilePick() {
+  fpClose(); fpBox = el("div", "gcFp", panel);
+  var h = el("div", "fph", fpBox); el("b", "", h, "\uD83D\uDDC2 Files in this chat"); var x = el("button", "", h, "\u2715"); x.type = "button"; x.setAttribute("aria-label", "Close"); x.onclick = fpClose;
+  el("div", "fpb", fpBox); var f = el("div", "fpf", fpBox), go = el("button", "", f, ""); go.type = "button"; go.onclick = fpDone;
+  fpLoad(true);
 }
 /* ---------- replies + the AI in the chat (everything is plain text, no new columns): [[re:MID|name|snippet]] = a reply, [[ai:model|asker]] = an AI answer ---------- */
 function clean1(s, n) { return String(s || "").replace(/[\[\]|\n\r]+/g, " ").replace(/\s+/g, " ").trim().slice(0, n); }
