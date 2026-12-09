@@ -52,11 +52,19 @@ function pwOverlay(html) {
   o.addEventListener("pointerdown", function (e) { e.stopPropagation(); });
   return o;
 }
+var gating = {};   // one log-in check at a time per ID: a second tap while the first is still checking must not open a second box on top of the one you are typing in
+function showBtn(o, sel) {   // the "Show password" / "Hide password" button
+  var b = o.querySelector("#pwS"); if (!b) return;
+  b.onclick = function () { var on = b.dataset.on !== "1"; b.dataset.on = on ? "1" : ""; b.textContent = on ? "Hide password" : "Show password"; sel.forEach(function (q) { var e = o.querySelector(q); if (e) e.type = on ? "text" : "password"; }); };
+}
 function idGate(v, cont) {   // an ID with a password must log in first; an ID without one is unchanged
-  api({ auth: 1, id: v }).then(function (st) { if (!st || !st.protected || tokOf(v)) cont(); else loginModal(v, cont); }).catch(function () { cont(); });
+  if (gating[v] || document.getElementById("kpLogin")) { var oi = document.querySelector("#kpLogin #pwI"); if (oi) oi.focus(); return; }
+  gating[v] = 1;
+  api({ auth: 1, id: v }).then(function (st) { gating[v] = 0; if (!st || !st.protected || tokOf(v)) cont(); else loginModal(v, cont); }).catch(function () { gating[v] = 0; cont(); });
 }
 function loginModal(id, done) {
-  var o = pwOverlay('<b>🔐 ID ' + id + ' has a password</b><input type="password" id="pwI" placeholder="Password" autocomplete="current-password"><div class="pwm" id="pwM"></div><button type="button" id="pwGo">Log in</button><button type="button" class="alt" id="pwX">Cancel</button><div class="pwo">Forgot it? Tap “Continue with Google” and choose your <b>university email</b> (ID@' + UNI + '):</div><div id="pwG"></div><div class="pwo">Or get a 6-digit code on your university email:</div><div id="pwE"></div>');
+  var o = pwOverlay('<b>🔐 ID ' + id + ' has a password</b><input type="password" id="pwI" placeholder="Password" autocomplete="current-password"><button type="button" class="alt" id="pwS">Show password</button><div class="pwm" id="pwM"></div><button type="button" id="pwGo">Log in</button><button type="button" class="alt" id="pwX">Cancel</button><div class="pwo">Forgot it? Tap “Continue with Google” and choose your <b>university email</b> (ID@' + UNI + '):</div><div id="pwG"></div><div class="pwo">Or get a 6-digit code on your university email:</div><div id="pwE"></div>');
+  o.id = "kpLogin"; showBtn(o, ["#pwI"]);
   function msg(t) { o.querySelector("#pwM").textContent = t; }
   function ok(tok) { ls("askTok:" + id, tok); o.remove(); done(); }
   o.querySelector("#pwX").onclick = function () { o.remove(); };
@@ -97,7 +105,7 @@ function pwPanel(mode) {   // mode: "add" | "change" | "remove"
     return;
   }
   viaProof(function (P, gid) {   // confirmed who it is (Google or emailed code): now the new password
-    A().innerHTML = '<input type="password" id="pwN1" placeholder="New password (6+ characters)" autocomplete="new-password"><input type="password" id="pwN2" placeholder="Type it again" autocomplete="new-password"><button type="button" id="pwSv">Save password</button>'; msg("✅ Confirmed ID " + gid + ". Choose a password.");
+    A().innerHTML = '<input type="password" id="pwN1" placeholder="New password (6+ characters)" autocomplete="new-password"><input type="password" id="pwN2" placeholder="Type it again" autocomplete="new-password"><button type="button" class="alt" id="pwS">Show password</button><button type="button" id="pwSv">Save password</button>'; msg("✅ Confirmed ID " + gid + ". Choose a password."); showBtn(o, ["#pwN1", "#pwN2"]);
     o.querySelector("#pwSv").onclick = function () {
       var a = o.querySelector("#pwN1").value, b = o.querySelector("#pwN2").value; if (a !== b) { msg("The two passwords are different."); return; } if (a.length < 6) { msg(PW_ERR.short); return; }
       post(Object.assign({ action: "auth_set", pw: a }, P)).then(function (s) { if (s && s.ok) { ls("askTok:" + s.id, s.tok || ""); if (s.id !== getId()) setId(s.id, "google"); A().innerHTML = ""; msg("✅ Password saved for ID " + s.id + ". You can remove it any time."); } else { if (s && s.error === "token") G = null; msg(PW_ERR[s && s.error] || "Could not save (the sign-in may have expired: try again)."); } }).catch(function () { msg("No internet?"); });
