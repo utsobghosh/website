@@ -67,8 +67,9 @@ var BALL = 54, MAXF = 10 * 1024 * 1024, dev = LS("gcDev");
 if (!dev || dev.length < 8) { dev = (Math.random().toString(36).slice(2) + Math.random().toString(36).slice(2) + "0000000000").slice(0, 16); LS("gcDev", dev); }
 var msgs = [], have = {}, last = 0, more = false, seen = Number(LS("gcSeen")) || 0, firstRun = LS("gcSeen") === null;
 function ownK() { var id = myId(); return id ? (LS("gcK:" + id) || "") : "g" + dev.slice(0, 8); }   // the server's short code for this person: the same on every device that uses the same ID
-function isMine(m) { return !!m && (mine.indexOf(m.mid) >= 0 || (!!m.k && m.k === ownK())); }
-var mine = []; try { mine = JSON.parse(LS("gcMine") || "[]") || []; } catch (e) {}
+function isMine(m) { return !!m && (curMine().indexOf(m.mid) >= 0 || (!!m.k && m.k === ownK())); }
+var mine = [], mineK = "";   // the messages written by THIS person: one list per ID (guest has its own), so another ID on the same device does not inherit them
+function curMine() { var k = "gcMine:" + (myId() || "guest"); if (k !== mineK) { mineK = k; mine = []; try { mine = JSON.parse(LS(k) || "[]") || []; } catch (e) {} if (!Array.isArray(mine)) mine = []; } return mine; }
 var isOpen = false, hidden = LS("gcOn") !== "1", unread = 0, tm = 0, idle = 0, busy = false;
 var cur = "g", heads = [], dmc = {}, dmLast = 0, dmOwner = "", dmSeen = {}, lastFresh = null, T0 = document.title;
 try { heads = (JSON.parse(LS("gcHeads") || "[]") || []).filter(function (h) { return /^\d{8}$/.test(h); }); dmSeen = JSON.parse(LS("gcDmSeen") || "{}") || {}; } catch (e) {}
@@ -377,7 +378,7 @@ function fillRx(c, mid) {   // one small badge on the bottom edge of the bubble 
   var total = es.reduce(function (n, e) { return n + o[e].length; }, 0), mineOn = es.some(function (e) { return o[e].indexOf(me) >= 0; });
   var k = el("button", "gcRc" + (mineOn ? " on" : ""), c, es.slice(0, 3).join("") + (total > 1 ? " " + total : "")); k.type = "button";
   k.title = es.map(function (e) { return e + " " + o[e].length; }).join("  ");
-  k.onclick = function (ev) { ev.stopPropagation(); var mm = curMsgs().filter(function (x) { return x.mid === mid; })[0]; openPop(mm || { mid: mid }, k); };
+  k.onclick = function (ev) { ev.stopPropagation(); openWho(mid, k); };   // tap the badge: who reacted (like Messenger)
 }
 function paintRx(mid) { var c = list.querySelector('.gcR[data-mid="' + mid + '"] .gcRx'); if (c) fillRx(c, mid); }
 function refreshRx() {   // read the reactions of the messages on screen (a moment later, so many calls become one)
@@ -409,6 +410,40 @@ function openPop(m, btn) {
   var er = el("div", "gcPe", p), me = ownK(), cur0 = Object.keys(rx[m.mid] || {}).filter(function (e) { return (rx[m.mid][e] || []).indexOf(me) >= 0; })[0];
   RX_EMOJI.forEach(function (e) { var b = el("button", e === cur0 ? "on" : "", er, e); b.type = "button"; b.onclick = function () { closePop(); react(m.mid, e); }; });
   document.body.appendChild(p);
+  var r = btn.getBoundingClientRect(), w = p.offsetWidth, h = p.offsetHeight, L = Math.max(8, Math.min(innerWidth - w - 8, r.left + r.width / 2 - w / 2)), T = r.bottom + 6;
+  if (T + h > innerHeight - 8) T = Math.max(8, r.top - h - 6);
+  p.style.left = L + "px"; p.style.top = T + "px";
+  document.addEventListener("pointerdown", popAway, true);
+}
+/* ---------- who reacted: tap the little badge under a message ---------- */
+css.textContent += '.gcWho{width:min(290px,calc(100vw - 16px));padding:8px 6px!important;border-radius:18px!important}.gcWho .gwt{display:flex;gap:6px;padding:0 4px 6px;overflow-x:auto}.gcWho .gwt button{flex:0 0 auto;margin:0;padding:4px 10px;border:2px solid #ffd1e3;border-radius:999px;background:#fff;color:inherit;font:700 13px system-ui,sans-serif;cursor:pointer}.gcWho .gwt button.on{background:#ffe3ef;border-color:#ff9fc4}.gcWho .gwb{max-height:min(46vh,300px);overflow-y:auto}.gcWho .gwr{display:flex;align-items:center;gap:9px;padding:6px 6px;border-radius:12px}.gcWho .gwr.me{cursor:pointer}.gcWho .gwr.me:active{background:#ffe3ef}.gcWho .gwn{flex:1;min-width:0;font:600 14px system-ui,sans-serif;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.gcWho .gwn small{display:block;font-weight:400;font-size:11px;opacity:.65}.gcWho .gwe{font-size:20px;line-height:1}';
+function openWho(mid, btn) {
+  var old = document.getElementById("gcPop"); if (old) { var same = old.__b === btn; closePop(); if (same) return; }
+  var o = rx[mid] || {}, me = ownK(), dm = cur !== "g", names = {}, rows = [];
+  curMsgs().forEach(function (m) { if (m.k && !names[m.k]) names[m.k] = m; });   // the names of people who wrote in this chat
+  var emo = Object.keys(o).filter(function (e) { return o[e] && o[e].length; }).sort(function (a, b) { return o[b].length - o[a].length; });
+  emo.forEach(function (e) { o[e].forEach(function (k) { rows.push({ e: e, k: k }); }); });
+  if (!rows.length) return;
+  rows.sort(function (a, b) { return (b.k === me) - (a.k === me); });
+  var p = document.createElement("div"); p.id = "gcPop"; p.className = "gcPop gcWho"; p.__b = btn;
+  var tabs = el("div", "gwt", p), body = el("div", "gwb", p), sel = "", tb = [];
+  function draw() {
+    tb.forEach(function (t) { t.classList.toggle("on", t.__e === sel); });
+    body.innerHTML = "";
+    rows.filter(function (r) { return !sel || r.e === sel; }).forEach(function (r) {
+      var mineR = r.k === me, mm = names[r.k], nm, rw = el("div", "gwr" + (mineR ? " me" : ""), body);
+      if (mineR) { nm = "You"; avEl(rw, "You", me, null, 0, 34, myId() || ""); }
+      else if (dm) { nm = (conv(cur) && conv(cur).name) || "Friend"; avEl(rw, nm, "p" + cur, null, 0, 34, cur); }
+      else if (mm) { nm = mm.name || "Guest"; avEl(rw, nm, mm.k, mm.mid, mm.reg, 34, ""); }
+      else { nm = "Someone"; avEl(rw, "?", r.k, null, 0, 34, ""); }
+      var w = el("span", "gwn", rw, nm); if (mineR) el("small", "", w, "Tap to remove");
+      el("span", "gwe", rw, r.e);
+      if (mineR) rw.onclick = function () { closePop(); react(mid, r.e); };
+    });
+  }
+  function tab(label, e) { var b = el("button", "", tabs, label); b.type = "button"; b.__e = e; b.onclick = function () { sel = e; draw(); }; tb.push(b); }
+  tab("All " + rows.length, ""); if (emo.length > 1) emo.forEach(function (e) { tab(e + " " + o[e].length, e); });
+  draw(); document.body.appendChild(p);
   var r = btn.getBoundingClientRect(), w = p.offsetWidth, h = p.offsetHeight, L = Math.max(8, Math.min(innerWidth - w - 8, r.left + r.width / 2 - w / 2)), T = r.bottom + 6;
   if (T + h > innerHeight - 8) T = Math.max(8, r.top - h - 6);
   p.style.left = L + "px"; p.style.top = T + "px";
@@ -870,7 +905,7 @@ var ERR = { empty: "Type something first.", id: "That ID does not look right (8 
 var chain = Promise.resolve();   // text goes out one after another, in the order typed, and you can keep typing meanwhile
 function sent(r, id) {
   if (id && r.m.k) LS("gcK:" + id, r.m.k);
-  mine.push(r.m.mid); if (mine.length > 200) mine = mine.slice(-200); LS("gcMine", JSON.stringify(mine));
+  curMine(); mine.push(r.m.mid); if (mine.length > 200) mine = mine.slice(-200); LS(mineK, JSON.stringify(mine));
   if (id && r.m.name) { LS("gcName:" + id, r.m.name); paintWho(); }
   apply({ m: [r.m], t: r.m.t }, false); idle = 0; if (view === "thread" && cur === "g" && !showMedia) list.scrollTop = list.scrollHeight;
 }

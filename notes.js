@@ -853,7 +853,7 @@ function viewer(){if(vOv)return vOv;vOv=document.createElement("div");vOv.classN
  vOv.insertAdjacentHTML("beforeend",'<button type="button" id="nvTab" aria-label="Show the top bar">\u25BE</button>');vOv.querySelector("#nvTab").onclick=function(){if(hdrShow)hdrShow()};
  vOv.querySelector("#nvBe").insertAdjacentHTML("afterend",'<span class="askb" id="nvAsk" role="button" title="Chat with the AI bear">💬 Ask AI</span>');vOv.querySelector("#nvAsk").onclick=function(e){e.stopPropagation();if(window.__askOpen)window.__askOpen()};   /* tiny ask badge on the viewer bear */
  document.body.appendChild(vOv);
- $("nvX").onclick=function(){embOff();try{if(document.fullscreenElement)document.exitFullscreen().catch(function(){})}catch(x){}$("nvNav").style.display="none";$("nvInfo").className="nvinfo hidden";vTok++;if(vIO)vIO.disconnect();document.documentElement.style.overflow="";vOv.classList.add("hidden");$("nvB").innerHTML=""};
+ $("nvX").onclick=function(){if(rsFlush){rsFlush();rsFlush=null}embOff();try{if(document.fullscreenElement)document.exitFullscreen().catch(function(){})}catch(x){}$("nvNav").style.display="none";$("nvInfo").className="nvinfo hidden";vTok++;if(vIO)vIO.disconnect();document.documentElement.style.overflow="";vOv.classList.add("hidden");$("nvB").innerHTML=""};
  var vb=$("nvB"),pz=null;budWatch(vb);
  function zoomTo(z,mx,my){var i=$("nvI");if(!i)return;var br=vb.getBoundingClientRect(),cx=br.left+mx,cy=br.top+my,h=i.getBoundingClientRect(),fx=(cx-h.left)/h.width,fy=(cy-h.top)/h.height;   // the point under your fingers stays under your fingers
   vZ=Math.max(.3,Math.min(3,z));i.style.setProperty("--z",vZ);var n=i.getBoundingClientRect();vb.scrollLeft+=n.left+fx*n.width-cx;vb.scrollTop+=n.top+fy*n.height-cy}
@@ -916,7 +916,8 @@ function setupNav(b,host,N){var nav=$("nvNav"),pg=$("nvPg"),tr=$("nvTr"),th=$("n
    setTimeout(function(){busy=0;if(myTok!==vTok)return;jump(function(){c.remove("hdrfly")})},TT)}}
  hdrShow=function(){hdr(false)};vOv.classList.remove("hdrhide","hdrfly","hdrgo");
  function hdrLogic(){if(Date.now()<ign){lastY=b.scrollTop;return}var y=b.scrollTop,dy=y-lastY;lastY=y;if(!dy)return;if(dy*acc<0)acc=0;acc+=dy;if(acc>70&&y>100)hdr(true);else if(acc<-18||y<40)hdr(false)}
- b.onscroll=function(){hdrLogic();if(!raf)raf=requestAnimationFrame(upd);poke();if(b.__sc)b.__sc()};b.onpointerdown=function(){poke()};
+ var rsT=0;function rsSave(){clearTimeout(rsT);rsT=0;if(rsPath&&myTok===vTok)rsSet(rsPath,pageNow())}rsFlush=rsSave;
+ b.onscroll=function(){hdrLogic();if(!raf)raf=requestAnimationFrame(upd);poke();if(b.__sc)b.__sc();clearTimeout(rsT);rsT=setTimeout(rsSave,300)};b.onpointerdown=function(){poke()};
  if(vRO)vRO.disconnect();vRO=new ResizeObserver(function(){if(!raf)raf=requestAnimationFrame(upd)});vRO.observe(host);vRO.observe(b);
  th.onpointerdown=function(e){drag=true;th.setPointerCapture(e.pointerId);th.classList.add("on");pg.classList.add("nvbig");e.preventDefault()};
  th.onpointermove=function(e){if(!drag)return;var r=tr.getBoundingClientRect(),f=(e.clientY-r.top-TH/2)/Math.max(1,r.height-TH);f=Math.max(0,Math.min(1,f));b.scrollTop=f*(b.scrollHeight-b.clientHeight)};
@@ -949,7 +950,13 @@ function toggleMenu(a,path){var m=$("nvMenu");if(m){var same=m.__a===a;m.remove(
  vOv.appendChild(m)}
 document.addEventListener("click",function(e){var m=$("nvMenu");if(m&&!(e.target.closest&&e.target.closest(".nvopen,#nvMenu")))m.remove()});
 function goFS(){var d=document.documentElement;try{if(!document.fullscreenElement&&d.requestFullscreen)d.requestFullscreen().catch(function(){var f=$("nvF");if(f)f.textContent="Press F11 for full screen"})}catch(x){}}
-async function openV(path,name,pre){if($("nvDel"))nvDel(null);var _sb=$("nvS");if(_sb)_sb.style.display="";embOff();$("nvB")&&($("nvB").style.touchAction="");budSeen={};clearTimeout(budT);
+/* resume reading: the last page of each PDF is kept on this phone (page numbers only, the 30 newest PDFs, about 2 KB; page 1 is not kept) */
+var RS_KEY="nvResume",RS_MAX=30,rsPath="",rsFlush=null;
+function rsLoad(){try{var a=JSON.parse(localStorage.getItem(RS_KEY)||"[]");return Array.isArray(a)?a:[]}catch(e){return[]}}
+function rsGet(p){var a=rsLoad();for(var i=0;i<a.length;i++)if(a[i][0]===p)return a[i][1]|0;return 0}
+function rsSet(p,n){try{var a=rsLoad().filter(function(x){return x[0]!==p});if(n>1)a.unshift([p,n]);localStorage.setItem(RS_KEY,JSON.stringify(a.slice(0,RS_MAX)))}catch(e){}}
+document.addEventListener("visibilitychange",function(){if(document.hidden&&rsFlush)rsFlush()});window.addEventListener("pagehide",function(){if(rsFlush)rsFlush()});document.addEventListener("click",function(e){if(rsFlush&&e.target.closest&&e.target.closest("#nvX"))rsFlush()},true);   // saved when the viewer is closed, whatever else is attached to the Close button
+async function openV(path,name,pre){if(rsFlush){rsFlush();rsFlush=null}rsPath="";if($("nvDel"))nvDel(null);var _sb=$("nvS");if(_sb)_sb.style.display="";embOff();$("nvB")&&($("nvB").style.touchAction="");budSeen={};clearTimeout(budT);
  var o=viewer(),my=++vTok,b=$("nvB"),url=encodeURI(path);vZ=1;o.classList.remove("hidden");document.documentElement.style.overflow="hidden";
  goFS();   // full screen: hides the browser tabs/address bar (not on iPhone Safari)
  $("nvT").textContent=name;var sb=$("nvS");if(sb){sb.setAttribute("data-star",path);syncStars()}$("nvD").href=url;$("nvD").setAttribute("download",name+(isImg(path)?path.slice(path.lastIndexOf(".")):".pdf"));$("nvO").href=url;$("nvO").style.display=(isImg(path)||navigator.pdfViewerEnabled===true)?"":"none";$("nvD").style.visibility=$("nvO").style.visibility=FILES.some(function(x){return x.p===path&&x.id})?"hidden":"";   // Drive files have no real link until they are downloaded: buttons appear when ready   // "Open" only where the browser can really show PDFs (not phones)
@@ -959,7 +966,7 @@ async function openV(path,name,pre){if($("nvDel"))nvDel(null);var _sb=$("nvS");i
  b.innerHTML='<div class="nvld">'+LD_SCENE+'<div class="tx">Bear is fetching your notes<span class="d">.</span><span class="d">.</span><span class="d">.</span></div><a class="nvgo nvopen" role="button" style="display:none"></a></div>';setOpen(b.querySelector(".nvopen"),path);setOpen($("nvOp"),path);$("nvNav").style.display="none";
  try{var buf=pre?await pre:await getBuf(path,url);if(pre){var bu0=URL.createObjectURL(new Blob([buf],{type:"application/pdf"}));$("nvD").href=bu0;$("nvO").href=bu0;var oa0=$("nvOp");if(oa0&&oa0.getAttribute("href"))oa0.href=bu0;$("nvD").style.visibility=$("nvO").style.visibility="";if(my!==vTok)return}
   if(isImg(path)){if(my!==vTok)return;b.innerHTML='<div class="nvi" id="nvI"><div class="nvp rdy"><img alt="" style="display:block;width:100%;height:auto" src="'+esc($("nvD").href)+'"></div></div>';return}
-  var doc=await openPdf(buf);if(my!==vTok)return;
+  var doc=await openPdf(buf);if(my!==vTok)return;rsPath=path;
   var p1=await doc.getPage(1),v1=p1.getViewport({scale:1}),cw=b.clientWidth||360;
   b.innerHTML='<div class="nvi" id="nvI"></div>';var host=$("nvI");vZ=Math.min(1,900/cw);host.style.setProperty("--z",vZ);
   if(vIO)vIO.disconnect();if(vDoc&&vDoc!==doc){try{vDoc.destroy()}catch(er){}}vDoc=doc;
@@ -982,6 +989,9 @@ async function openV(path,name,pre){if($("nvDel"))nvDel(null);var _sb=$("nvS");i
      if(el.style.aspectRatio!==ar){var r0=el.getBoundingClientRect(),up=r0.bottom<=b.getBoundingClientRect().top;el.style.aspectRatio=ar;if(up)b.scrollTop+=el.getBoundingClientRect().height-r0.height}
      pg.cleanup()}catch(er){}
     if(i%4===0)await new Promise(function(r){setTimeout(r,25)})}})();
+  var rp=rsGet(path),usr=0;if(rp>1&&rp<=doc.numPages){   // back to the page you were reading (repeated for a moment, because full screen and page sizes still change the layout; stops at your first touch)
+   var goRp=function(){if(usr||my!==vTok)return;var tg=host.children[rp-1];if(tg)b.scrollTop+=tg.getBoundingClientRect().top-b.getBoundingClientRect().top};goRp();[150,500,1200].forEach(function(ms){setTimeout(goRp,ms)});
+   ["wheel","touchstart","pointerdown","keydown"].forEach(function(ev){document.addEventListener(ev,function(){usr=1},{passive:true,once:true,capture:true})})}
   setupNav(b,host,doc.numPages)}
  catch(e){console.error("notes viewer:",e);if(my===vTok)b.innerHTML='<p class="nvm">Could not show this file here ('+esc((e&&e.message)||e)+'). <a href="'+esc(url)+'" target="_blank" rel="noopener">Open it directly</a></p>'}}
 /* ----- videos and Word / PowerPoint / Excel from Drive: shown inside the site with Drive's own player (no download, nothing is drawn by us) ----- */

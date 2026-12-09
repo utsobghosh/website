@@ -107,6 +107,18 @@ function toolsMenu(btn) {
   var r = btn.getBoundingClientRect(); m.style.top = Math.round(r.bottom + 4) + "px"; m.style.left = Math.max(8, Math.min(innerWidth - m.offsetWidth - 8, r.right - m.offsetWidth)) + "px";
 }
 d.addEventListener("pointerdown", function (e) { var m = d.querySelector(".tmenu"); if (m && !(e.target.closest && (e.target.closest(".tmenu") || e.target.closest("#tlMore") || e.target.closest("#nBar")))) m.remove(); });
+/* ----- Tools: upload your own file to convert (same file picker + same upload flow as Print, only the wording is about converting) ----- */
+var upFromTools = false;
+function toolsUpload() {
+  var c = s1(); if (!c || $("tuBlock") || !$("upPick")) return;
+  var pdfH = null; [].forEach.call(c.children, function (e) { if (!pdfH && e.classList && e.classList.contains("tiny") && /PDF tools/.test(e.textContent || "")) pdfH = e; });
+  var hd = d.createElement("div"); hd.className = "tiny g-tools"; hd.style.cssText = "margin:14px 0 6px;font-weight:600"; hd.textContent = "\ud83d\udd04 Convert your own file"; hd.__g = "g-tools";
+  var bx = d.createElement("div"); bx.id = "tuBlock"; bx.className = "upbox g-tools"; bx.__g = "g-tools";
+  bx.innerHTML = '<label class="dz" for="upPick">\ud83d\udd04 <b>\uff0b Upload a file to convert</b><small>PDF \u00b7 Word \u00b7 PowerPoint \u00b7 photos \u00b7 upload it, then download the converted file</small></label>';
+  c.insertBefore(hd, pdfH); c.insertBefore(bx, pdfH);
+}
+d.addEventListener("click", function (e) { var l = e.target.closest && e.target.closest("label[for=upPick]"); if (l) upFromTools = !!l.closest(".g-tools"); }, true);
+setInterval(function () { var su = $("su"); if (su && !su.classList.contains("hidden")) { var b = su.querySelector("b"); if (b) { var w = upFromTools ? "\ud83d\udd04 Convert your file" : "Upload your file"; if (b.textContent !== w && /^(Upload your file|\ud83d\udd04 Convert your file)$/.test(b.textContent)) b.textContent = w; } } }, 400);
 /* ----- Print: header, "print a ready file" shortcut, and My prints for the logged-in ID ----- */
 function printHead() {
   var c = s1(); if (!c || $("prH")) return;
@@ -595,7 +607,7 @@ window.addEventListener("gc-unread", function (e) { var n = (e.detail && e.detai
 var _show = window.show;
 if (typeof _show === "function") window.show = function (a) { var r = _show.apply(this, arguments); try { if (a && a[0] === "c1") { PREV = "print"; setView("print"); } else { d.body.classList.toggle("s1on", s1on()); mark(); } } catch (x) {} return r; };
 
-tag(); toolsHead(); printHead(); tag(); hbRender(); hbLoad(); tfInit(); svInit();   /* homeQuick() (the 5 buttons in the middle of Home) is switched off: the Home buttons will become an editable list */
+tag(); toolsHead(); toolsUpload(); printHead(); tag(); hbRender(); hbLoad(); tfInit(); svInit();   /* homeQuick() (the 5 buttons in the middle of Home) is switched off: the Home buttons will become an editable list */
 PREV = "home"; d.body.setAttribute("data-v", "home");
 setInterval(function () { var am = !!adminPin(); if (!HD && (am !== lastAdm || (am && !$("hmBar")) || (hbList().length && !d.querySelector(".hmG")))) { lastAdm = am; hbRender(); } tag(); d.body.classList.toggle("s1on", s1on()); mark(); if (VIEW === "print" && s1on()) myPrints(); }, 1000);
 d.addEventListener("askid", function () { lastAuto = ""; if (VIEW === "print") myPrints(); });
