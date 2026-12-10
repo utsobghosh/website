@@ -798,19 +798,40 @@ function shortWhen(t) {
   return n - d < 6 * 864e5 ? d.toLocaleDateString([], { weekday: "short" }) : d.toLocaleDateString([], { day: "numeric", month: "short" });
 }
 function grpAv(parent, size) { var a = el("div", "gcA", parent); a.style.width = a.style.height = size + "px"; var im = el("img", "", a); im.draggable = false; im.alt = ""; im.src = GC_ICON || GROUP_SVG; return a; }
+/* ---------- new private chat: "+ Add chat" at the bottom right of the list; the ID box shows the name it belongs to ---------- */
+css.textContent += '.gcNB{position:sticky;bottom:0;display:flex;flex-direction:column;align-items:flex-end;gap:6px;padding:10px 0 4px;margin-top:6px}.gcNB .gcNP{display:none;width:100%;box-sizing:border-box;flex-direction:column;gap:6px;padding:10px;border:2px solid color-mix(in srgb,var(--accent,#c9307f) 45%,var(--panel,#fff));border-radius:16px;background:var(--panel,#fff);box-shadow:0 6px 22px rgba(0,0,0,.28)}.gcNB .gcNP .gcW{border:0;padding:0}.gcNB .gcNt{font:700 13px system-ui,sans-serif}.gcNB .gcNi{display:flex;align-items:center;gap:8px;min-height:30px;font-size:13px;color:var(--muted,#666)}.gcNB .gcNi b{color:var(--text,#333);font-size:14px}.gcNB .gcNc{align-self:flex-end;background:none;border:0;padding:2px 4px;color:var(--muted,#666);font:600 13px system-ui,sans-serif;text-decoration:underline;cursor:pointer}.gcNB .gcAddB{margin:0;padding:9px 16px;border:0;border-radius:999px;background:var(--accent,#c9307f);color:#fff;font:700 14px system-ui,sans-serif;cursor:pointer;box-shadow:0 4px 14px rgba(0,0,0,.3)}';
+var nbBar = null, nbIn = null, nbBtn = null, nbPan = null, nbInfo = null, nbGo = null, nbWas = false;
+function nbCheck() {
+  var id = myId(), v = nbIn.value.replace(/\D/g, "").slice(0, 8); if (nbIn.value !== v) nbIn.value = v;
+  nbInfo.innerHTML = ""; nbGo.disabled = false;
+  if (v.length < 8) { if (v.length) el("span", "", nbInfo, v.length + " of 8 digits"); return; }
+  if (v === id) { el("span", "", nbInfo, "That is your own ID."); nbGo.disabled = true; return; }
+  var nm = ""; try { nm = (typeof STUDENTS !== "undefined" && STUDENTS[v]) || ""; } catch (e) {}
+  if (nm) { avEl(nbInfo, nm, "p" + v, "", 0, 30, v); el("b", "", nbInfo, nm); }
+  else el("span", "", nbInfo, "No student with ID " + v + " in the class list. Check the number.");
+}
+function nbBuild() {
+  if (nbBar) return;
+  nbBar = el("div", "gcNB"); nbPan = el("div", "gcNP", nbBar);
+  el("div", "gcNt", nbPan, "Start a private chat");
+  var row = el("div", "gcW", nbPan); nbIn = el("input", "", row); nbIn.type = "text"; nbIn.inputMode = "numeric"; nbIn.placeholder = "Friend\u2019s 8-digit ID"; nbIn.autocomplete = "off";
+  nbGo = el("button", "", row, "Chat"); nbGo.type = "button";
+  nbInfo = el("div", "gcNi", nbPan);
+  var cn = el("button", "gcNc", nbPan, "Cancel"); cn.type = "button";
+  nbBtn = el("button", "gcAddB", nbBar, "+ Add chat"); nbBtn.type = "button";
+  nbIn.oninput = nbCheck;
+  nbIn.onkeydown = function (e) { if (e.key === "Enter") { e.preventDefault(); nbGo.click(); } };
+  nbGo.onclick = function () { var v = nbIn.value.replace(/\D/g, ""); if (v.length !== 8) { nbInfo.innerHTML = ""; el("span", "", nbInfo, "An ID has 8 digits."); return; } if (v === myId()) return; newOpen = false; nbIn.value = ""; nbCheck(); openChat(v); };
+  cn.onclick = function () { newOpen = false; nbIn.value = ""; nbCheck(); renderInbox(); };
+  nbBtn.onclick = function () { if (!myId()) { newOpen = false; openChat("g"); paintWho(true); return; } newOpen = true; renderInbox(); nbIn.focus(); };
+}
+function nbSync() {
+  var open = newOpen && !!myId(); nbPan.style.display = open ? "flex" : "none"; nbBtn.style.display = open ? "none" : "";
+  if (open && !nbWas) setTimeout(function () { nbIn.focus(); }, 30); nbWas = open; nbCheck();
+}
 function renderInbox() {   // like Messenger: every chat (the group too) is one row
+  var keepF = nbIn && document.activeElement === nbIn, sA = keepF ? nbIn.selectionStart : 0, sB = keepF ? nbIn.selectionEnd : 0;   // the list is redrawn when messages arrive: what you are typing in the ID box must survive that
   inbox.innerHTML = ""; var id = myId();
-  if (newOpen) {
-    if (!id) { el("div", "gcNote", inbox, "To start a private chat, add your ID first."); var ab = el("button", "gcSend", inbox, "Add my ID"); ab.style.cssText = "width:auto;border-radius:999px;padding:6px 12px;height:auto"; ab.type = "button"; ab.onclick = function () { newOpen = false; openChat("g"); paintWho(true); }; }
-    else {
-      var row = el("div", "gcW", inbox); row.style.cssText = "border:0;padding:6px 0";
-      var inp = el("input", "", row); inp.type = "text"; inp.inputMode = "numeric"; inp.maxLength = 8; inp.placeholder = "Friend\u2019s 8-digit ID";
-      var go = el("button", "", row, "Chat"); go.type = "button";
-      go.onclick = function () { var v = inp.value.replace(/\D/g, ""); if (v.length !== 8 || v === id) { err(v === id ? "That is your own ID." : "An ID has 8 digits."); return; } err(""); newOpen = false; openChat(v); };
-      setTimeout(function () { inp.focus(); }, 30);
-    }
-    el("div", "", inbox).style.height = "6px";
-  }
   if (dmErr === "auth" && id) { el("div", "gcNote", inbox, "This ID has a password. Log in to see your private chats."); if (window.__auth && __auth.idGate) { var lb = el("button", "gcSend", inbox, "Log in"); lb.style.cssText = "width:auto;border-radius:999px;padding:6px 12px;height:auto"; lb.type = "button"; lb.onclick = function () { __auth.idGate(id, function () { poll(); }); }; } }
   var items = [{ h: "g", name: "Group chat", m: msgs.length ? msgs[msgs.length - 1] : null, u: gUnread() }];
   Object.keys(dmc).forEach(function (p) { var c = dmc[p]; items.push({ h: p, name: c.name, m: c.msgs.length ? c.msgs[c.msgs.length - 1] : null, u: dmUnread(p) }); });
@@ -824,6 +845,8 @@ function renderInbox() {   // like Messenger: every chat (the group too) is one 
     var rt = el("div", "rt", r); el("span", "", rt, it.m ? shortWhen(it.m.t) : ""); if (it.u) el("span", "dot", rt);
     r.onclick = function () { openChat(it.h); };
   });
+  nbBuild(); nbSync(); inbox.appendChild(nbBar);
+  if (keepF) { nbIn.focus(); try { nbIn.setSelectionRange(sA, sB); } catch (e) {} }
 }
 /* ---------- the Media tab: every file, with who sent it ---------- */
 var mediaItems = [], mediaMore = false, mediaBusy = false;
@@ -868,7 +891,7 @@ function toggleMedia() {
   showMedia = !showMedia; media.style.display = showMedia ? "block" : "none"; list.style.display = foot.style.display = showMedia ? "none" : ""; who.style.display = "none"; err(""); updateHead();
   if (showMedia) loadMedia(true); else { renderAll(); list.scrollTop = list.scrollHeight; markSeen(); }
 }
-backB.onclick = function () { showList(); }; newB.onclick = function () { newOpen = !newOpen; renderInbox(); }; mediaB.onclick = toggleMedia;
+backB.onclick = function () { showList(); }; newB.onclick = function () { if (!myId()) { newOpen = false; openChat("g"); paintWho(true); return; } newOpen = !newOpen; renderInbox(); }; mediaB.onclick = toggleMedia;
 function openChat(h) {
   if (h !== "g") { conv(h); if (heads.indexOf(h) < 0) { heads.push(h); saveHeads(); paintHeads(); } }
   cur = h; if (isOpen) showThread(h); else { view = "thread"; open(); }   // a bubble opens ITS chat, not the inbox
