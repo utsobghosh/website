@@ -81,7 +81,7 @@ function gcAppend_(id, name, text, dev, f) {   // inside the lock
   var t = Date.now(), last = gcLast_(); if (t <= last) t = last + 1;
   var mid = Utilities.getUuid().slice(0, 8), sh = gcSheet_();
   sh.appendRow([t, id, name, text, mid, dev, f ? JSON.stringify(f) : ""]);
-  var rows = sh.getLastRow(); if (rows > GC_KEEP + 101) sh.deleteRows(2, rows - GC_KEEP - 1);
+  var rows = sh.getLastRow(); if (rows > GC_KEEP + 101) { sh.deleteRows(2, rows - GC_KEEP - 1); gcReactSweep_(); }   // old messages left: their reactions go too
   CacheService.getScriptCache().put("gclast", String(t), 21600);
   var m = { t: t, name: name, reg: id ? 1 : 0, text: text, mid: mid, k: gcKey_(id, dev) }; if (f) m.f = f;
   return m;
@@ -176,6 +176,7 @@ function gcDel_(b) {   // the writer's own device, the writer's ID (any device),
     }
   }
   if (fid) { try { DriveApp.getFileById(fid).setTrashed(true); } catch (e) {} }
+  if (ok) gcReactPurge_(mid);   // its reactions go too
   return ok ? { ok: true } : { ok: false, error: "notfound" };
 }
 
@@ -267,6 +268,7 @@ function dmAppend_(id, to, text, f) {   // inside the lock
     if (idx.length > DM_KEEP) {
       var drop = idx.slice(0, idx.length - DM_KEEP).reverse();   // bottom-up so the row numbers stay right
       drop.forEach(function (rw) { var fl = gcFileOf_(sh.getRange(rw, 8).getValue()); if (fl) { try { DriveApp.getFileById(fl.fid).setTrashed(true); } catch (x) {} } sh.deleteRow(rw); });
+      gcReactSweep_();   // trimmed messages: their reactions go too
     }
   }
   CacheService.getScriptCache().put("dmlast", String(t), 21600);
@@ -288,6 +290,7 @@ function dmDel_(b) {   // inside the lock. The sender (with the ID's login if it
     if (!admin && String(v[i][1]) !== id) return { ok: false, error: "auth" };
     var f = gcFileOf_(v[i][7]); sh.deleteRow(i + 2);
     if (f) { try { DriveApp.getFileById(f.fid).setTrashed(true); } catch (x) {} }
+    gcReactPurge_(mid);   // its reactions go too
     return { ok: true };
   }
   return { ok: false, error: "notfound" };
@@ -332,8 +335,47 @@ function gcReact_(b) {
   if (row && same) sh.deleteRow(row);
   else if (row) { sh.getRange(row, 3).setValue(emoji); sh.getRange(row, 4).setValue(Date.now()); }
   else sh.appendRow([mid, key, emoji, Date.now()]);
-  var rows = sh.getLastRow(); if (rows > 20001) sh.deleteRows(2, 2000);   // keep the tab small: the oldest reactions go first
+  var rows = sh.getLastRow(); if (rows % 200 === 0) gcReactSweep_();   // now and then, drop reactions whose message no longer exists
   CacheService.getScriptCache().put("gcrv", String(Date.now()), 21600);
   var all = sh.getLastRow() >= 2 ? sh.getRange(2, 1, sh.getLastRow() - 1, 3).getValues() : [], want = {}; want[mid] = 1;
   return { ok: true, r: gcReactAgg_(all, want)[mid] || {}, rv: gcRv_() };
+}
+// removes every reaction of one deleted message from the "GroupChatReacts" tab
+function gcReactPurge_(mid) {
+  try {
+    var sh = gcReactSheet_(), n = sh.getLastRow(); if (n < 2) return;
+    var v = sh.getRange(2, 1, n - 1, 1).getValues();
+    for (var i = v.length - 1; i >= 0; i--) if (String(v[i][0]) === String(mid)) sh.deleteRow(i + 2);
+  } catch (e) {}
+}
+// removes every reaction whose message is gone (deleted, or trimmed away because the chat got long): nothing stays in the tab forever
+function gcReactSweep_() {
+  try {
+    var sh = gcReactSheet_(), n = sh.getLastRow(); if (n < 2) return;
+    var live = {};
+    function add(s, col) { if (!s) return; var k = s.getLastRow(); if (k < 2) return; var v = s.getRange(2, col, k - 1, 1).getValues(); for (var i = 0; i < v.length; i++) live[String(v[i][0])] = 1; }
+    var ss = SpreadsheetApp.getActiveSpreadsheet();
+    add(gcSheet_(), 5); add(ss.getSheetByName(DM_SHEET), 7); add(ss.getSheetByName(GC_FILES), 9);   // mid columns of the group chat, private chats and chat files
+    var rows = sh.getRange(2, 1, n - 1, 4).getValues(), keep = rows.filter(function (r) { return live[String(r[0])]; });
+    if (keep.length === rows.length) return;
+    sh.getRange(2, 1, n - 1, 4).clearContent();
+    if (keep.length) sh.getRange(2, 1, keep.length, 4).setValues(keep);
+    CacheService.getScriptCache().put("gcrv", String(Date.now()), 21600);
+  } catch (e) {}
+}
+
+// ---------- Gemini daily uses (RPD): ONE small value in the script properties that starts again every Pacific day, so nothing piles up ----------
+// Google resets its daily limits at midnight Pacific time. The limits themselves (20, 500 ...) are written in ask-bear.js.
+function aiqDay_() { return Utilities.formatDate(new Date(), "America/Los_Angeles", "yyyy-MM-dd"); }
+function aiqGet_() {
+  var o = {}; try { o = JSON.parse(PropertiesService.getScriptProperties().getProperty("AIQ") || "{}"); } catch (e) { o = {}; }
+  if (o.d !== aiqDay_()) o = { d: aiqDay_(), n: {}, x: {} };
+  return { ok: true, d: o.d, n: o.n || {}, x: o.x || {} };
+}
+function aiqUse_(b) {   // runs inside the script lock
+  var id = String(b.model || ""); if (!/^[a-z0-9.\-]{3,60}$/.test(id)) return { ok: false };
+  var o = aiqGet_(); if (Object.keys(o.n).length > 30) return { ok: false };
+  if (Number(b.limited)) o.x[id] = 1; else o.n[id] = (o.n[id] || 0) + 1;
+  PropertiesService.getScriptProperties().setProperty("AIQ", JSON.stringify({ d: o.d, n: o.n, x: o.x }));
+  return { ok: true, d: o.d, n: o.n, x: o.x };
 }

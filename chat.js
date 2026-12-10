@@ -6,6 +6,7 @@
    - 🖼 Media tab: every file ever sent, with who sent it.
    - Server half: Code-chat.gs. New messages are checked every 4 s while the chat is open, every 45 s while it is closed, never while the tab is hidden. */
 (function () {
+var CHAT_SRC = (document.currentScript && document.currentScript.src) || "";   // the emoji list file is fetched from the same folder, only when "More" is tapped
 var K = window.__askCore; if (!K) return;
 var api = K.api, post = K.post, getId = K.getId, tokOf = K.tokOf;
 function LS(k, v) { try { if (v === undefined) return localStorage.getItem(k); if (v === null) localStorage.removeItem(k); else localStorage.setItem(k, v); } catch (e) {} return null; }
@@ -162,6 +163,18 @@ css3.textContent =
   "#gcPanel .gcMn{position:absolute;left:8px;right:8px;bottom:64px;z-index:6;max-height:46%;overflow-y:auto;overscroll-behavior:contain;padding:6px;border-radius:16px;background:#fff;border:2px solid #ffb3d1;box-shadow:0 8px 24px rgba(200,60,120,.3);display:flex;flex-direction:column;gap:3px}" +
   "#gcPanel .gcMn .mi{flex:none;display:flex;justify-content:space-between;align-items:center;gap:8px;text-align:left;border:0;background:transparent;padding:7px 10px;border-radius:12px;cursor:pointer;color:#5a2a40;font:inherit}#gcPanel .gcMn .mi b{font-size:13.5px}#gcPanel .gcMn .mi small{font-size:11px;opacity:.7;text-align:right}#gcPanel .gcMn .mi.on,#gcPanel .gcMn .mi:active{background:#ffe3ef;box-shadow:0 0 0 1.5px var(--au,#ffb3d1)}#gcPanel .gcMn .mi.off{opacity:.45}";
 document.head.appendChild(css3);
+var css5 = document.createElement("style");
+css5.textContent = ".gcPop{border-color:var(--accent,#ff6fa8);background:var(--panel,#fff);color:var(--text,#333);box-shadow:0 8px 24px color-mix(in srgb,var(--accent,#ff6fa8) 35%,transparent)}" +
+  ".gcPk input{border-color:color-mix(in srgb,var(--accent,#ff6fa8) 55%,var(--panel,#fff));background:var(--bg,#fff);color:var(--text,#333)}.gcPk input:focus{outline:none;border-color:var(--accent,#ff6fa8);box-shadow:0 0 0 3px color-mix(in srgb,var(--accent,#ff6fa8) 25%,transparent)}" +
+  ".gcPk .gcEg button:hover,.gcPk .gcEg button:active,.gcEg button:hover{background:color-mix(in srgb,var(--accent,#ff6fa8) 22%,var(--panel,#fff))}" +
+  ".gcPe button:hover,.gcPe button:active{background:color-mix(in srgb,var(--accent,#ff6fa8) 20%,var(--panel,#fff))}.gcPe button.on{background:color-mix(in srgb,var(--accent,#ff6fa8) 35%,var(--panel,#fff))}" +
+  ".gcPa{border-top-color:color-mix(in srgb,var(--accent,#ff6fa8) 40%,var(--panel,#fff))}.gcPa button,.gcPm button{border-color:color-mix(in srgb,var(--accent,#ff6fa8) 55%,var(--panel,#fff));background:var(--panel,#fff);color:var(--text,#333)}.gcPm button:active{background:color-mix(in srgb,var(--accent,#ff6fa8) 20%,var(--panel,#fff))}" +
+  "#gcPanel .gcRc{background:var(--panel,#fff);color:var(--text,#333)}#gcPanel .gcRc.on{background:color-mix(in srgb,var(--accent,#ff6fa8) 25%,var(--panel,#fff));box-shadow:0 0 0 1px var(--accent,#ff6fa8),0 1px 4px rgba(0,0,0,.25)}" +
+  "#gcPanel .gcRp{background:color-mix(in srgb,var(--accent,#ff6fa8) 14%,var(--panel,#fff));border-top-color:color-mix(in srgb,var(--accent,#ff6fa8) 40%,var(--panel,#fff));color:var(--text,#333)}#gcPanel .gcRp button{color:var(--accent,#ff6fa8);background:var(--panel,#fff)}" +
+  "#gcPanel .gcQ{border-left-color:var(--accent,#ff6fa8);background:color-mix(in srgb,var(--accent,#ff6fa8) 16%,transparent)}" +
+  "#gcPanel .gcMn{background:var(--panel,#fff);border-color:color-mix(in srgb,var(--accent,#ff6fa8) 55%,var(--panel,#fff));color:var(--text,#333)}#gcPanel .gcMn .mi{color:var(--text,#333)}#gcPanel .gcMn .mi.on,#gcPanel .gcMn .mi:active{background:color-mix(in srgb,var(--accent,#ff6fa8) 20%,var(--panel,#fff))}" +
+  ".kwBox{border-color:color-mix(in srgb,var(--accent,#ff6fa8) 55%,var(--panel,#fff));background:var(--panel,#fff);color:var(--text,#333)}.kwRow button{border-color:var(--accent,#ff6fa8)}.kwNo{background:var(--panel,#fff);color:var(--text,#333)}.kwYes{background:var(--accent,#ff6fa8);color:#fff}";
+document.head.appendChild(css5);
 
 function el(tag, cls, parent, txt) { var e = document.createElement(tag); if (cls) e.className = cls; if (txt != null) e.textContent = txt; if (parent) parent.appendChild(e); return e; }
 var stack = el("div", "", document.body); stack.id = "gcStack";
@@ -186,6 +199,38 @@ var fileIn = el("input", "", foot); fileIn.type = "file"; fileIn.multiple = true
 var ta = el("textarea", "", foot); ta.rows = 1; ta.maxLength = 4000; ta.placeholder = "Message…";
 var sendB = el("button", "gcSend", foot, "➤"); sendB.type = "button"; sendB.setAttribute("aria-label", "Send");
 var view = "list", showMedia = false, newOpen = false, dmErr = "";
+
+/* ---------- composer buttons like Messenger: file, microphone, photo ---------- */
+var IC = {
+  clip: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M16.5 6v11.5a4 4 0 0 1-8 0V5a2.5 2.5 0 0 1 5 0v10.5a1 1 0 0 1-2 0V6H10v9.5a2.5 2.5 0 0 0 5 0V5a4 4 0 0 0-8 0v12.5a5.5 5.5 0 0 0 11 0V6h-1.5z"/></svg>',
+  mic: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 14a3 3 0 0 0 3-3V5a3 3 0 0 0-6 0v6a3 3 0 0 0 3 3zm5-3a5 5 0 0 1-10 0H5a7 7 0 0 0 6 6.92V21h2v-3.08A7 7 0 0 0 19 11h-2z"/></svg>',
+  img: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M19 3H5a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2V5a2 2 0 0 0-2-2zM8.5 7.5a1.5 1.5 0 1 1 0 3 1.5 1.5 0 0 1 0-3zM5 18l4.5-6 3 4 2.5-3.2L19 18H5z"/></svg>',
+  trash: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 19a2 2 0 0 0 2 2h8a2 2 0 0 0 2-2V7H6v12zM19 4h-3.5l-1-1h-5l-1 1H5v2h14V4z"/></svg>',
+  stop: '<svg viewBox="0 0 24 24" aria-hidden="true"><rect x="6" y="6" width="12" height="12" rx="2"/></svg>',
+  play: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8 5v14l11-7z"/></svg>',
+  pause: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 5h4v14H6zM14 5h4v14h-4z"/></svg>',
+  send: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M2 21l21-9L2 3v7l15 2-15 2z"/></svg>'
+};
+css.textContent += '#gcPanel .gcF .gcIc{flex:none;width:36px;height:42px;border:0!important;background:none!important;border-radius:10px;padding:0;color:var(--accent,#c9307f);display:flex;align-items:center;justify-content:center;cursor:pointer}#gcPanel .gcF .gcIc svg{width:26px;height:26px;fill:currentColor}#gcPanel .gcF .gcIc:active{background:color-mix(in srgb,var(--accent,#c9307f) 18%,transparent)!important}' +
+  '#gcPanel .gcF.rec>*:not(.gcRec){display:none!important}#gcPanel .gcRec{display:none;flex:1;min-width:0;align-items:center;gap:8px}#gcPanel .gcF.rec .gcRec{display:flex}' +
+  '#gcPanel .gcRb{flex:none;width:42px;height:42px;border-radius:50%;border:0;padding:0;margin:0;display:flex;align-items:center;justify-content:center;cursor:pointer}#gcPanel .gcRb svg{width:22px;height:22px;fill:currentColor}#gcPanel .gcRb.del{background:color-mix(in srgb,#e53935 14%,var(--panel,#fff));color:#e53935}#gcPanel .gcRb.ok{background:var(--accent,#c9307f);color:#fff}' +
+  '#gcPanel .gcRm{flex:1;min-width:0;display:flex;align-items:center;gap:8px;height:42px;padding:0 12px 0 8px;border-radius:999px;background:color-mix(in srgb,var(--accent,#c9307f) 16%,var(--panel,#fff));color:var(--text,#333)}#gcPanel .gcRd{flex:none;width:10px;height:10px;margin-left:4px;border-radius:50%;background:#e53935;animation:gcBlink 1s infinite}@keyframes gcBlink{50%{opacity:.25}}#gcPanel .gcRt{flex:none;font:600 14px system-ui,sans-serif;font-variant-numeric:tabular-nums}' +
+  '#gcPanel .gcRl,#gcPanel .gcVw{flex:1;min-width:0;display:flex;align-items:center;gap:2px;height:30px;overflow:hidden}#gcPanel .gcVw{cursor:pointer}#gcPanel .gcRl i,#gcPanel .gcVw i{flex:1;min-width:2px;max-width:4px;border-radius:2px;background:currentColor;opacity:.4;height:20%}#gcPanel .gcRl i{opacity:.8;transition:height .08s}#gcPanel .gcVw i.on{opacity:1}' +
+  '#gcPanel .gcVp{flex:none;width:34px;height:34px;margin:0;border:0;border-radius:50%;padding:0;background:var(--accent,#c9307f);color:#fff;display:flex;align-items:center;justify-content:center;cursor:pointer}#gcPanel .gcVp svg{width:18px;height:18px;fill:currentColor}#gcPanel .gcVp.ld{opacity:.55}' +
+  '#gcPanel .gcVo{display:flex;align-items:center;gap:10px;min-width:210px;max-width:100%;padding:5px 10px 5px 5px}#gcPanel .gcVt{flex:none;font:600 12px system-ui,sans-serif;font-variant-numeric:tabular-nums;min-width:32px;text-align:right}';
+css.textContent += '#gcPanel .gcGt{display:inline-flex;background:currentColor;border-radius:7px;padding:4px 5px;line-height:1}#gcPanel .gcGt b{color:var(--panel,#fff);font:800 11px system-ui,sans-serif;letter-spacing:.3px}#gcPanel .gcF{flex-wrap:wrap;row-gap:5px}#gcPanel .gcF textarea{order:1;flex:1 1 calc(100% - 54px)}#gcPanel .gcF .gcSend{order:2}#gcPanel .gcF .gcIc{order:3}#gcPanel .gcT.gcGifT{padding:3px;line-height:0}#gcPanel .gcGi{display:block;width:230px;max-width:100%;max-height:260px;min-height:90px;object-fit:contain;border-radius:13px}#gcPanel .gcR .gcT.stk,#gcPanel .gcR.me .gcT.stk{background:none}#gcPanel .stk .gcGi{width:150px;max-height:150px}#gcPanel .gcGp{display:flex;flex-direction:column;max-height:min(46vh,330px);margin:6px 8px 0;border:2px solid var(--accent,#c9307f);border-radius:16px;box-shadow:0 -3px 12px rgba(0,0,0,.14);overflow:hidden;background:color-mix(in srgb,var(--accent,#c9307f) 7%,var(--panel,#fff))}#gcPanel .gcGp.hidden{display:none}#gcPanel .gcGpT{display:flex;gap:6px;align-items:center;padding:7px 8px 4px}#gcPanel .gcGpQ{flex:1;min-width:0;padding:7px 10px;border:2px solid color-mix(in srgb,var(--accent,#c9307f) 45%,var(--panel,#fff));border-radius:999px;font-size:14px;background:var(--bg,#fff);color:var(--text,#333)}#gcPanel .gcGpX{flex:none;width:30px;height:30px;border:0;border-radius:50%;padding:0;background:color-mix(in srgb,var(--accent,#c9307f) 14%,var(--panel,#fff));color:inherit;cursor:pointer}#gcPanel .gcGpTabs{display:flex;gap:6px;padding:0 8px 5px}#gcPanel .gcGpTabs button{padding:3px 12px;border-radius:999px;border:2px solid var(--accent,#c9307f);background:transparent;color:inherit;font-weight:700;cursor:pointer}#gcPanel .gcGpTabs button.on{background:var(--accent,#c9307f);color:#fff}#gcPanel .gcGpG{flex:1;min-height:110px;overflow-y:auto;display:grid;grid-template-columns:repeat(auto-fill,minmax(104px,1fr));gap:5px;padding:0 8px 6px;align-content:start;-webkit-overflow-scrolling:touch}#gcPanel .gcGpI{display:block;height:96px;padding:0;margin:0;border:2px solid color-mix(in srgb,var(--accent,#c9307f) 30%,var(--panel,#fff));border-radius:11px;overflow:hidden;background:color-mix(in srgb,var(--accent,#c9307f) 10%,var(--panel,#fff));cursor:pointer}#gcPanel .gcGpI:hover,#gcPanel .gcGpI:focus-visible{border-color:var(--accent,#c9307f)}#gcPanel .gcGpI img{width:100%;height:100%;object-fit:cover;display:block}#gcPanel .gcGpG.s .gcGpI img{object-fit:contain}#gcPanel .gcGpM{grid-column:1/-1;text-align:center;font-size:13px;color:var(--muted,#777);padding:8px 4px}#gcPanel .gcGpM button{padding:4px 14px;border-radius:999px;border:1.5px solid var(--accent,#c98aa5);background:transparent;color:inherit;cursor:pointer}#gcPanel .gcGpF{font-size:10.5px;text-align:center;color:var(--muted,#888);padding:0 0 4px}';
+attB.className = "gcAtt gcIc"; attB.innerHTML = IC.clip; attB.title = "Send a file";
+var micB = el("button", "gcIc", foot); micB.type = "button"; micB.innerHTML = IC.mic; micB.title = "Voice message"; micB.setAttribute("aria-label", "Record a voice message");
+var imgB = el("button", "gcIc", foot); imgB.type = "button"; imgB.innerHTML = IC.img; imgB.title = "Send a photo"; imgB.setAttribute("aria-label", "Send a photo");
+var imgIn = el("input", "", foot); imgIn.type = "file"; imgIn.accept = "image/*"; imgIn.multiple = true; imgIn.style.display = "none";
+foot.insertBefore(imgB, ta); foot.insertBefore(micB, ta);
+IC.stk = '<svg viewBox="0 0 24 24" aria-hidden="true"><path fill-rule="evenodd" d="M6 3h12a3 3 0 0 1 3 3v6.6c0 .5-.2 1-.6 1.4l-6.4 6.4c-.4.4-.9.6-1.4.6H6a3 3 0 0 1-3-3V6a3 3 0 0 1 3-3zm2.6 5.2a1.3 1.3 0 1 0 0 2.6 1.3 1.3 0 0 0 0-2.6zm6.8 0a1.3 1.3 0 1 0 0 2.6 1.3 1.3 0 0 0 0-2.6zM7.7 13.2a4.5 4.5 0 0 0 8.6 0z"/></svg>';
+IC.gif = '<span class="gcGt"><b>GIF</b></span>';
+var stkB = el("button", "gcIc", foot); stkB.type = "button"; stkB.innerHTML = IC.stk; stkB.title = "Stickers"; stkB.setAttribute("aria-label", "Send a sticker");
+var gifB = el("button", "gcIc", foot); gifB.type = "button"; gifB.innerHTML = IC.gif; gifB.title = "GIFs"; gifB.setAttribute("aria-label", "Send a GIF");
+foot.insertBefore(stkB, ta); foot.insertBefore(gifB, ta);
+var recBar = el("div", "gcRec", foot), rcDel = el("button", "gcRb del", recBar), rcMid = el("div", "gcRm", recBar), rcOk = el("button", "gcRb ok", recBar);
+rcDel.type = rcOk.type = "button"; rcDel.innerHTML = IC.trash; rcDel.title = "Delete the recording"; rcDel.setAttribute("aria-label", "Delete the recording");
 
 function toastMsg(t) { toast.textContent = t; toast.style.display = "block"; clearTimeout(toast._t); toast._t = setTimeout(function () { toast.style.display = "none"; }, 3200); }
 function err(t) { errBox.textContent = t || ""; }
@@ -303,6 +348,7 @@ function lightbox(it) {
 function fileEl(m) {
   var f = m.f;
   if (f.pending) { var p = el("div", "gcFile"); el("span", "ic", p, fIcon(f)); var q = el("span", "", p); el("span", "fn", q, f.fn); el("span", "sz", q, "Uploading…"); return p; }
+  if (isVoice(f)) return voiceEl(m);
   if (isImage(f)) { var im = imgEl(f, 480, "gcImg"); im.style.cursor = "pointer"; im.onclick = function (e) { e.stopPropagation(); lightbox(m); }; return im; }
   var c = el("div", "gcFile"); c.style.cursor = "pointer"; el("span", "ic", c, fIcon(f)); var w = el("span", "", c); el("span", "fn", w, f.fn); el("span", "sz", w, sizeTxt(f.size) + " · tap to open");
   c.onclick = function (e) { e.stopPropagation(); lightbox(m); }; return c;
@@ -371,6 +417,7 @@ function askDelete(m, done, fail) {
 /* ---------- reactions ---------- */
 var RX_EMOJI = ["\u2764\uFE0F", "\uD83D\uDE02", "\uD83D\uDE2E", "\uD83D\uDE22", "\uD83D\uDC4D", "\uD83D\uDD25", "\uD83E\uDD70", "\uD83C\uDF89"];   // the same list is in Code-chat.gs
 var rx = {}, rvSeen = -1, rxT = 0;
+var rxNm = {};   // short code -> name of the person who reacted (sent by the server with the reactions)
 function fillRx(c, mid) {   // one small badge on the bottom edge of the bubble (emojis + how many)
   c.innerHTML = ""; var o = rx[mid] || {}, me = ownK(), es = Object.keys(o).filter(function (e) { return o[e] && o[e].length; }).sort(function (a, b) { return o[b].length - o[a].length; });
   if (c.parentNode) c.parentNode.classList.toggle("hasrx", es.length > 0);
@@ -385,7 +432,7 @@ function refreshRx() {   // read the reactions of the messages on screen (a mome
   clearTimeout(rxT); rxT = setTimeout(function () {
     var mids = [].map.call(list.querySelectorAll(".gcR[data-mid]"), function (x) { return x.dataset.mid; }).slice(-150); if (!mids.length) return;
     api({ gcreact: mids.join(",") }).then(function (r) {
-      if (!r || !r.ok) return; if (r.rv !== undefined) rvSeen = r.rv;
+      if (!r || !r.ok) return; if (r.rv !== undefined) rvSeen = r.rv; if (r.nm) Object.keys(r.nm).forEach(function (k) { rxNm[k] = r.nm[k]; });
       mids.forEach(function (mid) { if (r.r && r.r[mid]) rx[mid] = r.r[mid]; else delete rx[mid]; paintRx(mid); });
     }).catch(function () {});
   }, 250);
@@ -397,7 +444,7 @@ function react(mid, e) {
   paintRx(mid);
   var id = myId();
   post({ action: "gchat_react", mid: mid, emoji: e, dev: dev, id: id, tok: id ? (tokOf(id) || "") : "" }).then(function (x) {
-    if (x && x.ok) { rx[mid] = x.r || {}; if (x.rv !== undefined) rvSeen = x.rv; paintRx(mid); }
+    if (x && x.ok) { rx[mid] = x.r || {}; if (x.rv !== undefined) rvSeen = x.rv; if (x.nm) Object.keys(x.nm).forEach(function (k) { rxNm[k] = x.nm[k]; }); paintRx(mid); }
     else { err(x && x.error === "auth" ? ERR.auth : "Could not react."); refreshRx(); }
   }).catch(function () { err("No internet?"); refreshRx(); });
 }
@@ -409,11 +456,64 @@ function openPop(m, btn) {
   var p = document.createElement("div"); p.id = "gcPop"; p.className = "gcPop"; p.__b = btn;
   var er = el("div", "gcPe", p), me = ownK(), cur0 = Object.keys(rx[m.mid] || {}).filter(function (e) { return (rx[m.mid][e] || []).indexOf(me) >= 0; })[0];
   RX_EMOJI.forEach(function (e) { var b = el("button", e === cur0 ? "on" : "", er, e); b.type = "button"; b.onclick = function () { closePop(); react(m.mid, e); }; });
+  var mr = el("button", "gcMore", er, "More"); mr.type = "button"; mr.title = "All emoji"; mr.onclick = function (ev) { ev.stopPropagation(); openPicker(m, p, btn); };
   document.body.appendChild(p);
   var r = btn.getBoundingClientRect(), w = p.offsetWidth, h = p.offsetHeight, L = Math.max(8, Math.min(innerWidth - w - 8, r.left + r.width / 2 - w / 2)), T = r.bottom + 6;
   if (T + h > innerHeight - 8) T = Math.max(8, r.top - h - 6);
   p.style.left = L + "px"; p.style.top = T + "px";
   document.addEventListener("pointerdown", popAway, true);
+}
+/* ---------- every emoji: the "More" button of the reaction popup. Type to search (English or Bangla); a typed or pasted emoji works too ---------- */
+css.textContent += '.gcPop.gcBig{width:min(330px,calc(100vw - 16px));padding:8px!important}.gcPe button.gcMore{width:auto;padding:0 12px;border-radius:999px;background:#ffe3ef;font:700 13px system-ui,sans-serif;color:inherit}.gcPk input{width:100%;box-sizing:border-box;margin:0 0 6px;padding:8px 10px;border:2px solid #ffb3d1;border-radius:12px;font:16px system-ui,sans-serif;background:var(--bg,#fff);color:var(--text,#333)}.gcPk .gct{display:flex;gap:4px;margin:0 0 6px;padding:0 0 7px;border-bottom:2px solid color-mix(in srgb,var(--accent,#ff9fc4) 35%,transparent)}.gcPk .gct button{flex:1;min-width:0;height:34px;border:2px solid color-mix(in srgb,var(--accent,#ff9fc4) 40%,var(--panel,#fff));border-radius:10px;background:var(--panel,#fff);font-size:17px;padding:0;cursor:pointer}.gcPk .gct button.on{background:color-mix(in srgb,var(--accent,#ff9fc4) 38%,var(--panel,#fff));border-color:var(--accent,#ff9fc4);box-shadow:0 2px 0 var(--accent,#ff9fc4)}.gcPk .gct button:not(.on):hover{background:color-mix(in srgb,var(--accent,#ff9fc4) 14%,var(--panel,#fff))}.gcPk .gcEg{display:grid;grid-template-columns:repeat(8,1fr);gap:1px;padding:4px;box-sizing:border-box;border:2px solid color-mix(in srgb,var(--accent,#ff9fc4) 30%,var(--panel,#fff));border-radius:12px;background:color-mix(in srgb,var(--accent,#ff9fc4) 7%,var(--panel,#fff));height:min(32vh,216px);overflow-y:auto;overscroll-behavior:contain;align-content:start}.gcPk .gcEg button{height:34px;border:0;border-radius:8px;background:transparent;font-size:22px;padding:0;cursor:pointer}.gcPk .gcEg button:hover,.gcPk .gcEg button:active{background:#ffe3ef}.gcPk .gcEn{grid-column:1/-1;padding:14px 6px;text-align:center;font-size:13px;opacity:.7}';
+var emoP = null;
+function loadEmo() {
+  if (window.__EMO) return Promise.resolve(window.__EMO);
+  if (emoP) return emoP;
+  emoP = new Promise(function (res, rej) {
+    var sc = document.createElement("script"); sc.src = (CHAT_SRC || "chat.js").replace(/[^\/?#]*\.js/, "emoji-data.js");
+    sc.onload = function () { if (window.__EMO) res(window.__EMO); else { emoP = null; rej(); } }; sc.onerror = function () { emoP = null; rej(); }; document.head.appendChild(sc);
+  });
+  return emoP;
+}
+function recentEmo() { try { var a = JSON.parse(LS("gcEmoRecent") || "[]"); return Array.isArray(a) ? a.slice(0, 24) : []; } catch (e) { return []; } }
+function pushEmo(e) { try { var a = recentEmo().filter(function (x) { return x !== e; }); a.unshift(e); LS("gcEmoRecent", JSON.stringify(a.slice(0, 24))); } catch (x) {} }
+function placePop(p, btn) {
+  var r = btn.getBoundingClientRect(), w = p.offsetWidth, h = p.offsetHeight, L = Math.max(8, Math.min(innerWidth - w - 8, r.left + r.width / 2 - w / 2)), T = r.bottom + 6;
+  if (T + h > innerHeight - 8) T = Math.max(8, r.top - h - 6);
+  p.style.left = L + "px"; p.style.top = T + "px";
+}
+function openPicker(m, p, btn) {
+  p.innerHTML = ""; p.classList.add("gcBig");
+  var box = el("div", "gcPk", p), si = el("input", "", box), tabs = el("div", "gct", box), grid = el("div", "gcEg", box), data = null, tab = recentEmo().length ? 0 : 1, tb = [];
+  si.type = "text"; si.placeholder = "Search emoji (heart, laugh, \u09B9\u09BE\u09B8\u09BF)"; si.autocomplete = "off"; si.setAttribute("aria-label", "Search emoji");
+  var icons = ["\uD83D\uDD58", "\uD83D\uDE00", "\uD83D\uDC4B", "\uD83D\uDC3B", "\uD83C\uDF54", "\u2708\uFE0F", "\u26BD", "\uD83D\uDCA1", "\u2764\uFE0F", "\uD83C\uDFF3\uFE0F"], names = ["Recent", "Smileys", "People", "Animals", "Food", "Travel", "Activities", "Objects", "Symbols", "Flags"];
+  function pick(e) { closePop(); pushEmo(e); react(m.mid, e); }
+  function add(fr, e, t) { var b = el("button", "", fr, e); b.type = "button"; if (t) b.title = t; b.onclick = function () { pick(e); }; }
+  function draw() {
+    var raw = si.value.trim(), q = raw.toLowerCase(), fr = document.createDocumentFragment(), n = 0;
+    tb.forEach(function (t, i) { t.classList.toggle("on", !q && i === tab); });
+    grid.innerHTML = ""; grid.scrollTop = 0;
+    var typed = false; try { typed = raw.length > 0 && raw.length <= 24 && /[\p{Extended_Pictographic}\p{Regional_Indicator}]/u.test(raw) && !/[A-Za-z0-9\s]/.test(raw); } catch (x) {}
+    if (typed) { add(fr, raw, "Use this emoji"); n++; }
+    if (!data) { if (!n) el("div", "gcEn", fr, "Loading emoji\u2026"); grid.appendChild(fr); return; }
+    if (q) {
+      var tk = q.split(/\s+/);
+      var best = [], rest = [];   // the ones whose NAME has the word first, then the ones that only have it as a tag
+      for (var i = 0; i < data.e.length; i++) { var w = data.e[i][2], ok = true; for (var j = 0; j < tk.length; j++) if (w.indexOf(tk[j]) < 0) { ok = false; break; } if (!ok) continue; var nm0 = w.split("|")[0], inName = true; for (var j2 = 0; j2 < tk.length; j2++) if (nm0.indexOf(tk[j2]) < 0) { inName = false; break; } (inName ? best : rest).push(data.e[i]); }
+      best.concat(rest).slice(0, 160).forEach(function (en) { add(fr, en[1], en[2].split("|")[0]); n++; });
+      if (!n) el("div", "gcEn", fr, "No emoji found. Try another word.");
+    } else if (tab === 0) {
+      var rc = recentEmo(); rc.forEach(function (e) { add(fr, e, ""); n++; }); if (!n) el("div", "gcEn", fr, "Nothing here yet: the emoji you use will appear here.");
+    } else {
+      for (var k = 0; k < data.e.length; k++) if (data.e[k][0] === tab - 1) add(fr, data.e[k][1], data.e[k][2].split("|")[0]);
+    }
+    grid.appendChild(fr);
+  }
+  icons.forEach(function (ic, i) { var b = el("button", "", tabs, ic); b.type = "button"; b.title = names[i]; b.setAttribute("aria-label", names[i]); b.onclick = function () { tab = i; si.value = ""; draw(); }; tb.push(b); });
+  si.oninput = draw;
+  si.onkeydown = function (e) { if (e.key === "Enter") { e.preventDefault(); var f = grid.querySelector("button"); if (f) f.click(); } else if (e.key === "Escape") closePop(); };
+  draw(); placePop(p, btn); if (!(window.matchMedia && matchMedia("(pointer:coarse)").matches)) si.focus();
+  loadEmo().then(function (d) { data = d; if (document.getElementById("gcPop") === p) draw(); }).catch(function () { grid.innerHTML = ""; el("div", "gcEn", grid, "Could not load the emoji list (is emoji-data.js uploaded next to chat.js?)."); });
 }
 /* ---------- who reacted: tap the little badge under a message ---------- */
 css.textContent += '.gcWho{width:min(290px,calc(100vw - 16px));padding:8px 6px!important;border-radius:18px!important}.gcWho .gwt{display:flex;gap:6px;padding:0 4px 6px;overflow-x:auto}.gcWho .gwt button{flex:0 0 auto;margin:0;padding:4px 10px;border:2px solid #ffd1e3;border-radius:999px;background:#fff;color:inherit;font:700 13px system-ui,sans-serif;cursor:pointer}.gcWho .gwt button.on{background:#ffe3ef;border-color:#ff9fc4}.gcWho .gwb{max-height:min(46vh,300px);overflow-y:auto}.gcWho .gwr{display:flex;align-items:center;gap:9px;padding:6px 6px;border-radius:12px}.gcWho .gwr.me{cursor:pointer}.gcWho .gwr.me:active{background:#ffe3ef}.gcWho .gwn{flex:1;min-width:0;font:600 14px system-ui,sans-serif;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.gcWho .gwn small{display:block;font-weight:400;font-size:11px;opacity:.65}.gcWho .gwe{font-size:20px;line-height:1}';
@@ -434,8 +534,8 @@ function openWho(mid, btn) {
       var mineR = r.k === me, mm = names[r.k], nm, rw = el("div", "gwr" + (mineR ? " me" : ""), body);
       if (mineR) { nm = "You"; avEl(rw, "You", me, null, 0, 34, myId() || ""); }
       else if (dm) { nm = (conv(cur) && conv(cur).name) || "Friend"; avEl(rw, nm, "p" + cur, null, 0, 34, cur); }
-      else if (mm) { nm = mm.name || "Guest"; avEl(rw, nm, mm.k, mm.mid, mm.reg, 34, ""); }
-      else { nm = "Someone"; avEl(rw, "?", r.k, null, 0, 34, ""); }
+      else if (mm) { nm = rxNm[r.k] || mm.name || "Guest"; avEl(rw, nm, mm.k, mm.mid, mm.reg, 34, ""); }
+      else { nm = rxNm[r.k] || "Someone"; avEl(rw, nm === "Someone" ? "?" : nm, r.k, null, 0, 34, ""); }
       var w = el("span", "gwn", rw, nm); if (mineR) el("small", "", w, "Tap to remove");
       el("span", "gwe", rw, r.e);
       if (mineR) rw.onclick = function () { closePop(); react(mid, r.e); };
@@ -450,6 +550,11 @@ function openWho(mid, btn) {
   document.addEventListener("pointerdown", popAway, true);
 }
 /* ---------- files from the website's Notes, sent as a small card (nothing is uploaded) ---------- */
+function gifRef(t) {   // a GIF / sticker message is "[[gif:https://static.klipy.com/...|g]]" (g = GIF, s = sticker); only KLIPY addresses are shown, so nobody can plant other pictures in the chat
+  var x = /^\[\[gif:(https:\/\/[^|\]\s]{8,600})\|([gs])\]\]$/.exec(String(t || "").trim()); if (!x) return null;
+  var h = (/^https:\/\/([^\/?#:@]+)/.exec(x[1]) || [])[1] || ""; if (!/(^|\.)klipy\.com$/i.test(h)) return null;
+  return { url: x[1], st: x[2] === "s" };
+}
 function noteRef(t) { var x = /^\[\[note:([^|\]]+)\|([^\]]*)\|([df])\]\]$/.exec(String(t || "").trim()); return x ? { id: x[1], name: x[2], folder: x[3] === "d" } : null; }
 function noteCard(ref, parent) {
   var c = el("div", "gcNote", parent); el("span", "ic", c, ref.folder ? "\uD83D\uDCC1" : "\uD83D\uDCD6"); var w = el("span", "", c); el("span", "fn", w, ref.name || "Notes"); el("span", "sz", w, "from Notes \u00B7 tap to open");
@@ -531,7 +636,7 @@ function fpDone() {
   if (!picked.length) { fpClose(); return; }
   var its = picked.map(function (x) {
     var m = { mid: x.mid, f: x.f, t: x.t, name: x.name, out: x.out, text: "" };
-    return { mid: x.mid || x.f.fid, name: (isMine(m) || x.out) ? "yourself" : (x.name || "Guest"), snip: clean1("\uD83D\uDCCE " + x.f.fn, 60), m: m, cur: cur };
+    return { mid: x.mid || x.f.fid, name: (isMine(m) || x.out) ? "yourself" : (x.name || "Guest"), snip: clean1("\uD83D\uDCCE " + fLbl(x.f), 60), m: m, cur: cur };
   });
   var base = (replyTo && replyTo.cur === cur && isFileMsg(replyTo.m)) ? replyTo : null;
   if (base) {   // files already chosen stay; the new ones are added
@@ -553,7 +658,7 @@ function parseHdr(text) {
   while ((x = /^\[\[(re|ai):([^\]]*)\]\]\n?/.exec(b))) { var p = x[2].split("|"); if (x[1] === "re") re = { mid: p[0], name: p[1] || "", snip: p.slice(2).join("|") }; else ai = { model: p[0], asker: p[1] || "" }; b = b.slice(x[0].length); }
   return { re: re, ai: ai, body: b };
 }
-function snipOf(m) { if (m.f) return "\uD83D\uDCCE " + m.f.fn; var b = parseHdr(m.text).body, nr = noteRef(b); return nr ? "\uD83D\uDCDA " + nr.name : b; }
+function snipOf(m) { if (m.f) return "\uD83D\uDCCE " + fLbl(m.f); var b = parseHdr(m.text).body, nr = noteRef(b); var gr = gifRef(b); return nr ? "\uD83D\uDCDA " + nr.name : gr ? (gr.st ? "Sticker" : "GIF") : b; }
 var replyTo = null, replyBar = document.createElement("div"); replyBar.className = "gcRp hidden"; thr.insertBefore(replyBar, foot);
 function paintReply() {
   replyBar.classList.toggle("hidden", !replyTo); replyBar.innerHTML = ""; if (!replyTo) return;
@@ -593,6 +698,7 @@ async function ctxFile(m) {   // what the replied-to message is: text, a chat fi
     if (!/^image\/(jpeg|png|webp|gif)$|^application\/pdf$/.test(mime)) return { note: "(the file \"" + m.f.fn + "\" is a type I cannot read: " + (mime || "unknown") + ")" };
     var u = await viaScript(m.f), buf = await (await fetch(u)).arrayBuffer(); if (!buf || !buf.byteLength) throw new Error("the file downloaded as 0 bytes"); return { img: { mime: mime, data: abToB64(buf) }, note: "The attached file: \"" + m.f.fn + "\"." };
   }
+  if (gifRef(body)) return { note: "(a GIF or sticker picture)" };
   var nr = noteRef(body);
   if (nr) {
     if (!nr.folder && window.__lib && window.__lib.pathOf && window.__nvBytes) { var p = window.__lib.pathOf(nr.id); if (p) { try { var o = await window.__nvBytes(p); if (o && typeof o.data !== "string" && o.data && o.data.data) o = { mime: o.mime, data: o.data.data }; return { img: o, note: "The Notes file \"" + nr.name + "\"." }; } catch (e) {} } }
@@ -618,7 +724,7 @@ async function askAi(ai, ctx) {
   var id = myId(), asker = clean1((typeof STUDENTS !== "undefined" && STUDENTS[id]) || (id ? "ID " + id : guestName()), 30), ph = rowFor({ name: "", text: "[[ai:" + clean1(ai.label, 40) + "|" + asker + "]]\n\uD83E\uDDF8 thinking\u2026" }, true); list.appendChild(ph); list.scrollTop = list.scrollHeight;
   try {
     var parts = ["You are Teddy, a friendly teddy bear study buddy answering inside a class group chat (2nd-year CSE). Answer clearly and not too long, as plain text (code in ``` blocks is fine, no headings or tables). LANGUAGE RULE: reply in the language of the student's LAST message; English message = English reply; use Bangla or Banglish only when the last message is Bangla or Banglish. Never switch language on your own. If an attached image or file contains a table, calendar or schedule, read it carefully row by row and quote the exact dates or values you find; only say you cannot find something after checking properly, and never invent a date. Today is " + new Date().toDateString() + "."];
-    var recent = curMsgs().slice(-AI_RECENT).map(function (m) { var b = parseHdr(m.text).body; return (m.out || isMine(m) ? "Student" : (m.name || "Guest")) + ": " + (m.f ? "[file " + m.f.fn + "] " : "") + (noteRef(b) ? "[Notes file]" : b.slice(0, 300)); }).join("\n");
+    var recent = curMsgs().slice(-AI_RECENT).map(function (m) { var b = parseHdr(m.text).body; return (m.out || isMine(m) ? "Student" : (m.name || "Guest")) + ": " + (m.f ? "[file " + m.f.fn + "] " : "") + (noteRef(b) ? "[Notes file]" : gifRef(b) ? "[GIF]" : b.slice(0, 300)); }).join("\n");
     if (recent) parts.push("Recent chat:\n" + recent);
     var images = [];
     var items = ctxItems(ctx), imgBytes = 0;
@@ -671,6 +777,12 @@ ta.addEventListener("keydown", function (e) {
   else if (e.key === "Enter" || e.key === "Tab") { e.preventDefault(); e.stopImmediatePropagation(); pickSg(sgItems[sgIdx]); }
   else if (e.key === "Escape") { e.stopImmediatePropagation(); hideSg(); }
 }, true);
+function gifImg(g, t) {
+  t.classList.remove("mdia"); t.classList.add("gcGifT"); if (g.st) t.classList.add("stk");
+  var nb = nearBottom(), im = el("img", "gcGi", t); im.alt = g.st ? "Sticker" : "GIF"; im.loading = "lazy"; im.referrerPolicy = "no-referrer"; im.src = g.url;
+  im.onload = function () { if (nb) list.scrollTop = list.scrollHeight; };
+  im.onerror = function () { t.classList.remove("gcGifT", "stk"); im.remove(); t.textContent = g.st ? "(sticker not available)" : "(GIF not available)"; };
+}
 function rowFor(m, pending) {
   var me = isMine(m) || pending || !!m.out, r = el("div", "gcR" + (me ? " me" : "") + (pending ? " pend" : ""));
   if (m.mid) r.dataset.mid = m.mid;
@@ -684,7 +796,7 @@ function rowFor(m, pending) {
     qb.onclick = function (e) { e.stopPropagation(); var tg = list.querySelector('.gcR[data-mid="' + hd.re.mid + '"]'); if (tg) { tg.scrollIntoView({ block: "center", behavior: "smooth" }); tg.classList.add("flash"); setTimeout(function () { tg.classList.remove("flash"); }, 1500); } else toastMsg("That message is not here any more."); };
   }
   if (m.f) { t.classList.add("mdia"); t.appendChild(fileEl(m)); }
-  var nref = body && noteRef(body); if (nref) { noteCard(nref, t); t.classList.remove("mdia"); } else if (body) { if (m.f) t.classList.remove("mdia"); if (renderText(body, t)) { t.classList.add("blk"); box.classList.add("wide"); } }
+  var nref = body && noteRef(body), gref = !nref && body && gifRef(body); if (nref) { noteCard(nref, t); t.classList.remove("mdia"); } else if (gref) { gifImg(gref, t); } else if (body) { if (m.f) t.classList.remove("mdia"); if (renderText(body, t)) { t.classList.add("blk"); box.classList.add("wide"); } }
   var s = el("div", "gcS", box, pending ? "Sending…" : when(m.t));
   if (!pending && m.mid) {
     fillRx(el("div", "gcRx", t), m.mid);   // the reactions under the message
@@ -717,7 +829,7 @@ function add(arr, older) {   // returns how many are really new (from other peop
   if (msgs.length > 400) { msgs = msgs.slice(-400); }
   return n;
 }
-function oneLine(m) { var bd = parseHdr(m.text).body, nr = !m.f && noteRef(bd); return nr ? "\uD83D\uDCDA " + nr.name : m.f ? "📎 " + m.f.fn : String(bd || "").replace(/\s+/g, " ").slice(0, 70); }
+function oneLine(m) { var bd = parseHdr(m.text).body, nr = !m.f && noteRef(bd), gr = !m.f && gifRef(bd); if (gr) return gr.st ? "Sticker" : "GIF"; return nr ? "\uD83D\uDCDA " + nr.name : m.f ? "📎 " + fLbl(m.f) : String(bd || "").replace(/\s+/g, " ").slice(0, 70); }
 function gUnread() { return msgs.filter(function (m) { return m.t > seen && !isMine(m); }).length; }
 function viewing(h) { return isOpen && view === "thread" && cur === h && !showMedia; }
 function dmUnread(id) { var c = dmc[id]; if (!c || viewing(id)) return 0; var s0 = dmSeen[id] || 0; return c.msgs.filter(function (m) { return !m.out && m.t > s0; }).length; }
@@ -879,8 +991,9 @@ function updateHead() {
   else if (th) htS.textContent = "Private chat";
   else htS.textContent = "Group and private chats";
 }
-function showList() { view = "list"; showMedia = false; thr.style.display = "none"; inbox.style.display = "block"; err(""); updateHead(); renderInbox(); paintBadges(); }
+function showList() { recCancel(); view = "list"; showMedia = false; thr.style.display = "none"; inbox.style.display = "block"; err(""); updateHead(); renderInbox(); paintBadges(); }
 function showThread(h) {
+  if (vrec && vrec.chat !== h) recCancel();
   if (h === "g") pinGroup();
   cur = h; view = "thread"; showMedia = false; inbox.style.display = "none"; thr.style.display = "flex"; media.style.display = "none"; list.style.display = foot.style.display = ""; who.style.display = "none"; err("");
   updateHead(); renderAll(); list.scrollTop = list.scrollHeight; markSeen();
@@ -1018,6 +1131,211 @@ function sendFile(file) {
 function sendFiles(fl) { Array.prototype.forEach.call(fl || [], sendFile); }
 attB.onclick = function (e) { e.stopPropagation(); openAtt(); };
 fileIn.onchange = function () { sendFiles(fileIn.files); fileIn.value = ""; };
+
+/* ---------- voice messages: record on the phone, listen, send as a small audio file (about 3 KB per second) ---------- */
+var VMAX = 120, vrec = null, vNow = null, vUrl = {}, vPk = {};
+function fmtT(n) { n = Math.max(0, Math.round(n)); return Math.floor(n / 60) + ":" + ("0" + (n % 60)).slice(-2); }
+function isVoice(f) { return !!f && /^voice_\d+s_[\w-]+\.(webm|m4a|ogg)$/.test(f.fn || ""); }   // recognised by the file name, so it still plays if the server saved it as a generic file
+function vMime(f) { var n = f.fn || ""; return /\.m4a$/.test(n) ? "audio/mp4" : /\.ogg$/.test(n) ? "audio/ogg" : "audio/webm"; }
+function fLbl(f) { return isVoice(f) ? "Voice message" : f.fn; }
+function pickMime() { var c = ["audio/webm;codecs=opus", "audio/mp4", "audio/webm", "audio/ogg;codecs=opus"]; if (window.MediaRecorder && MediaRecorder.isTypeSupported) for (var i = 0; i < c.length; i++) if (MediaRecorder.isTypeSupported(c[i])) return c[i]; return ""; }
+function seekable(a) {   // Chrome writes recordings without their length: ask for the far end once so it measures the file, then go back. a.__ready resolves when that is finished, and playback must wait for it (otherwise the jump to the end kills the playback)
+  a.__ready = new Promise(function (res) {
+    function fix() {
+      if (a.duration === Infinity || isNaN(a.duration)) {
+        a.__fix = 1; var done = function () { a.removeEventListener("timeupdate", done); a.__fix = 0; var t = a.__seek; a.__seek = null; try { a.currentTime = t != null ? t : 0; } catch (e) {} res(); };
+        a.addEventListener("timeupdate", done); try { a.currentTime = 1e101; } catch (e) { a.__fix = 0; res(); }
+      } else res();
+    }
+    if (a.readyState >= 1) fix(); else a.addEventListener("loadedmetadata", fix, { once: true });
+    setTimeout(res, 3000);   // never block playback for long
+  });
+}
+function playWhenReady(a) { return (a.__ready || Promise.resolve()).then(function () { return a.play(); }).catch(function () {}); }
+function binPeaks(arr, n) {   // squeeze the levels measured while recording into n bars (0..1)
+  if (!arr || arr.length < 2) return null;
+  var out = [], mx = 0, per = arr.length / n;
+  for (var i = 0; i < n; i++) { var a = Math.floor(i * per), b = Math.max(a + 1, Math.floor((i + 1) * per)), m = 0; for (var j = a; j < b && j < arr.length; j++) if (arr[j] > m) m = arr[j]; out.push(m); if (m > mx) mx = m; }
+  mx = Math.max(mx, 0.15);   // a silent recording stays flat instead of being blown up
+  return out.map(function (x) { return Math.min(1, x / mx); });
+}
+function peaksOf(blob, n) {   // real waveform of a received voice message: decode it and measure the loudness of each slice
+  var AC = window.AudioContext || window.webkitAudioContext; if (!AC || !blob.arrayBuffer) return Promise.resolve(null);
+  var c; try { c = new AC(); } catch (e) { return Promise.resolve(null); }
+  return blob.arrayBuffer().then(function (buf) {
+    return new Promise(function (ok, no) { var r = c.decodeAudioData(buf, ok, no); if (r && r.then) r.then(ok, no); });
+  }).then(function (ab) {
+    var d = ab.getChannelData(0), per = Math.max(1, Math.floor(d.length / n)), out = [], mx = 1e-6;
+    for (var i = 0; i < n; i++) { var sum = 0, cnt = 0; for (var j = i * per; j < (i + 1) * per && j < d.length; j += 4) { sum += d[j] * d[j]; cnt++; } var r = Math.sqrt(sum / Math.max(1, cnt)); out.push(r); if (r > mx) mx = r; }
+    return out.map(function (x) { return Math.sqrt(x / mx); });
+  }).catch(function () { return null; }).then(function (r) { try { var p = c.close(); if (p && p.catch) p.catch(function () {}); } catch (e) {} return r; });
+}
+function closeCtx(v) { var c = v && v.ctx; if (!c) return; v.ctx = null; try { if (c.state !== "closed") { var p = c.close(); if (p && p.catch) p.catch(function () {}); } } catch (e) {} }
+function recFree(v) {
+  clearInterval(v.tick); clearTimeout(v.mt2);
+  try { if (v.mr && v.mr.state !== "inactive") { v.mr.onstop = null; v.mr.stop(); } } catch (e) {}
+  try { v.stream && v.stream.getTracks().forEach(function (t) { t.stop(); }); } catch (e) {}
+  closeCtx(v);
+  try { v.aud && v.aud.pause(); } catch (e) {}
+}
+function recCancel() { var v = vrec; if (!v) return; vrec = null; recFree(v); if (v.url) URL.revokeObjectURL(v.url); foot.classList.remove("rec"); }
+function recUi(state) {
+  var v = vrec; if (!v) return; v.state = state; rcMid.innerHTML = "";
+  if (state === "rec") {
+    el("span", "gcRd", rcMid); v.tEl = el("span", "gcRt", rcMid, "0:00"); var l = el("div", "gcRl", rcMid); v.lv = []; v.hist = [];
+    for (var i = 0; i < 26; i++) { v.lv.push(el("i", "", l)); v.hist.push(0); }
+    rcOk.innerHTML = IC.stop; rcOk.title = "Stop recording"; rcOk.setAttribute("aria-label", "Stop recording");
+  } else {
+    var pb = el("button", "gcVp", rcMid); pb.type = "button"; pb.innerHTML = IC.play; pb.setAttribute("aria-label", "Listen before sending");
+    var wv = el("div", "gcVw", rcMid), bars = [], h = hash(String(v.t0));
+    var rp = binPeaks(v.pk, 28); for (var k = 0; k < 28; k++) { var b = el("i", "", wv); b.style.height = rp ? (12 + rp[k] * 88) + "%" : (22 + Math.abs((h >>> (k % 24)) ^ (k * 37)) % 70) + "%"; bars.push(b); }
+    v.tEl = el("span", "gcRt", rcMid, fmtT(v.dur));
+    function ens() {
+      if (!v.aud) {
+        var a = v.aud = new Audio(v.url);
+        a.ontimeupdate = function () { if (a.__fix) return; var p = Math.min(1, a.currentTime / (v.dur || 1)), n = Math.round(p * bars.length); bars.forEach(function (x, j) { x.classList.toggle("on", j < n); }); v.tEl.textContent = fmtT(a.currentTime); };
+        a.onended = function () { pb.innerHTML = IC.play; bars.forEach(function (x) { x.classList.remove("on"); }); v.tEl.textContent = fmtT(v.dur); };
+        a.onpause = function () { pb.innerHTML = IC.play; }; a.onplay = function () { pb.innerHTML = IC.pause; };
+        seekable(a);
+      }
+      return v.aud;
+    }
+    function play(a) { if (vNow && vNow !== a) vNow.pause(); vNow = a; playWhenReady(a); }
+    pb.onclick = function (e) { e.stopPropagation(); var a = ens(); if (a.paused) play(a); else a.pause(); };
+    wv.onclick = function (e) { e.stopPropagation(); var a = ens(), r = wv.getBoundingClientRect(), t = Math.max(0, Math.min(1, (e.clientX - r.left) / r.width)) * (v.dur || 1); if (a.__fix) a.__seek = t; else { try { a.currentTime = t; } catch (x) {} } if (a.paused) play(a); };
+    rcOk.innerHTML = IC.send; rcOk.title = "Send the voice message"; rcOk.setAttribute("aria-label", "Send the voice message");
+  }
+}
+function recMeter(v) {
+  try {
+    var AC = window.AudioContext || window.webkitAudioContext; if (!AC) return;
+    v.pk = []; v.ctx = new AC(); var an = v.ctx.createAnalyser(); an.fftSize = 256; v.ctx.createMediaStreamSource(v.stream).connect(an); var d = new Uint8Array(an.fftSize);
+    (function loop() {
+      if (vrec !== v || v.state !== "rec") return;
+      an.getByteTimeDomainData(d); var sum = 0; for (var i = 0; i < d.length; i++) { var x = (d[i] - 128) / 128; sum += x * x; }
+      var lvl = Math.min(1, Math.sqrt(sum / d.length) * 5); v.pk.push(lvl); v.hist.push(lvl); v.hist.shift();
+      v.lv.forEach(function (b, j) { b.style.height = (12 + v.hist[j] * 88) + "%"; });
+      v.mt2 = setTimeout(loop, 90);
+    })();
+  } catch (e) {}
+}
+function recStart() {
+  if (vrec) return; err("");
+  if (!myId()) { err(ERR.needid); paintWho(true); return; }
+  if (!(navigator.mediaDevices && navigator.mediaDevices.getUserMedia && window.MediaRecorder)) { err("This browser cannot record voice messages."); return; }
+  navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: true, noiseSuppression: true } }).then(function (stream) {
+    var mt = pickMime(), mr;
+    try { mr = new MediaRecorder(stream, mt ? { mimeType: mt, audioBitsPerSecond: 24000 } : { audioBitsPerSecond: 24000 }); }
+    catch (e) { try { mr = new MediaRecorder(stream); } catch (e2) { stream.getTracks().forEach(function (t) { t.stop(); }); err("This browser cannot record voice messages."); return; } }
+    var v = vrec = { stream: stream, mr: mr, chunks: [], t0: Date.now(), dur: 0, state: "rec", mt: mr.mimeType || mt || "audio/webm", chat: cur };
+    mr.ondataavailable = function (e) { if (e.data && e.data.size) v.chunks.push(e.data); };
+    mr.onstop = function () {
+      if (vrec !== v) return;
+      if (!v.chunks.length) { recCancel(); err("Nothing was recorded. Check the microphone."); return; }
+      v.blob = new Blob(v.chunks, { type: v.mt }); v.url = URL.createObjectURL(v.blob); recUi("rev");
+    };
+    foot.classList.add("rec"); recUi("rec"); mr.start(250); recMeter(v);
+    v.tick = setInterval(function () { var t = (Date.now() - v.t0) / 1000; if (v.tEl && v.state === "rec") v.tEl.textContent = fmtT(t); if (t >= VMAX) recStop(); }, 200);
+  }).catch(function () { err("Allow the microphone for this site to send voice messages."); });
+}
+function recStop() {
+  var v = vrec; if (!v || v.state !== "rec") return;
+  v.dur = (Date.now() - v.t0) / 1000;
+  if (v.dur < 1) { recCancel(); toastMsg("Too short: hold on a little longer."); return; }
+  v.state = "stopping"; clearInterval(v.tick); clearTimeout(v.mt2);
+  try { v.mr.stop(); } catch (e) {}
+  try { v.stream.getTracks().forEach(function (t) { t.stop(); }); } catch (e) {}
+  closeCtx(v);
+}
+function recSend() {
+  var v = vrec; if (!v || v.state !== "rev" || !v.blob) return;
+  var base = (v.blob.type || v.mt || "audio/webm").split(";")[0], ext = /mp4|aac/.test(base) ? ".m4a" : /ogg/.test(base) ? ".ogg" : ".webm", d = new Date(), z = function (n) { return ("0" + n).slice(-2); };
+  var name = "voice_" + Math.max(1, Math.round(v.dur)) + "s_" + d.getFullYear() + z(d.getMonth() + 1) + z(d.getDate()) + "-" + z(d.getHours()) + z(d.getMinutes()) + z(d.getSeconds()) + ext, file;
+  try { file = new File([v.blob], name, { type: base }); } catch (e) { file = v.blob; file.name = name; }
+  recCancel(); sendFile(file);
+}
+micB.onclick = function (e) { e.stopPropagation(); recStart(); };
+rcDel.onclick = function (e) { e.stopPropagation(); recCancel(); };
+rcOk.onclick = function (e) { e.stopPropagation(); if (!vrec) return; if (vrec.state === "rec") recStop(); else recSend(); };
+imgB.onclick = function (e) { e.stopPropagation(); if (!myId()) { err(ERR.needid); paintWho(true); return; } imgIn.click(); };
+imgIn.onchange = function () { sendFiles(imgIn.files); imgIn.value = ""; };
+/* ---------- GIFs and stickers: KLIPY, searched through the Apps Script (the key stays there, answers are cached for everybody) ---------- */
+var gp = el("div", "gcGp hidden"); thr.insertBefore(gp, foot);
+var gpTop = el("div", "gcGpT", gp), gpIn = el("input", "gcGpQ", gpTop), gpX = el("button", "gcGpX", gpTop, "\u2715"), gpTb = el("div", "gcGpTabs", gp);
+var gpGrid = el("div", "gcGpG", gp); el("div", "gcGpF", gp, "Powered by KLIPY");
+var gpKind = "g", gpPage = 1, gpTok = 0, gpTimer = 0, gpMem = {}, gpTabB = {};
+gpIn.type = "search"; gpIn.autocomplete = "off"; gpIn.setAttribute("aria-label", "Search"); gpX.type = "button"; gpX.setAttribute("aria-label", "Close");
+[["s", "Stickers"], ["g", "GIFs"]].forEach(function (k) { var b = gpTabB[k[0]] = el("button", "", gpTb, k[1]); b.type = "button"; b.onclick = function (e) { e.stopPropagation(); gpKind = k[0]; gpPaint(); gpLoad(true); }; });
+function gpPaint() { gpTabB.g.classList.toggle("on", gpKind === "g"); gpTabB.s.classList.toggle("on", gpKind === "s"); gpGrid.classList.toggle("s", gpKind === "s"); gpIn.placeholder = gpKind === "s" ? "Search stickers\u2026" : "Search GIFs\u2026"; }
+function gpClose() { gp.classList.add("hidden"); clearTimeout(gpTimer); gpTok++; }
+function gpOpen(k) {
+  if (!gp.classList.contains("hidden") && gpKind === k) { gpClose(); return; }
+  gpKind = k; gp.classList.remove("hidden"); gpIn.value = ""; gpPaint(); gpLoad(true); try { gpIn.focus(); } catch (e) {}
+}
+function gpMsg(txt, retry) {
+  var d = el("div", "gcGpM", gpGrid, txt);
+  if (retry) { d.appendChild(document.createElement("br")); var b = el("button", "", d, "Try again"); b.type = "button"; b.onclick = function () { d.remove(); gpLoad(false); }; }
+  return d;
+}
+function gpLoad(fresh) {
+  clearTimeout(gpTimer);
+  if (fresh) { gpPage = 1; gpGrid.innerHTML = ""; }
+  var q = gpIn.value.replace(/\s+/g, " ").replace(/^ | $/g, "").toLowerCase().slice(0, 50), kind = gpKind, page = gpPage, key = kind + "|" + q + "|" + page, tok = ++gpTok, wait = null;
+  function show(r) {
+    if (tok !== gpTok) return; if (wait) wait.remove();
+    (r.m || []).forEach(function (it) {
+      var b = el("button", "gcGpI", gpGrid); b.type = "button"; b.title = it.t || ""; var im = el("img", "", b); im.loading = "lazy"; im.alt = it.t || ""; im.referrerPolicy = "no-referrer"; im.src = it.p || it.u;
+      b.onclick = function (e) { e.stopPropagation(); gpSend(it, kind); };
+    });
+    if (!gpGrid.children.length) gpMsg("Nothing found. Try another word.");
+    else if (r.more) { var d = el("div", "gcGpM", gpGrid), mb = el("button", "", d, "More"); mb.type = "button"; mb.onclick = function () { d.remove(); gpPage = page + 1; gpLoad(false); }; }
+  }
+  if (gpMem[key]) { show(gpMem[key]); return; }
+  wait = gpMsg("Loading\u2026");
+  api({ gcgif: kind, q: q, page: page }).then(function (r) {
+    if (tok !== gpTok) return;
+    if (r && r.ok) { if (Object.keys(gpMem).length > 80) gpMem = {}; gpMem[key] = r; show(r); return; }
+    wait.remove(); gpMsg(r && r.error === "nokey" ? "GIFs are not set up yet." : r && r.error === "busy" ? "Too many searches right now. Try again in a few minutes." : "Could not load. Try again.", !(r && r.error === "nokey"));
+  }).catch(function () { if (tok !== gpTok) return; wait.remove(); gpMsg("No internet?", true); });
+}
+function gpSend(it, kind) {
+  if (!it || !/^https:\/\/[^|\]\s]{8,600}$/.test(it.u || "")) return;
+  var keep = ta.value; ta.value = "[[gif:" + it.u + "|" + kind + "]]"; gpClose();
+  if (!gifRef(ta.value)) { ta.value = keep; toastMsg("That picture cannot be sent."); return; }
+  send(); ta.value = keep; grow();   // like the AI answers: the message goes, what you were typing stays
+}
+gpIn.oninput = function () { clearTimeout(gpTimer); gpTimer = setTimeout(function () { gpLoad(true); }, 500); };   // wait until you stop typing: fewer KLIPY calls
+gpIn.onkeydown = function (e) { e.stopPropagation(); if (e.key === "Enter") { e.preventDefault(); gpLoad(true); } else if (e.key === "Escape") gpClose(); };
+gpX.onclick = function (e) { e.stopPropagation(); gpClose(); };
+stkB.onclick = function (e) { e.stopPropagation(); gpOpen("s"); };
+gifB.onclick = function (e) { e.stopPropagation(); gpOpen("g"); };
+function voiceEl(m) {
+  var f = m.f, dur = +((/^voice_(\d+)s_/.exec(f.fn) || [])[1]) || 0, box = el("div", "gcVo");
+  var pb = el("button", "gcVp", box); pb.type = "button"; pb.innerHTML = IC.play; pb.setAttribute("aria-label", "Play the voice message");
+  var wv = el("div", "gcVw", box), bars = [], h = hash(f.fid || f.fn || "v");
+  for (var i = 0; i < 30; i++) { var b = el("i", "", wv); b.style.height = (22 + Math.abs((h >>> (i % 24)) ^ (i * 37)) % 70) + "%"; bars.push(b); }
+  var tm = el("span", "gcVt", box, fmtT(dur)), au = null, busy = false, ctl = { pause: function () { if (au) au.pause(); } };
+  function applyBars(p) { bars.forEach(function (x, k) { if (p[k] != null) x.style.height = (12 + p[k] * 88) + "%"; }); }
+  function paint(p) { var n = Math.round(p * bars.length); bars.forEach(function (x, k) { x.classList.toggle("on", k < n); }); }
+  function mk(u) {
+    au = new Audio(u);
+    au.ontimeupdate = function () { if (au.__fix) return; var d = dur || au.duration || 1; paint(Math.min(1, au.currentTime / d)); tm.textContent = fmtT(au.currentTime); };
+    au.onended = function () { paint(0); tm.textContent = fmtT(dur); if (vNow === ctl) vNow = null; };
+    au.onpause = function () { pb.innerHTML = IC.play; }; au.onplay = function () { pb.innerHTML = IC.pause; };
+    seekable(au); if (vPk[f.fid]) applyBars(vPk[f.fid]); return au;
+  }
+  function get() {
+    if (au) return Promise.resolve(au); if (vUrl[f.fid]) return Promise.resolve(mk(vUrl[f.fid]));
+    pb.classList.add("ld");
+    return viaScript(f).then(function (u) { return fetch(u); }).then(function (r) { return r.blob(); }).then(function (bl) {
+      var u2 = URL.createObjectURL(new Blob([bl], { type: vMime(f) })); vUrl[f.fid] = u2; pb.classList.remove("ld"); peaksOf(bl, bars.length).then(function (p) { if (p) { vPk[f.fid] = p; applyBars(p); } }); return mk(u2);
+    }, function (e) { pb.classList.remove("ld"); throw e; });
+  }
+  function go(a) { if (vNow && vNow !== ctl) vNow.pause(); vNow = ctl; playWhenReady(a); }
+  pb.onclick = function (e) { e.stopPropagation(); if (busy) return; busy = true; get().then(function (a) { busy = false; if (a.paused) go(a); else a.pause(); }).catch(function () { busy = false; pb.classList.remove("ld"); toastMsg("Could not load the voice message."); }); };
+  wv.onclick = function (e) { e.stopPropagation(); var r = wv.getBoundingClientRect(), p = Math.max(0, Math.min(1, (e.clientX - r.left) / r.width)); get().then(function (a) { var d = dur || a.duration; if (d && isFinite(d)) { if (a.__fix) a.__seek = p * d; else { try { a.currentTime = p * d; } catch (x) {} } } if (a.paused) go(a); }).catch(function () {}); };
+  return box;
+}
 ta.addEventListener("paste", function (e) { var fl = e.clipboardData && e.clipboardData.files; if (fl && fl.length) { e.preventDefault(); sendFiles(fl); } });
 panel.addEventListener("dragover", function (e) { if (e.dataTransfer && e.dataTransfer.types && Array.prototype.indexOf.call(e.dataTransfer.types, "Files") >= 0) e.preventDefault(); });
 panel.addEventListener("drop", function (e) { if (e.dataTransfer && e.dataTransfer.files && e.dataTransfer.files.length) { e.preventDefault(); sendFiles(e.dataTransfer.files); } });
@@ -1114,7 +1432,7 @@ function open() {
   idle = 0; poll();
   if (!(window.matchMedia && matchMedia("(pointer:coarse)").matches)) setTimeout(function () { ta.focus(); }, 40);
 }
-function close() { isOpen = false; panel.style.display = "none"; tell(); refreshStack(); placeStack(); paintBadges(); schedule(); }
+function close() { recCancel(); isOpen = false; panel.style.display = "none"; tell(); refreshStack(); placeStack(); paintBadges(); schedule(); }
 closeB.onclick = close;
 document.addEventListener("keydown", function (e) { if (e.key === "Escape") { var lb = document.getElementById("gcLB"); if (lb) lb.remove(); else if (isOpen) close(); } });
 if (window.visualViewport) { visualViewport.addEventListener("resize", function () { if (isOpen) placePanel(); placeStack(); }); visualViewport.addEventListener("scroll", function () { if (zoomed()) { if (isOpen) placePanel(); placeStack(); } }); }
