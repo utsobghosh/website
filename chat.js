@@ -4,6 +4,7 @@
    - Everybody can write. A student ID is optional: with an ID the real name shows, without it "Guest ABCD". Sending FILES needs an ID.
    - Code in a message is coloured automatically (like the AI answers): ```fenced``` blocks, and lines that look like code. `inline` too.
    - 🖼 Media tab: every file ever sent, with who sent it.
+   - Hold a message = reactions + Reply / Forward / Copy / Save / Delete. Double tap (double click) = ❤️. On touch screens the round buttons beside messages are hidden.
    - Server half: Code-chat.gs. New messages are checked every 4 s while the chat is open, every 45 s while it is closed, never while the tab is hidden. */
 (function () {
 var CHAT_SRC = (document.currentScript && document.currentScript.src) || "";   // the emoji list file is fetched from the same folder, only when "More" is tapped
@@ -153,6 +154,24 @@ css2.textContent =
   ".gcPa{display:flex;gap:6px;flex-wrap:wrap;justify-content:center;margin-top:6px;padding-top:6px;border-top:1.5px dashed #ffd0e2}.gcPa:empty{display:none}" +
   ".gcPa button{padding:6px 12px;border-radius:999px;border:2px solid #ffb3d1;background:#fff;color:#5a2a40;font:700 13px system-ui,sans-serif;cursor:pointer}.gcPa button.x{color:#d32f2f;border-color:#ff9aa8}";
 document.head.appendChild(css2);
+// message action buttons: part of the message (inside its group, right under the bubble), always visible, black like before; React is accent coloured so it stands out
+var css2b = document.createElement("style");
+css2b.textContent =
+  "#gcPanel .gcR{margin:11px 0}" +
+  "#gcPanel .gcR .gcBox{text-align:left}#gcPanel .gcR.me .gcBox{text-align:right}" +
+  "#gcPanel .gcR .gcBox .gcSd{order:0;align-self:auto;margin:4px 3px 0;gap:5px;justify-content:flex-start}" +
+  "#gcPanel .gcR.me .gcBox .gcSd{justify-content:flex-end}" +
+  "#gcPanel .gcR .gcSb{position:relative;width:25px;height:25px;opacity:1;background:color-mix(in srgb,var(--accent,#c9307f) 62%,#3a3340);color:#fff;box-shadow:0 1px 3px rgba(0,0,0,.25)}" +
+  "#gcPanel .gcR .gcSb svg{width:14px;height:14px}" +
+  "#gcPanel .gcR .gcSb:hover,#gcPanel .gcR .gcSb:active{background:color-mix(in srgb,var(--accent,#c9307f) 82%,#3a3340);transform:scale(1.08)}" +
+  "#gcPanel .gcR .gcSb.x{background:color-mix(in srgb,#e0475b 70%,#3a3340);color:#fff}" +
+  "#gcPanel .gcR .gcSb.rx{width:29px;height:29px;background:var(--accent,#c9307f);color:#fff;box-shadow:0 0 0 2px #fff,0 2px 6px rgba(0,0,0,.35)}" +
+  "#gcPanel .gcR .gcSb.rx svg{width:17px;height:17px}" +
+  "#gcPanel .gcR .gcSb.rx:hover,#gcPanel .gcR .gcSb.rx:active{background:var(--accent,#c9307f);filter:brightness(1.12)}" +
+  "#gcPanel .gcSb.cp.ok{background:var(--accent,#c9307f)!important;color:#fff!important;transform:scale(1.12)}" +
+  "#gcPanel .gcTip{position:absolute;bottom:calc(100% + 6px);left:50%;transform:translateX(-50%);white-space:nowrap;padding:4px 10px;border-radius:999px;background:var(--accent,#c9307f);color:#fff;font:700 12px system-ui,sans-serif;box-shadow:0 2px 8px rgba(0,0,0,.3);pointer-events:none;z-index:20;animation:gcTipIn .15s ease-out}" +
+  "@keyframes gcTipIn{from{opacity:0;transform:translate(-50%,4px)}to{opacity:1;transform:translate(-50%,0)}}";
+document.head.appendChild(css2b);
 
 var css3 = document.createElement("style");
 css3.textContent =
@@ -175,6 +194,9 @@ css5.textContent = ".gcPop{border-color:var(--accent,#ff6fa8);background:var(--p
   "#gcPanel .gcMn{background:var(--panel,#fff);border-color:color-mix(in srgb,var(--accent,#ff6fa8) 55%,var(--panel,#fff));color:var(--text,#333)}#gcPanel .gcMn .mi{color:var(--text,#333)}#gcPanel .gcMn .mi.on,#gcPanel .gcMn .mi:active{background:color-mix(in srgb,var(--accent,#ff6fa8) 20%,var(--panel,#fff))}" +
   ".kwBox{border-color:color-mix(in srgb,var(--accent,#ff6fa8) 55%,var(--panel,#fff));background:var(--panel,#fff);color:var(--text,#333)}.kwRow button{border-color:var(--accent,#ff6fa8)}.kwNo{background:var(--panel,#fff);color:var(--text,#333)}.kwYes{background:var(--accent,#ff6fa8);color:#fff}";
 document.head.appendChild(css5);
+var css6 = document.createElement("style");
+css6.textContent = "#gcPanel .gcFw{font-size:11.5px;color:var(--muted,#888);margin:0 6px 2px;font-style:italic}#gcPanel .gcR.me .gcFw{text-align:right}#gcPanel .gcSec{padding:8px 6px 3px;font-size:12px;font-weight:700;color:var(--muted,#888)}#gcPanel .gcIbS{position:sticky;top:0;z-index:3;display:flex;align-items:center;position:sticky;margin:0 0 6px;padding:2px 0 6px;background:var(--panel,#fff)}#gcPanel .gcIbS .gcIbI{position:absolute;left:12px;font-size:13px;pointer-events:none}#gcPanel .gcIbS input{width:100%;box-sizing:border-box;padding:9px 12px 9px 34px;border-radius:999px;border:2px solid color-mix(in srgb,var(--accent,#c9307f) 40%,var(--panel,#fff));background:var(--bg,#fff);color:var(--text,#333);font-size:14.5px}#gcPanel .gcIbS input:focus,#gcPanel .gcFwd .fs:focus{outline:none;border-color:var(--accent,#c9307f)}#gcPanel .gcSg{display:flex;align-items:center;gap:8px;padding:5px 6px;border-radius:10px;cursor:pointer}#gcPanel .gcSg:hover,#gcPanel .gcSg:active{background:color-mix(in srgb,var(--accent,#c9307f) 14%,var(--panel,#fff))}#gcPanel .gcSg small{color:var(--muted,#888)}#gcPanel .gcFwd{position:absolute;inset:0;z-index:40;display:flex;flex-direction:column;background:var(--panel,#fff);color:var(--text,#333)}#gcPanel .gcFwd .fh{position:relative;padding:13px 48px;text-align:center;font-weight:800;font-size:16px;border-bottom:1.5px solid var(--line,#ddd)}#gcPanel .gcFwd .fx{position:absolute;right:10px;top:8px;width:32px;height:32px;padding:0;border:0;border-radius:50%;background:color-mix(in srgb,var(--accent,#c9307f) 16%,var(--panel,#fff));color:inherit;font-size:15px;cursor:pointer}#gcPanel .gcFwd .fp{padding:7px 14px 0;font-size:12px;color:var(--muted,#888);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}#gcPanel .gcFwd .fsw{position:relative;margin:8px 12px 6px}#gcPanel .gcFwd .fi{position:absolute;left:12px;top:50%;transform:translateY(-50%);font-size:13px;pointer-events:none}#gcPanel .gcFwd .fs{width:100%;box-sizing:border-box;padding:10px 12px 10px 34px;border-radius:999px;border:2px solid color-mix(in srgb,var(--accent,#c9307f) 40%,var(--panel,#fff));background:var(--bg,#fff);color:var(--text,#333);font-size:15px}#gcPanel .gcFwd .fl{flex:1;overflow-y:auto;padding:0 8px 12px;-webkit-overflow-scrolling:touch}#gcPanel .gcFwd .fr{display:flex;align-items:center;gap:10px;padding:7px 6px;border-radius:12px}#gcPanel .gcFwd .fr .tx{flex:1;min-width:0}#gcPanel .gcFwd .fr b{display:block;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}#gcPanel .gcFwd .fr small{display:block;color:var(--muted,#888);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}#gcPanel .gcFwd .fb{flex:none;min-width:68px;padding:7px 14px;border:0;border-radius:10px;font-weight:700;font-size:13.5px;cursor:pointer;background:color-mix(in srgb,var(--accent,#c9307f) 20%,var(--panel,#fff));color:var(--accent,#c9307f)}#gcPanel .gcFwd .fb:disabled{opacity:.75;cursor:default}#gcPanel .gcFwd .fb.ok{background:transparent;color:var(--muted,#888)}";
+document.head.appendChild(css6);
 
 function el(tag, cls, parent, txt) { var e = document.createElement(tag); if (cls) e.className = cls; if (txt != null) e.textContent = txt; if (parent) parent.appendChild(e); return e; }
 var stack = el("div", "", document.body); stack.id = "gcStack";
@@ -414,6 +436,81 @@ function askDelete(m, done, fail) {
   kawaiiConfirm(m.f ? "Delete this file?" : "Delete this message?", "It will disappear for everyone in the chat.", "Delete \uD83D\uDDD1", function () { delMsg(m.mid, done, fail); }, "\uD83E\uDD7A");
   return true;
 }
+/* ---------- gestures: HOLD a message = reactions + Reply / Forward / Copy / Download / Delete. DOUBLE TAP (double click on a computer) = ❤️ ---------- */
+var ICO = {
+  reply: '<path d="M9 8 4 12l5 4M4 12h11a5 5 0 0 1 5 5v1"/>',                 // curved arrow going back
+  fwd: '<path d="M22 2 11 13"/><path d="M22 2l-7 20-4-9-9-4z"/>',               // paper plane: clearly not the same as Reply
+  dl: '<path d="M12 4v11m0 0-4-4m4 4 4-4M5 19h14"/>',
+  cp: '<rect x="9" y="9" width="11" height="11" rx="3"/><path d="M5 15V6a2 2 0 0 1 2-2h9"/>',
+  del: '<path d="M4 7h16M10 11v6M14 11v6M6 7l1 13h10l1-13M9 7V4h6v3"/>'
+};
+var cssG = document.createElement("style");
+cssG.textContent = '#gcPanel .gcT{touch-action:manipulation}' +
+  '#gcPanel .gcT.lp{animation:gcLp .22s ease-out}@keyframes gcLp{50%{transform:scale(.94)}}' +
+  '.gcHeart{position:fixed;z-index:10050;pointer-events:none;font-size:48px;line-height:1;transform:translate(-50%,-50%);animation:gcHeart .8s ease-out forwards}' +
+  '@keyframes gcHeart{0%{transform:translate(-50%,-50%) scale(.2);opacity:0}25%{transform:translate(-50%,-60%) scale(1.25);opacity:1}60%{transform:translate(-50%,-80%) scale(1);opacity:1}100%{transform:translate(-50%,-140%) scale(1);opacity:0}}' +
+  '#gcPanel .gcSb.cp.ok{background:var(--accent,#ff5c9d)!important;color:#fff!important;transform:scale(1.12)}' +
+  '.gcPa button{display:inline-flex;align-items:center;gap:6px}.gcPa svg{width:16px;height:16px;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}' +
+  /* phones and tablets: the 4 round buttons beside every message are gone (they ate a third of the width), a hold opens them instead */
+  '@media (pointer:coarse){#gcPanel .gcSd{display:none}#gcPanel .gcBox{max-width:88%}#gcPanel .gcBox.wide{max-width:96%}' +
+  '#gcPanel .gcT{-webkit-user-select:none;user-select:none;-webkit-touch-callout:none}#gcPanel .gcCode,#gcPanel .gcCode *{-webkit-user-select:text;user-select:text;-webkit-touch-callout:default}' +
+  '.gcPe button{width:42px;height:42px;font-size:24px}.gcPa button{padding:10px 15px;font-size:14px}#gcPanel .gcRc{min-height:26px}}';
+document.head.appendChild(cssG);
+function copyMsg(text, b, after) {   // kawaii copy: the button turns into a little ♡ for a moment, plus a happy toast
+  copyText(text, { textContent: "" });
+  var keep = b.innerHTML, side = b.classList.contains("gcSb");
+  if (side) { b.innerHTML = '<svg viewBox="0 0 24 24"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg>'; var tip = document.createElement("span"); tip.className = "gcTip"; tip.textContent = "Copied \u2713"; b.appendChild(tip); }   // the confirmation pops up right at the button, where you are looking
+  else { b.innerHTML = "\u2661"; toastMsg("Copied \u2661 (\u02F6\u1D54 \u1D55 \u1D54\u02F6)"); }
+  b.classList.add("ok");
+  setTimeout(function () { b.innerHTML = keep; b.classList.remove("ok"); if (after) after(); }, 900);
+}
+function popActions(m, p, btn) {   // the row under the emojis (only when the popup was opened by holding a message)
+  var pa = el("div", "gcPa", p), bd = m.text ? parseHdr(m.text).body : "";
+  function act(cls, svg, label, fn) { var b = el("button", cls, pa); b.type = "button"; b.innerHTML = (svg ? '<svg viewBox="0 0 24 24">' + svg + '</svg>' : "") + label; b.onclick = function (ev) { ev.stopPropagation(); fn(b); }; return b; }
+  act("", ICO.reply, "Reply", function () { closePop(); setReply(m); });
+  act("", ICO.fwd, "Forward", function () { closePop(); openFwd(m); });
+  if (bd && !m.f && !noteRef(bd) && !gifRef(bd)) act("cp", ICO.cp, "Copy text", function (b) { copyMsg(bd, b, closePop); });
+  if (m.f) act("", ICO.dl, "Save", function () { closePop(); saveFile(m.f); });
+  if (canDel(m)) act("x", ICO.del, "Delete", function () { closePop(); askDelete(m); });
+}
+function msgOfRow(row) { var mid = row && row.dataset && row.dataset.mid; if (!mid) return null; var a = curMsgs(); for (var i = a.length - 1; i >= 0; i--) if (a[i].mid === mid) return a[i]; return null; }
+function heartPop(x, y) { var h = document.createElement("div"); h.className = "gcHeart"; h.textContent = "\u2764\uFE0F"; h.style.left = x + "px"; h.style.top = y + "px"; document.body.appendChild(h); setTimeout(function () { h.remove(); }, 850); }
+var loveT = 0, loveMid = "";
+function love(mid, x, y) {   // double tap: add a ❤️ (it never takes one away, a second double tap just shows the heart again)
+  var now = Date.now(); if (loveMid === mid && now - loveT < 600) return; loveMid = mid; loveT = now;
+  heartPop(x, y);
+  var o = rx[mid] || {}; if ((o["\u2764\uFE0F"] || []).indexOf(ownK()) < 0) react(mid, "\u2764\uFE0F");
+}
+(function () {
+  var NOGO = "a,button,input,textarea,audio,video,.gcCode,.gcQ,.gcRc,.gcSd,.gcVw,.gcRl";   // things with their own tap action
+  var lpT = 0, sx = 0, sy = 0, fired = false, eat = false, lastTap = { mid: "", t: 0, x: 0, y: 0 };
+  function bubbleOf(e) { var t = e.target; if (!t || !t.closest || t.closest(NOGO)) return null; var b = t.closest(".gcT"); return b && b.querySelector(".gcRx") && b.closest(".gcR[data-mid]") ? b : null; }   // .gcRx is only there when the message is really sent
+  function stop() { clearTimeout(lpT); lpT = 0; }
+  list.addEventListener("pointerdown", function (e) {
+    stop(); fired = false; if (e.pointerType === "mouse" && e.button !== 0) return;
+    var b = bubbleOf(e); if (!b) return; sx = e.clientX; sy = e.clientY;
+    lpT = setTimeout(function () {
+      lpT = 0; var m = msgOfRow(b.closest(".gcR")); if (!m) return;
+      fired = true; eat = true; setTimeout(function () { eat = false; }, 600);
+      try { if (navigator.vibrate) navigator.vibrate(12); } catch (x) {}
+      b.classList.add("lp"); setTimeout(function () { b.classList.remove("lp"); }, 240);
+      openPop(m, b, true);
+    }, e.pointerType === "mouse" ? 500 : 400);
+  });
+  list.addEventListener("pointermove", function (e) { if (lpT && Math.abs(e.clientX - sx) + Math.abs(e.clientY - sy) > 10) stop(); });
+  list.addEventListener("scroll", stop, { passive: true });
+  list.addEventListener("pointercancel", stop);
+  list.addEventListener("pointerup", function (e) {
+    stop(); if (fired || e.pointerType === "mouse") return;   // a mouse uses the real double click below
+    var b = bubbleOf(e); if (!b) return; var mid = b.closest(".gcR").dataset.mid, now = Date.now();
+    if (lastTap.mid === mid && now - lastTap.t < 320 && Math.abs(e.clientX - lastTap.x) + Math.abs(e.clientY - lastTap.y) < 40) { lastTap.t = 0; love(mid, e.clientX, e.clientY); }
+    else lastTap = { mid: mid, t: now, x: e.clientX, y: e.clientY };
+  });
+  list.addEventListener("mousedown", function (e) { if (e.detail === 2 && bubbleOf(e)) e.preventDefault(); });   // a double click should not also select a word
+  list.addEventListener("dblclick", function (e) { var b = bubbleOf(e); if (b) love(b.closest(".gcR").dataset.mid, e.clientX, e.clientY); });
+  list.addEventListener("click", function (e) { if (eat) { e.stopPropagation(); e.preventDefault(); eat = false; } }, true);   // the finger that held must not also open the picture
+  list.addEventListener("contextmenu", function (e) { if ((e.pointerType && e.pointerType !== "mouse" || fired) && bubbleOf(e)) e.preventDefault(); });   // no browser menu on a long press
+})();
 /* ---------- reactions ---------- */
 var RX_EMOJI = ["\u2764\uFE0F", "\uD83D\uDE02", "\uD83D\uDE2E", "\uD83D\uDE22", "\uD83D\uDC4D", "\uD83D\uDD25", "\uD83E\uDD70", "\uD83C\uDF89"];   // the same list is in Code-chat.gs
 var rx = {}, rvSeen = -1, rxT = 0;
@@ -451,15 +548,17 @@ function react(mid, e) {
 /* ---------- the little popup of the round button: reactions + download / copy / delete ---------- */
 function closePop() { var p = document.getElementById("gcPop"); if (p) p.remove(); document.removeEventListener("pointerdown", popAway, true); }
 function popAway(e) { if (!(e.target.closest && (e.target.closest("#gcPop") || e.target.closest(".gcSb") || e.target.closest(".gcAtt")))) closePop(); }
-function openPop(m, btn) {
+function openPop(m, btn, hold) {
   var old = document.getElementById("gcPop"); if (old) { var same = old.__b === btn; closePop(); if (same) return; }
   var p = document.createElement("div"); p.id = "gcPop"; p.className = "gcPop"; p.__b = btn;
   var er = el("div", "gcPe", p), me = ownK(), cur0 = Object.keys(rx[m.mid] || {}).filter(function (e) { return (rx[m.mid][e] || []).indexOf(me) >= 0; })[0];
   RX_EMOJI.forEach(function (e) { var b = el("button", e === cur0 ? "on" : "", er, e); b.type = "button"; b.onclick = function () { closePop(); react(m.mid, e); }; });
   var mr = el("button", "gcMore", er, "More"); mr.type = "button"; mr.title = "All emoji"; mr.onclick = function (ev) { ev.stopPropagation(); openPicker(m, p, btn); };
+  if (hold) popActions(m, p, btn);
   document.body.appendChild(p);
   var r = btn.getBoundingClientRect(), w = p.offsetWidth, h = p.offsetHeight, L = Math.max(8, Math.min(innerWidth - w - 8, r.left + r.width / 2 - w / 2)), T = r.bottom + 6;
   if (T + h > innerHeight - 8) T = Math.max(8, r.top - h - 6);
+  if (hold) { T = r.top - h - 6; if (T < 8) T = Math.max(8, Math.min(innerHeight - h - 8, r.bottom + 6)); }   // held bubble: the popup floats above it (like Messenger)
   p.style.left = L + "px"; p.style.top = T + "px";
   document.addEventListener("pointerdown", popAway, true);
 }
@@ -654,9 +753,9 @@ function openFilePick() {
 /* ---------- replies + the AI in the chat (everything is plain text, no new columns): [[re:MID|name|snippet]] = a reply, [[ai:model|asker]] = an AI answer ---------- */
 function clean1(s, n) { return String(s || "").replace(/[\[\]|\n\r]+/g, " ").replace(/\s+/g, " ").trim().slice(0, n); }
 function parseHdr(text) {
-  var re = null, ai = null, b = String(text || ""), x;
-  while ((x = /^\[\[(re|ai):([^\]]*)\]\]\n?/.exec(b))) { var p = x[2].split("|"); if (x[1] === "re") re = { mid: p[0], name: p[1] || "", snip: p.slice(2).join("|") }; else ai = { model: p[0], asker: p[1] || "" }; b = b.slice(x[0].length); }
-  return { re: re, ai: ai, body: b };
+  var re = null, ai = null, fw = false, b = String(text || ""), x;
+  while ((x = /^\[\[(re|ai|fw):([^\]]*)\]\]\n?/.exec(b))) { var p = x[2].split("|"); if (x[1] === "re") re = { mid: p[0], name: p[1] || "", snip: p.slice(2).join("|") }; else if (x[1] === "ai") ai = { model: p[0], asker: p[1] || "" }; else fw = true; b = b.slice(x[0].length); }
+  return { re: re, ai: ai, fw: fw, body: b };
 }
 function snipOf(m) { if (m.f) return "\uD83D\uDCCE " + fLbl(m.f); var b = parseHdr(m.text).body, nr = noteRef(b); var gr = gifRef(b); return nr ? "\uD83D\uDCDA " + nr.name : gr ? (gr.st ? "Sticker" : "GIF") : b; }
 var replyTo = null, replyBar = document.createElement("div"); replyBar.className = "gcRp hidden"; thr.insertBefore(replyBar, foot);
@@ -783,6 +882,65 @@ function gifImg(g, t) {
   im.onload = function () { if (nb) list.scrollTop = list.scrollHeight; };
   im.onerror = function () { t.classList.remove("gcGifT", "stk"); im.remove(); t.textContent = g.st ? "(sticker not available)" : "(GIF not available)"; };
 }
+/* ---------- finding people by NAME or ID (class list), and forwarding ---------- */
+function peopleFind(q, limit) {   // students whose name or ID matches what was typed (best matches first); you are never in the list
+  q = String(q || "").trim().toLowerCase(); if (!q) return [];
+  var me = myId(), st = {}; try { st = typeof STUDENTS !== "undefined" ? STUDENTS : {}; } catch (e) {}
+  var num = /^\d+$/.test(q), out = [];
+  Object.keys(st).forEach(function (k) {
+    if (k === me) return; var nm = String(st[k] || ""), l = nm.toLowerCase(), sc = -1;
+    if (num) { if (k.indexOf(q) === 0) sc = 0; else if (k.indexOf(q) > 0) sc = 1; }
+    else if (l.indexOf(q) === 0) sc = 0; else if (l.split(/\s+/).some(function (w) { return w.indexOf(q) === 0; })) sc = 1; else if (l.indexOf(q) > 0) sc = 2;
+    if (sc >= 0) out.push({ id: k, name: nm, sc: sc });
+  });
+  out.sort(function (a, b) { return a.sc - b.sc || a.name.localeCompare(b.name); });
+  return out.slice(0, limit || 20);
+}
+function fwWhat(m, body) {   // "You forwarded ..." an image / a file / a message
+  if (m.f) { var n = m.f.fn || ""; return /^voice_/i.test(n) ? "a voice message" : isImage(m.f) ? "an image" : /^video\//.test(m.f.mime || "") ? "a video" : "a file"; }
+  var g = gifRef(body); if (g) return g.st ? "a sticker" : "a GIF"; if (noteRef(body)) return "a note"; return "a message";
+}
+var FWERR = { notfound: "That message is not there any more.", needid: "To forward files, add your ID first (tap \u201Cas \u2026 \u270E\u201D at the top).", to: "That ID does not look right.", id: "Your ID does not look right.", dev: "Please refresh the page.", empty: "There is nothing to forward.", auth: "You cannot forward from that chat." };
+var fwdEl = null;
+function fwdClose() { if (fwdEl) { fwdEl.remove(); fwdEl = null; } }
+function openFwd(m) {   // like Messenger: a search box, a list of chats and people, a Send button beside each. Nothing is copied: the new message points at the same file.
+  fwdClose(); var id = myId(), src = cur, ov = fwdEl = el("div", "gcFwd", panel), sentTo = {};
+  var hd = el("div", "fh", ov, "Forward"), x = el("button", "fx", hd, "\u2715"); x.type = "button"; x.setAttribute("aria-label", "Close"); x.onclick = fwdClose;
+  el("div", "fp", ov, "Forwarding: " + clean1(snipOf(m), 60));
+  var sw = el("div", "fsw", ov); el("span", "fi", sw, "\uD83D\uDD0D"); var si = el("input", "fs", sw); si.type = "search"; si.placeholder = "Search for people and groups"; si.autocomplete = "off"; si.setAttribute("aria-label", "Search for people and groups");
+  var ls = el("div", "fl", ov);
+  function go(dest, b) {
+    b.disabled = true; b.textContent = "Sending\u2026";
+    function back(t) { b.disabled = false; b.textContent = "Send"; if (t) toastMsg(t); }
+    post({ action: "gchat_fwd", id: id, tok: id ? (tokOf(id) || "") : "", dev: dev, from: src, mid: m.mid, to: dest.h }).then(function (r) {
+      if (r && r.ok && r.m) {
+        sentTo[dest.h] = 1; b.textContent = "Sent \u2713"; b.classList.add("ok");
+        if (dest.h === "g") sent(r, id); else { conv(dest.h, dest.name); dmApply({ m: [r.m], t: r.m.t }, false); }
+        if (view === "list") renderInbox();
+      } else if (r && r.error === "auth" && id && window.__auth && __auth.idGate) { back(DMERR.auth); fwdClose(); __auth.idGate(id, function () {}); }
+      else back(FWERR[r && r.error] || "Could not forward. Try again.");
+    }).catch(function () { back("No internet?"); });
+  }
+  function row(dest, sub) {
+    var r = el("div", "fr", ls); if (dest.h === "g") grpAv(r, 42); else avEl(r, dest.name, "p" + dest.h, "", 0, 42, dest.h);
+    var tx = el("div", "tx", r); el("b", "", tx, dest.name); if (sub) el("small", "", tx, sub);
+    var b = el("button", "fb" + (sentTo[dest.h] ? " ok" : ""), r, sentTo[dest.h] ? "Sent \u2713" : "Send"); b.type = "button"; b.disabled = !!sentTo[dest.h];
+    b.onclick = function () { go(dest, b); };
+  }
+  function paint() {
+    ls.innerHTML = ""; var q = si.value.trim().toLowerCase(), shown = { g: 1 };
+    if (!q || "group chat".indexOf(q) >= 0) row({ h: "g", name: "Group chat" }, "Everyone on the site can read this");
+    if (!id) { el("div", "gcNote", ls, "To forward to a friend, add your ID first (open the Group chat and tap \u201Cas \u2026 \u270E\u201D)."); return; }
+    Object.keys(dmc).map(function (p) { var c = dmc[p]; return { h: p, name: c.name, t: c.msgs.length ? c.msgs[c.msgs.length - 1].t : 0 }; }).sort(function (a, b) { return b.t - a.t; }).forEach(function (c) {
+      if (q && c.name.toLowerCase().indexOf(q) < 0 && c.h.indexOf(q) < 0) return; shown[c.h] = 1; row(c, "ID " + c.h);
+    });
+    if (q) { var pp = peopleFind(q, 25).filter(function (p) { return !shown[p.id]; }); if (pp.length) { el("div", "gcSec", ls, "More people"); pp.forEach(function (p) { row({ h: p.id, name: p.name }, "ID " + p.id); }); } }
+    if (!ls.children.length) el("div", "gcNote", ls, "No one matches \u201C" + si.value.trim() + "\u201D.");
+  }
+  si.oninput = paint; ov.onclick = function (e) { e.stopPropagation(); };
+  si.onkeydown = function (e) { e.stopPropagation(); if (e.key === "Escape") fwdClose(); else if (e.key === "Enter") { var f1 = ls.querySelector(".fb:not([disabled])"); if (f1) f1.click(); } };
+  paint(); setTimeout(function () { try { si.focus(); } catch (e) {} }, 30);
+}
 function rowFor(m, pending) {
   var me = isMine(m) || pending || !!m.out, r = el("div", "gcR" + (me ? " me" : "") + (pending ? " pend" : ""));
   if (m.mid) r.dataset.mid = m.mid;
@@ -790,6 +948,7 @@ function rowFor(m, pending) {
   var box = el("div", "gcBox", r);
   if (!me && cur === "g") el("div", "gcN", box, m.name || "Guest");
   var t = el("div", "gcT", box), hd = m.text ? parseHdr(m.text) : { re: null, ai: null, body: "" }, body = hd.body;
+  if (hd.fw) { var fwl = el("div", "gcFw"); box.insertBefore(fwl, t); fwl.textContent = "\u21AA " + (me ? "You" : (m.name || "Someone")) + " forwarded " + fwWhat(m, body); }
   if (hd.ai) { r.classList.add("ai"); el("div", "gcAi", t, "\uD83E\uDD16 " + hd.ai.model + (hd.ai.asker ? " \u00B7 for " + hd.ai.asker : "")); }
   if (hd.re) {
     var qb = el("div", "gcQ", t); el("b", "", qb, "\u21A9 " + (hd.re.name || "")); el("span", "", qb, " " + hd.re.snip);
@@ -800,11 +959,13 @@ function rowFor(m, pending) {
   var s = el("div", "gcS", box, pending ? "Sending…" : when(m.t));
   if (!pending && m.mid) {
     fillRx(el("div", "gcRx", t), m.mid);   // the reactions under the message
-    var sd = el("div", "gcSd", r);   // round buttons beside the message: download (files), react, delete (only where you may)
+    var sd = el("div", "gcSd"); box.insertBefore(sd, s);   // round buttons beside the message: download (files), react, delete (only where you may)
     function rb(cls, title, svg, fn) { var b = el("button", "gcSb" + (cls ? " " + cls : ""), sd); b.type = "button"; b.title = title; b.setAttribute("aria-label", title); b.innerHTML = '<svg viewBox="0 0 24 24">' + svg + '</svg>'; b.onclick = function (e) { e.stopPropagation(); fn(b); }; return b; }
-    rb("", "Reply", '<path d="M9 8 4 12l5 4M4 12h11a5 5 0 0 1 5 5v1"/>', function () { setReply(m); });
+    rb("", "Reply", ICO.reply, function () { setReply(m); });
+    if (body && !m.f && !nref && !gref) rb("cp", "Copy text", ICO.cp, function (b) { copyMsg(body, b); });
     if (m.f) rb("", "Download", '<path d="M12 4v11m0 0-4-4m4 4 4-4M5 19h14"/>', function () { saveFile(m.f); });
-    rb("", "React", '<circle cx="12" cy="12" r="9"/><path d="M8.5 14c1 1.4 2.2 2 3.5 2s2.5-.6 3.5-2"/><circle cx="9" cy="10" r=".6"/><circle cx="15" cy="10" r=".6"/>', function (b) { openPop(m, b); });
+    rb("rx", "React", '<circle cx="12" cy="12" r="9"/><path d="M8.5 14c1 1.4 2.2 2 3.5 2s2.5-.6 3.5-2"/><circle cx="9" cy="10" r=".6"/><circle cx="15" cy="10" r=".6"/>', function (b) { openPop(m, b); });
+    rb("", "Forward", ICO.fwd, function () { openFwd(m); });
     if (canDel(m)) rb("x", "Delete", '<path d="M4 7h16M10 11v6M14 11v6M6 7l1 13h10l1-13M9 7V4h6v3"/>', function () { askDelete(m); });
   }
   return r;
@@ -913,27 +1074,36 @@ function grpAv(parent, size) { var a = el("div", "gcA", parent); a.style.width =
 /* ---------- new private chat: "+ Add chat" at the bottom right of the list; the ID box shows the name it belongs to ---------- */
 css.textContent += '.gcNB{position:sticky;bottom:0;display:flex;flex-direction:column;align-items:flex-end;gap:6px;padding:10px 0 4px;margin-top:6px}.gcNB .gcNP{display:none;width:100%;box-sizing:border-box;flex-direction:column;gap:6px;padding:10px;border:2px solid color-mix(in srgb,var(--accent,#c9307f) 45%,var(--panel,#fff));border-radius:16px;background:var(--panel,#fff);box-shadow:0 6px 22px rgba(0,0,0,.28)}.gcNB .gcNP .gcW{border:0;padding:0}.gcNB .gcNt{font:700 13px system-ui,sans-serif}.gcNB .gcNi{display:flex;align-items:center;gap:8px;min-height:30px;font-size:13px;color:var(--muted,#666)}.gcNB .gcNi b{color:var(--text,#333);font-size:14px}.gcNB .gcNc{align-self:flex-end;background:none;border:0;padding:2px 4px;color:var(--muted,#666);font:600 13px system-ui,sans-serif;text-decoration:underline;cursor:pointer}.gcNB .gcAddB{margin:0;padding:9px 16px;border:0;border-radius:999px;background:var(--accent,#c9307f);color:#fff;font:700 14px system-ui,sans-serif;cursor:pointer;box-shadow:0 4px 14px rgba(0,0,0,.3)}';
 var nbBar = null, nbIn = null, nbBtn = null, nbPan = null, nbInfo = null, nbGo = null, nbWas = false;
+var nbSug = [];
 function nbCheck() {
-  var id = myId(), v = nbIn.value.replace(/\D/g, "").slice(0, 8); if (nbIn.value !== v) nbIn.value = v;
-  nbInfo.innerHTML = ""; nbGo.disabled = false;
-  if (v.length < 8) { if (v.length) el("span", "", nbInfo, v.length + " of 8 digits"); return; }
-  if (v === id) { el("span", "", nbInfo, "That is your own ID."); nbGo.disabled = true; return; }
-  var nm = ""; try { nm = (typeof STUDENTS !== "undefined" && STUDENTS[v]) || ""; } catch (e) {}
-  if (nm) { avEl(nbInfo, nm, "p" + v, "", 0, 30, v); el("b", "", nbInfo, nm); }
-  else el("span", "", nbInfo, "No student with ID " + v + " in the class list. Check the number.");
+  var id = myId(), raw = nbIn.value.replace(/\s+/g, " ").slice(0, 40); if (nbIn.value !== raw) nbIn.value = raw;
+  var t = raw.trim(), num = /^\d+$/.test(t);
+  nbInfo.innerHTML = ""; nbGo.disabled = false; nbSug = []; nbInfo.style.flexDirection = ""; nbInfo.style.alignItems = "";
+  if (!t) { el("span", "", nbInfo, "Type a classmate\u2019s name or ID."); return; }
+  if (num && t.length === 8) {   // a whole ID
+    if (t === id) { el("span", "", nbInfo, "That is your own ID."); nbGo.disabled = true; return; }
+    var nm = ""; try { nm = (typeof STUDENTS !== "undefined" && STUDENTS[t]) || ""; } catch (e) {}
+    if (nm) { avEl(nbInfo, nm, "p" + t, "", 0, 30, t); el("b", "", nbInfo, nm); nbSug = [{ id: t, name: nm }]; }
+    else el("span", "", nbInfo, "No student with ID " + t + " in the class list. Check the number.");
+    return;
+  }
+  nbSug = peopleFind(t, 6);   // part of a name or the first digits of an ID
+  if (!nbSug.length) { el("span", "", nbInfo, num ? t.length + " of 8 digits (no ID starts like that)" : "No student found. Try another spelling, or the ID."); nbGo.disabled = true; return; }
+  nbInfo.style.flexDirection = "column"; nbInfo.style.alignItems = "stretch";
+  nbSug.forEach(function (p) { var r = el("div", "gcSg", nbInfo); avEl(r, p.name, "p" + p.id, "", 0, 28, p.id); var tx = el("span", "tx", r); el("b", "", tx, p.name); el("small", "", tx, " ID " + p.id); r.onclick = function () { newOpen = false; nbIn.value = ""; nbCheck(); openChat(p.id); }; });
 }
 function nbBuild() {
   if (nbBar) return;
   nbBar = el("div", "gcNB"); nbPan = el("div", "gcNP", nbBar);
   el("div", "gcNt", nbPan, "Start a private chat");
-  var row = el("div", "gcW", nbPan); nbIn = el("input", "", row); nbIn.type = "text"; nbIn.inputMode = "numeric"; nbIn.placeholder = "Friend\u2019s 8-digit ID"; nbIn.autocomplete = "off";
+  var row = el("div", "gcW", nbPan); nbIn = el("input", "", row); nbIn.type = "text"; nbIn.inputMode = "text"; nbIn.placeholder = "Name or 8-digit ID"; nbIn.autocomplete = "off";
   nbGo = el("button", "", row, "Chat"); nbGo.type = "button";
   nbInfo = el("div", "gcNi", nbPan);
   var cn = el("button", "gcNc", nbPan, "Cancel"); cn.type = "button";
   nbBtn = el("button", "gcAddB", nbBar, "+ Add chat"); nbBtn.type = "button";
   nbIn.oninput = nbCheck;
   nbIn.onkeydown = function (e) { if (e.key === "Enter") { e.preventDefault(); nbGo.click(); } };
-  nbGo.onclick = function () { var v = nbIn.value.replace(/\D/g, ""); if (v.length !== 8) { nbInfo.innerHTML = ""; el("span", "", nbInfo, "An ID has 8 digits."); return; } if (v === myId()) return; newOpen = false; nbIn.value = ""; nbCheck(); openChat(v); };
+  nbGo.onclick = function () { var t = nbIn.value.trim(), pick = /^\d{8}$/.test(t) ? t : (nbSug[0] ? nbSug[0].id : ""); if (!pick) { nbInfo.innerHTML = ""; el("span", "", nbInfo, "Type a name or an 8-digit ID."); return; } if (pick === myId()) return; newOpen = false; nbIn.value = ""; nbCheck(); openChat(pick); };
   cn.onclick = function () { newOpen = false; nbIn.value = ""; nbCheck(); renderInbox(); };
   nbBtn.onclick = function () { if (!myId()) { newOpen = false; openChat("g"); paintWho(true); return; } newOpen = true; renderInbox(); nbIn.focus(); };
 }
@@ -941,13 +1111,23 @@ function nbSync() {
   var open = newOpen && !!myId(); nbPan.style.display = open ? "flex" : "none"; nbBtn.style.display = open ? "none" : "";
   if (open && !nbWas) setTimeout(function () { nbIn.focus(); }, 30); nbWas = open; nbCheck();
 }
+var ibBar = null, ibIn = null;
+function ibBuild() {   // the search box at the top of the Chats list: finds your chats AND any classmate by name or ID
+  if (ibBar) return; ibBar = el("div", "gcIbS"); el("span", "gcIbI", ibBar, "\uD83D\uDD0D");
+  ibIn = el("input", "", ibBar); ibIn.type = "search"; ibIn.placeholder = "Search chats or students (name or ID)"; ibIn.autocomplete = "off"; ibIn.setAttribute("aria-label", "Search chats and students");
+  ibIn.oninput = function () { renderInbox(); };
+  ibIn.onkeydown = function (e) { e.stopPropagation(); if (e.key === "Enter") { var f1 = inbox.querySelector(".gcFr"); if (f1) f1.click(); } else if (e.key === "Escape") { ibIn.value = ""; renderInbox(); } };
+}
+function openFromSearch(pid) { if (ibIn) ibIn.value = ""; if (!myId()) { newOpen = false; openChat("g"); paintWho(true); return; } openChat(pid); }
 function renderInbox() {   // like Messenger: every chat (the group too) is one row
   var keepF = nbIn && document.activeElement === nbIn, sA = keepF ? nbIn.selectionStart : 0, sB = keepF ? nbIn.selectionEnd : 0;   // the list is redrawn when messages arrive: what you are typing in the ID box must survive that
-  inbox.innerHTML = ""; var id = myId();
+  var keepI = ibIn && document.activeElement === ibIn, iA = keepI ? ibIn.selectionStart : 0, iB = keepI ? ibIn.selectionEnd : 0;
+  inbox.innerHTML = ""; var id = myId(); ibBuild(); inbox.appendChild(ibBar); var q = ibIn.value.trim().toLowerCase();
   if (dmErr === "auth" && id) { el("div", "gcNote", inbox, "This ID has a password. Log in to see your private chats."); if (window.__auth && __auth.idGate) { var lb = el("button", "gcSend", inbox, "Log in"); lb.style.cssText = "width:auto;border-radius:999px;padding:6px 12px;height:auto"; lb.type = "button"; lb.onclick = function () { __auth.idGate(id, function () { poll(); }); }; } }
   var items = [{ h: "g", name: "Group chat", m: msgs.length ? msgs[msgs.length - 1] : null, u: gUnread() }];
   Object.keys(dmc).forEach(function (p) { var c = dmc[p]; items.push({ h: p, name: c.name, m: c.msgs.length ? c.msgs[c.msgs.length - 1] : null, u: dmUnread(p) }); });
   items.sort(function (a, b) { return (b.m ? b.m.t : b.h === "g" ? 1 : 0) - (a.m ? a.m.t : a.h === "g" ? 1 : 0); });
+  if (q) items = items.filter(function (it) { return it.name.toLowerCase().indexOf(q) >= 0 || (it.h !== "g" && it.h.indexOf(q) >= 0); });
   items.forEach(function (it) {
     var r = el("div", "gcFr" + (it.u ? " un" : ""), inbox);
     if (it.h === "g") grpAv(r, 46); else avEl(r, it.name, "p" + it.h, "", 0, 46, it.h);
@@ -957,7 +1137,14 @@ function renderInbox() {   // like Messenger: every chat (the group too) is one 
     var rt = el("div", "rt", r); el("span", "", rt, it.m ? shortWhen(it.m.t) : ""); if (it.u) el("span", "dot", rt);
     r.onclick = function () { openChat(it.h); };
   });
+  if (q) {   // classmates you have not chatted with yet
+    var have2 = {}; Object.keys(dmc).forEach(function (k) { have2[k] = 1; });
+    var pp = peopleFind(q, 20).filter(function (p) { return !have2[p.id]; });
+    if (pp.length) { el("div", "gcSec", inbox, "Start a new chat"); pp.forEach(function (p) { var r2 = el("div", "gcFr", inbox); avEl(r2, p.name, "p" + p.id, "", 0, 46, p.id); var tx2 = el("div", "tx", r2); el("b", "", tx2, p.name); el("small", "", tx2, "ID " + p.id + " \u00B7 tap to message"); r2.onclick = function () { openFromSearch(p.id); }; }); }
+    if (!items.length && !pp.length) el("div", "gcNote", inbox, "No chats or students match \u201C" + ibIn.value.trim() + "\u201D.");
+  }
   nbBuild(); nbSync(); inbox.appendChild(nbBar);
+  if (keepI) { ibIn.focus(); try { ibIn.setSelectionRange(iA, iB); } catch (e) {} }
   if (keepF) { nbIn.focus(); try { nbIn.setSelectionRange(sA, sB); } catch (e) {} }
 }
 /* ---------- the Media tab: every file, with who sent it ---------- */
@@ -991,7 +1178,7 @@ function updateHead() {
   else if (th) htS.textContent = "Private chat";
   else htS.textContent = "Group and private chats";
 }
-function showList() { recCancel(); view = "list"; showMedia = false; thr.style.display = "none"; inbox.style.display = "block"; err(""); updateHead(); renderInbox(); paintBadges(); }
+function showList() { recCancel(); if (ibIn) ibIn.value = ""; view = "list"; showMedia = false; thr.style.display = "none"; inbox.style.display = "block"; err(""); updateHead(); renderInbox(); paintBadges(); }
 function showThread(h) {
   if (vrec && vrec.chat !== h) recCancel();
   if (h === "g") pinGroup();
@@ -1006,7 +1193,7 @@ function toggleMedia() {
 }
 backB.onclick = function () { showList(); }; newB.onclick = function () { if (!myId()) { newOpen = false; openChat("g"); paintWho(true); return; } newOpen = !newOpen; renderInbox(); }; mediaB.onclick = toggleMedia;
 function openChat(h) {
-  if (h !== "g") { conv(h); if (heads.indexOf(h) < 0) { heads.push(h); saveHeads(); paintHeads(); } }
+  if (h !== "g") { conv(h, (typeof STUDENTS !== "undefined" && STUDENTS[h]) || ""); if (heads.indexOf(h) < 0) { heads.push(h); saveHeads(); paintHeads(); } }
   cur = h; if (isOpen) showThread(h); else { view = "thread"; open(); }   // a bubble opens ITS chat, not the inbox
 }
 /* ---------- checking for new messages ---------- */
@@ -1427,12 +1614,50 @@ function placePanel0() {   // docked: a full-height column left of Ask AI. Other
 })();
 window.addEventListener("resize", function () { if (isOpen) { placePanel(); tell(); } });
 function pinGroup() { LS("gcOn", "1"); if (hidden) { hidden = false; LS("gcHide", null); paintHeads(); } }   // the GROUP bubble stays (also in later sessions) once the group chat was opened, until it is removed with the ✕
+/* ---------- iPhone-style open / close: the window grows out of the icon you tapped and shrinks back into it ---------- */
+var lastTap = { el: null, x: 0, y: 0, t: 0 }, openFrom = null, panelAnim = null;
+function noteTap(e) {
+  var t = e.target; if (!t || !t.closest || panel.contains(t) || t.closest(".gcPop,#gcLB,.kwBox")) return;
+  var b = t.closest("button,a,[role=button],[onclick],li,.gcHd,#gcStack") || t, r = b.getBoundingClientRect();
+  if (!r.width || !r.height || r.width > 260 || r.height > 260) { lastTap = { el: null, x: e.clientX, y: e.clientY, t: Date.now() }; return; }   // a big area: just use the finger / mouse position
+  lastTap = { el: b, x: r.left + r.width / 2, y: r.top + r.height / 2, t: Date.now() };
+}
+document.addEventListener("pointerdown", noteTap, true); document.addEventListener("click", noteTap, true);
+function iconPoint(from) {   // where the icon is right now (viewport px); falls back to where it was, then to the bottom right corner
+  try {
+    if (from && from.el && from.el.isConnected) { var r = from.el.getBoundingClientRect(); if (r.width && r.height && r.right > 0 && r.bottom > 0 && r.left < innerWidth && r.top < innerHeight) return { x: r.left + r.width / 2, y: r.top + r.height / 2 }; }
+    if (from && from.x != null && from.y != null && (from.x || from.y)) return { x: from.x, y: from.y };
+    var h = stack && stack.firstElementChild; if (h && stack.style.display !== "none") { var q = h.getBoundingClientRect(); if (q.width) return { x: q.left + q.width / 2, y: q.top + q.height / 2 }; }
+  } catch (e) {}
+  return { x: innerWidth - 36, y: innerHeight - 36 };
+}
+function animPanel(opening, pt, done) {
+  if (panelAnim) { try { panelAnim.cancel(); } catch (e) {} panelAnim = null; }
+  try { panel.getAnimations().forEach(function (x) { x.cancel(); }); } catch (e) {}   // never leave an old finished animation holding the window invisible
+  if (!panel.animate || (window.matchMedia && matchMedia("(prefers-reduced-motion: reduce)").matches)) { if (done) done(); return; }
+  var r = panel.getBoundingClientRect(); if (!r.width || !r.height) { if (done) done(); return; }
+  var dx = pt.x - (r.left + r.width / 2), dy = pt.y - (r.top + r.height / 2), sc = Math.max(.05, Math.min(.2, 52 / Math.max(r.width, r.height)));
+  var T0 = "translate(" + dx + "px," + dy + "px) scale(" + sc + ")", fr;
+  fr = opening ? [{ transform: T0, opacity: 0 }, { opacity: 1, offset: .3 }, { transform: "none", opacity: 1 }]
+               : [{ transform: "none", opacity: 1 }, { opacity: 1, offset: .6 }, { transform: T0, opacity: 0 }];
+  panel.style.willChange = "transform,opacity"; if (!opening) panel.style.pointerEvents = "none";
+  var a = panel.animate(fr, { duration: opening ? 380 : 280, easing: opening ? "cubic-bezier(.2,.85,.25,1)" : "cubic-bezier(.5,0,.75,.2)", fill: opening ? "none" : "forwards" });
+  panelAnim = a;
+  a.onfinish = function () { if (panelAnim === a) panelAnim = null; panel.style.willChange = ""; panel.style.pointerEvents = ""; if (done) done(); try { a.cancel(); } catch (e) {} };   // hide first, THEN drop the animation, so the held end state can never come back
+}
 function open() {
+  var wasOpen = isOpen;
+  if (!wasOpen) openFrom = (Date.now() - lastTap.t < 1500) ? { el: lastTap.el, x: lastTap.x, y: lastTap.y } : null;
   isOpen = true; placePanel(); tell(); panel.style.display = "flex"; placePanel(); refreshStack(); err(""); if (view === "thread") showThread(cur); else showList();
+  if (!wasOpen) animPanel(true, iconPoint(openFrom));
   idle = 0; poll();
   if (!(window.matchMedia && matchMedia("(pointer:coarse)").matches)) setTimeout(function () { ta.focus(); }, 40);
 }
-function close() { recCancel(); isOpen = false; panel.style.display = "none"; tell(); refreshStack(); placeStack(); paintBadges(); schedule(); }
+function close() {
+  if (!isOpen) return;
+  recCancel(); isOpen = false; tell(); refreshStack(); placeStack(); paintBadges(); schedule();
+  animPanel(false, iconPoint(openFrom), function () { if (!isOpen) panel.style.display = "none"; });
+}
 closeB.onclick = close;
 document.addEventListener("keydown", function (e) { if (e.key === "Escape") { var lb = document.getElementById("gcLB"); if (lb) lb.remove(); else if (isOpen) close(); } });
 if (window.visualViewport) { visualViewport.addEventListener("resize", function () { if (isOpen) placePanel(); placeStack(); }); visualViewport.addEventListener("scroll", function () { if (zoomed()) { if (isOpen) placePanel(); placeStack(); } }); }

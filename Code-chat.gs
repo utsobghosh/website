@@ -120,14 +120,7 @@ function gcFile_(b) {
   var lock = LockService.getScriptLock(); lock.waitLock(20000);
   if (to) { try { return { ok: true, m: dmAppend_(w.id, to, "", f) }; } finally { lock.releaseLock(); } }   // a private chat: its files live with its messages
   try {
-    var m = gcAppend_(w.id, w.name, "", w.dev, f), fs = gcFilesSheet_();
-    fs.appendRow([m.t, m.name, m.reg, fn, f.fid, mime, f.size, pub, m.mid, w.dev]);
-    var n = fs.getLastRow();
-    if (n > GC_FILES_KEEP + 51) {   // keep the newest GC_FILES_KEEP files, the oldest go to the Drive bin
-      var old = fs.getRange(2, 5, n - GC_FILES_KEEP - 1, 1).getValues();
-      old.forEach(function (r) { try { DriveApp.getFileById(String(r[0])).setTrashed(true); } catch (e) {} });
-      fs.deleteRows(2, n - GC_FILES_KEEP - 1);
-    }
+    var m = gcAppend_(w.id, w.name, "", w.dev, f); gcFileRow_(m, f, w.dev);
   } finally { lock.releaseLock(); }
   return { ok: true, m: m };
 }
@@ -175,7 +168,7 @@ function gcDel_(b) {   // the writer's own device, the writer's ID (any device),
       }
     }
   }
-  if (fid) { try { DriveApp.getFileById(fid).setTrashed(true); } catch (e) {} }
+  if (fid) gcTrashFile_(fid, "");   // (not when a forwarded copy still shows the same file)
   if (ok) gcReactPurge_(mid);   // its reactions go too
   return ok ? { ok: true } : { ok: false, error: "notfound" };
 }
@@ -267,7 +260,7 @@ function dmAppend_(id, to, text, f) {   // inside the lock
     for (var q = 0; q < pr.length; q++) { var a1 = String(pr[q][0]), b1 = String(pr[q][1]); if ((a1 === id && b1 === to) || (a1 === to && b1 === id)) idx.push(q + 2); }
     if (idx.length > DM_KEEP) {
       var drop = idx.slice(0, idx.length - DM_KEEP).reverse();   // bottom-up so the row numbers stay right
-      drop.forEach(function (rw) { var fl = gcFileOf_(sh.getRange(rw, 8).getValue()); if (fl) { try { DriveApp.getFileById(fl.fid).setTrashed(true); } catch (x) {} } sh.deleteRow(rw); });
+      drop.forEach(function (rw) { var fl = gcFileOf_(sh.getRange(rw, 8).getValue()); sh.deleteRow(rw); if (fl) gcTrashFile_(fl.fid, ""); });
       gcReactSweep_();   // trimmed messages: their reactions go too
     }
   }
@@ -289,7 +282,7 @@ function dmDel_(b) {   // inside the lock. The sender (with the ID's login if it
   for (var i = v.length - 1; i >= 0; i--) if (String(v[i][6]) === mid) {
     if (!admin && String(v[i][1]) !== id) return { ok: false, error: "auth" };
     var f = gcFileOf_(v[i][7]); sh.deleteRow(i + 2);
-    if (f) { try { DriveApp.getFileById(f.fid).setTrashed(true); } catch (x) {} }
+    if (f) gcTrashFile_(f.fid, "");   // (not when a forwarded copy still shows the same file)
     gcReactPurge_(mid);   // its reactions go too
     return { ok: true };
   }
@@ -378,4 +371,104 @@ function aiqUse_(b) {   // runs inside the script lock
   if (Number(b.limited)) o.x[id] = 1; else o.n[id] = (o.n[id] || 0) + 1;
   PropertiesService.getScriptProperties().setProperty("AIQ", JSON.stringify({ d: o.d, n: o.n, x: o.x }));
   return { ok: true, d: o.d, n: o.n, x: o.x };
+}
+
+// ---------- GIFs and stickers from KLIPY (Code.gs: if (p.gcgif) return json_(gcGif_(p));) ----------
+// The KLIPY key is NOT in the website: Project Settings > Script properties > Klipy_gif_api. Every answer is remembered for a while (CacheService), so a search that somebody
+// already made costs no KLIPY call. The test key allows 100 calls per hour, so after GIF_CAP real calls in one hour the script says "busy" instead of going over.
+var GIF_ROOT = "https://api.klipy.com/api/v1/", GIF_PROP = "Klipy_gif_api", GIF_PER = 24, GIF_CAP = 85, GIF_HOST = /^https:\/\/([a-z0-9-]+\.)*klipy\.com(\/|$)/i;
+function gcGifPick_(f, order) {
+  for (var i = 0; i < order.length; i++) {
+    var o = f[order[i]]; if (!o) continue;
+    var m = o.gif || o.webp || o.png || o.jpg;
+    if (m && m.url && GIF_HOST.test(String(m.url))) return String(m.url);
+  }
+  return "";
+}
+function gcGif_(p) {   // GET ?gcgif=g|s &q=words &page=N  ->  { ok, m: [{ u: picture to send, p: small preview, t: title }], more }
+  var kind = String(p.gcgif) === "s" ? "stickers" : "gifs";
+  var q = String(p.q || "").replace(/\s+/g, " ").replace(/^ | $/g, "").toLowerCase().slice(0, 50);
+  var page = Math.min(Math.max(parseInt(p.page, 10) || 1, 1), 20);
+  var cache = CacheService.getScriptCache();
+  var ck = "gif" + Utilities.base64EncodeWebSafe(Utilities.computeDigest(Utilities.DigestAlgorithm.MD5, kind + "|" + q + "|" + page, Utilities.Charset.UTF_8)).slice(0, 22);
+  var hit = cache.get(ck); if (hit) { try { return JSON.parse(hit); } catch (e) {} }
+  var apiKey = PropertiesService.getScriptProperties().getProperty(GIF_PROP); if (!apiKey) return { ok: false, error: "nokey" };
+  var hr = "gifn" + Utilities.formatDate(new Date(), "UTC", "yyyyMMddHH"), used = Number(cache.get(hr)) || 0;
+  if (used >= GIF_CAP) return { ok: false, error: "busy" };
+  cache.put(hr, String(used + 1), 4000);
+  var url = GIF_ROOT + encodeURIComponent(apiKey) + "/" + kind + "/" + (q ? "search" : "trending") + "?page=" + page + "&per_page=" + GIF_PER + (kind === "gifs" ? "&format_filter=gif" : "") + (q ? "&q=" + encodeURIComponent(q) : "");
+  var res; try { res = UrlFetchApp.fetch(url, { muteHttpExceptions: true }); } catch (e) { return { ok: false, error: "fail" }; }   // (the error text is not passed on: it contains the key)
+  var code = res.getResponseCode(); if (code === 429) return { ok: false, error: "busy" }; if (code !== 200) return { ok: false, error: "fail" };
+  var j; try { j = JSON.parse(res.getContentText()); } catch (e) { return { ok: false, error: "fail" }; }
+  var d = j && j.data, arr = (d && d.data) || [], out = [];
+  for (var i = 0; i < arr.length; i++) {
+    var it = arr[i]; if (!it || it.type === "ad") continue;
+    var f = it.file || it.files || {}, u, pv;
+    if (f.gif && f.gif.url) { u = pv = GIF_HOST.test(String(f.gif.url)) ? String(f.gif.url) : ""; }
+    else { u = gcGifPick_(f, ["md", "hd", "sm", "xs"]); pv = gcGifPick_(f, ["sm", "md", "xs", "hd"]) || u; }
+    if (u && u.length <= 600) out.push({ u: u, p: pv, t: String(it.title || "").slice(0, 60) });
+  }
+  var r = { ok: true, m: out, more: !!(d && d.has_next) };
+  cache.put(ck, JSON.stringify(r), q ? 600 : 1800);   // searches 10 min, trending 30 min; the cache clears itself
+  return r;
+}
+
+// ================= FORWARDING =================
+// A forward is a NEW message that points at the SAME Drive file: nothing is copied, so it uses no extra space.
+// Because of that a file may only go to the Drive bin when the LAST message that shows it is gone (gcTrashFile_).
+function gcFidUsed_(fid, exceptMid) {   // does any group or private message (except exceptMid) still show this Drive file?
+  fid = String(fid || ""); if (!fid) return false; exceptMid = String(exceptMid || "");
+  var sh = gcSheet_(), n = sh.getLastRow(), i;
+  if (n >= 2) { var v = sh.getRange(2, 5, n - 1, 3).getValues(); for (i = 0; i < v.length; i++) if (String(v[i][0]) !== exceptMid && String(v[i][2]).indexOf(fid) >= 0) return true; }   // mid, dev, file
+  var ds = dmSheet_(), dn = ds.getLastRow();
+  if (dn >= 2) { var d = ds.getRange(2, 7, dn - 1, 2).getValues(); for (i = 0; i < d.length; i++) if (String(d[i][0]) !== exceptMid && String(d[i][1]).indexOf(fid) >= 0) return true; }   // mid, file
+  return false;
+}
+function gcTrashFile_(fid, exceptMid) {
+  fid = String(fid || ""); if (!fid || gcFidUsed_(fid, exceptMid)) return;
+  try { DriveApp.getFileById(fid).setTrashed(true); } catch (e) {}
+}
+function gcFileRow_(m, f, dev) {   // inside the lock: the Media-tab row of a group message with a file (uploaded or forwarded) + clean-up of the oldest files
+  var fs = gcFilesSheet_();
+  fs.appendRow([m.t, m.name, m.reg, f.fn, f.fid, f.mime, f.size, f.pub, m.mid, dev]);
+  var n = fs.getLastRow();
+  if (n > GC_FILES_KEEP + 51) {   // keep the newest GC_FILES_KEEP files; the oldest go to the Drive bin (unless a newer message shows the same file)
+    var old = fs.getRange(2, 5, n - GC_FILES_KEEP - 1, 5).getValues();   // fid, mime, size, pub, mid
+    old.forEach(function (r) { gcTrashFile_(String(r[0]), String(r[4])); });
+    fs.deleteRows(2, n - GC_FILES_KEEP - 1);
+  }
+}
+// POST {action:"gchat_fwd", id, tok, dev, from:"g"|friendId, mid, to:"g"|friendId}   (inside the lock)
+// The website only says WHICH message; the text and the file are read here from the sheet, so nobody can forward something they cannot see.
+function gcFwd_(b) {
+  var from = String(b.from || "g"), to = String(b.to || "g"), mid = String(b.mid || "").slice(0, 40);
+  if (!mid) return { ok: false, error: "empty" };
+  var toDm = to !== "g", fromDm = from !== "g";
+  var w = gcWho_(b, toDm || fromDm); if (w.error) return { ok: false, error: w.error };
+  if (fromDm && !okId_(from)) return { ok: false, error: "to" };
+  if (toDm && (!okId_(to) || to === w.id)) return { ok: false, error: "to" };
+  var found = false, txt = "", fcell = "", i, v, n;
+  if (!fromDm) {   // the group chat is public
+    var sh = gcSheet_(); n = sh.getLastRow();
+    if (n >= 2) { v = sh.getRange(2, 4, n - 1, 4).getValues();   // text, mid, dev, file
+      for (i = v.length - 1; i >= 0; i--) if (String(v[i][1]) === mid) { txt = String(v[i][0]); fcell = v[i][3]; found = true; break; } }
+  } else {   // a private chat: only its two people may forward from it
+    var ds = dmSheet_(); n = ds.getLastRow();
+    if (n >= 2) { v = ds.getRange(2, 2, n - 1, 7).getValues();   // from, to, fromName, toName, text, mid, file
+      for (i = v.length - 1; i >= 0; i--) if (String(v[i][5]) === mid) {
+        var a = String(v[i][0]), c = String(v[i][1]);
+        if (!((a === w.id && c === from) || (a === from && c === w.id))) return { ok: false, error: "auth" };
+        txt = String(v[i][4]); fcell = v[i][6]; found = true; break;
+      } }
+  }
+  if (!found) return { ok: false, error: "notfound" };
+  var f = gcFileOf_(fcell), body = txt, hdr = "", x;
+  while ((x = /^\[\[(re|ai|fw):([^\]]*)\]\]\n?/.exec(body))) { if (x[1] === "ai") hdr += x[0]; body = body.slice(x[0].length); }   // a reply quote and an older "forwarded" mark are dropped; the bear's label stays
+  if (!f && !String(body).replace(/\s+/g, "")) return { ok: false, error: "empty" };
+  if (f && !toDm && GC_FILES_NEED_ID && !w.id) return { ok: false, error: "needid" };
+  var text = "[[fw:1]]" + hdr + String(body).slice(0, GC_MAX_TEXT);
+  if (toDm) return { ok: true, m: dmAppend_(w.id, to, text, f) };
+  var m = gcAppend_(w.id, w.name, text, w.dev, f);
+  if (f) gcFileRow_(m, f, w.dev);
+  return { ok: true, m: m };
 }
