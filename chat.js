@@ -289,9 +289,138 @@ function codeEl(code) {
   box.onclick = function (e) { e.stopPropagation(); };
   return box;
 }
-function inline(s, parent) {
-  s.split(/(`[^`\n]+`)/).forEach(function (p) { if (!p) return; if (p.length > 2 && p.charAt(0) === "`" && p.charAt(p.length - 1) === "`") el("span", "gcIc", parent, p.slice(1, -1)); else parent.appendChild(document.createTextNode(p)); });
+/* ---------- clickable links: tap = kawaii confirm popup (site icon + name, theme choice, live preview inside the popup) ---------- */
+var URLRE = /((?:https?:\/\/|www\.)[^\s<>"'`]+)/gi;
+function cleanUrl(raw) {   // -> {u: url, tail: trailing punctuation that is not part of the link}
+  var u = raw, tail = "", m;
+  while ((m = /[.,!?;:'"\u2019\u201D\u3002\uFF0C]$/.exec(u))) { tail = m[0] + tail; u = u.slice(0, -1); }
+  while (/\)$/.test(u) && (u.match(/\)/g) || []).length > (u.match(/\(/g) || []).length) { tail = ")" + tail; u = u.slice(0, -1); }
+  return { u: u, tail: tail };
 }
+function linkify(s, parent) {
+  var last = 0, m; URLRE.lastIndex = 0;
+  while ((m = URLRE.exec(s))) {
+    var c = cleanUrl(m[0]), full = /^www\./i.test(c.u) ? "https://" + c.u : c.u, ok = false;
+    try { var pu = new URL(full); ok = (pu.protocol === "http:" || pu.protocol === "https:") && pu.hostname.indexOf(".") > 0; } catch (e) {}
+    if (!ok) continue;
+    if (m.index > last) parent.appendChild(document.createTextNode(s.slice(last, m.index)));
+    var a = el("a", "gcLk", parent, c.u); a.href = full; a.setAttribute("data-u", full); a.rel = "noopener noreferrer"; a.target = "_blank";
+    if (c.tail) parent.appendChild(document.createTextNode(c.tail));
+    last = m.index + m[0].length;
+  }
+  if (last < s.length) parent.appendChild(document.createTextNode(s.slice(last)));
+}
+function inline(s, parent) {
+  s.split(/(`[^`\n]+`)/).forEach(function (p) { if (!p) return; if (p.length > 2 && p.charAt(0) === "`" && p.charAt(p.length - 1) === "`") el("span", "gcIc", parent, p.slice(1, -1)); else linkify(p, parent); });
+}
+function lkEmbed(u) {   // pages that refuse to sit in a frame often have a special "embed" address
+  try {
+    var x = new URL(u), h = x.hostname.replace(/^www\./, ""), p = x.pathname, m;
+    if (h === "docs.google.com" && (m = /^\/(document|spreadsheets|forms)\/d\/([\w-]+)/.exec(p))) return "https://docs.google.com/" + m[1] + "/d/" + m[2] + (m[1] === "forms" ? "/viewform?embedded=true" : "/preview");
+    if (h === "docs.google.com" && (m = /^\/presentation\/d\/([\w-]+)/.exec(p))) return "https://docs.google.com/presentation/d/" + m[1] + "/embed";
+    if (h === "drive.google.com" && (m = /^\/file\/d\/([\w-]+)/.exec(p))) return "https://drive.google.com/file/d/" + m[1] + "/preview";
+    if (h === "youtube.com" || h === "m.youtube.com") { if ((m = x.searchParams.get("v"))) return "https://www.youtube.com/embed/" + m; if ((m = /^\/shorts\/([\w-]+)/.exec(p))) return "https://www.youtube.com/embed/" + m[1]; }
+    if (h === "youtu.be" && (m = /^\/([\w-]+)/.exec(p))) return "https://www.youtube.com/embed/" + m[1];
+  } catch (e) {}
+  return u;
+}
+function lkSvg(c1, c2, kind) {   // small drawn Google Workspace style icons (the favicon service only returns the plain Google "G" for docs.google.com)
+  var body = kind === "sheet" ? '<path d="M8 13h16M8 18h16M8 23h16M15 13v14" stroke="#fff" stroke-width="1.6" fill="none"/>' : kind === "slide" ? '<rect x="8" y="14" width="16" height="11" rx="1.5" fill="none" stroke="#fff" stroke-width="1.8"/>' : kind === "form" ? '<circle cx="10" cy="14" r="1.4" fill="#fff"/><circle cx="10" cy="19" r="1.4" fill="#fff"/><circle cx="10" cy="24" r="1.4" fill="#fff"/><path d="M14 14h10M14 19h10M14 24h10" stroke="#fff" stroke-width="1.8"/>' : '<path d="M9 14h14M9 18.5h14M9 23h9" stroke="#fff" stroke-width="1.8"/>';
+  return "data:image/svg+xml," + encodeURIComponent('<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 32 32"><path d="M6 3a2 2 0 0 1 2-2h12l8 8v20a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2z" fill="' + c1 + '"/><path d="M20 1l8 8h-6a2 2 0 0 1-2-2z" fill="' + c2 + '"/>' + body + '</svg>');
+}
+function lkBrand(u) {   // -> {name, icon (or "" = use the site's favicon)}
+  try {
+    var x = new URL(u), h = x.hostname.replace(/^www\./, ""), p = x.pathname;
+    if (h === "docs.google.com") {
+      if (/^\/spreadsheets\//.test(p)) return { name: "Google Sheets", icon: lkSvg("#1e9e5a", "#0b6b3a", "sheet") };
+      if (/^\/presentation\//.test(p)) return { name: "Google Slides", icon: lkSvg("#f4b400", "#b88300", "slide") };
+      if (/^\/forms\//.test(p)) return { name: "Google Forms", icon: lkSvg("#7a54c9", "#523592", "form") };
+      return { name: "Google Docs", icon: lkSvg("#4285f4", "#2a5fb8", "doc") };
+    }
+    if (h === "forms.gle") return { name: "Google Forms", icon: lkSvg("#7a54c9", "#523592", "form") };
+    if (h === "drive.google.com") return { name: "Google Drive", icon: "" };
+  } catch (e) {}
+  return null;
+}
+function lkName(host) {
+  var h = host.replace(/^www\./, ""), parts = h.split("."), n = parts.length > 2 && /^(co|com|org|net|ac|gov|edu)$/.test(parts[parts.length - 2]) ? parts[parts.length - 3] : parts[Math.max(0, parts.length - 2)] || h;
+  if (/\.github\.io$/.test(h)) n = parts[0];
+  var nice = { youtube: "YouTube", youtu: "YouTube", github: "GitHub", facebook: "Facebook", wikipedia: "Wikipedia" };
+  return nice[n] || (n.charAt(0).toUpperCase() + n.slice(1));
+}
+var lkCss = document.createElement("style");
+lkCss.textContent = '.gcLk{color:var(--accent,#c9307f);font-weight:600;text-decoration:underline;text-decoration-style:dotted;text-underline-offset:3px;cursor:pointer;word-break:break-all}.gcLk:hover{text-decoration-style:solid}' +
+  '#gcLP{position:fixed;inset:0;z-index:9996;display:flex;align-items:center;justify-content:center;padding:8px;background:rgba(30,15,35,.5);animation:gcLpF .15s ease}' +
+  '#gcLP *{box-sizing:border-box}#gcLP .lkC{width:min(900px,100%);height:min(86vh,100%);display:flex;flex-direction:column;overflow:hidden;background:var(--panel,#fff);color:var(--text,#333);border:2px solid var(--accent,#c9307f);border-radius:20px;box-shadow:0 12px 40px rgba(0,0,0,.35);font:14px system-ui,sans-serif;animation:gcLpP .22s cubic-bezier(.3,1.4,.5,1)}' +
+  '#gcLP .lkTop{display:flex;align-items:center;gap:8px;padding:7px 10px;border-bottom:1px solid var(--line,#eee)}#gcLP .lkIc{flex:none;width:36px;height:36px;border-radius:12px;background:#fff;border:2px solid var(--accent,#c9307f);display:flex;align-items:center;justify-content:center;overflow:hidden;font-size:18px}#gcLP .lkIc img{width:22px;height:22px;object-fit:contain}' +
+  '#gcLP .lkNm{flex:1;min-width:0}#gcLP .lkNm b{display:block;font-size:15px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}#gcLP .lkNm small{display:block;font-size:11.5px;color:var(--muted,#777);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}' +
+  '#gcLP .lkZ{display:flex;align-items:center;gap:2px;flex:none}#gcLP .lkZ span{min-width:44px;text-align:center;font-size:12px;color:var(--muted,#777);cursor:pointer}' +
+  '#gcLP button,#gcLP .lkOp{flex:none;min-width:32px;height:32px;padding:0 12px;border-radius:999px;border:2px solid var(--accent,#c9307f);background:color-mix(in srgb,var(--accent,#c9307f) 16%,var(--panel,#fff));color:var(--text,#333);font:700 13px system-ui,sans-serif;cursor:pointer;display:inline-flex;align-items:center;justify-content:center;gap:0;text-decoration:none;white-space:nowrap}' +
+  '#gcLP .lkZ button{padding:0;width:32px}#gcLP .lkX{border-color:transparent;background:transparent;font-size:16px;padding:0;width:32px}' +
+  '#gcLP .lkPv{flex:1;min-height:0;position:relative;overflow:hidden;background:#fff}#gcLP .lkPv iframe{position:absolute;left:0;top:0;width:100%;height:100%;border:0;background:#fff}' +
+  '#gcLP .lkLd{position:absolute;inset:0;display:flex;align-items:center;justify-content:center;background:var(--panel,#fff);font-weight:600;pointer-events:none;transition:opacity .3s}' +
+  '#gcLP .lkBar{display:flex;flex-direction:column;align-items:center;gap:6px;padding:10px 12px 8px;border-top:1px solid var(--line,#eee)}#gcLP .lkBtns{display:flex;justify-content:center;align-items:center;gap:10px;flex-wrap:wrap;width:100%}' +
+  '#gcLP .lkOp.lkPri{height:34px;padding:0 14px;font-size:13px;background:var(--accent,#c9307f);color:var(--lkon,#2b1620);box-shadow:0 4px 14px color-mix(in srgb,var(--accent,#c9307f) 45%,transparent)}#gcLP .lkOp.lkPri:active{transform:scale(.97)}' +
+  '#gcLP .lkCp{padding:0 12px}#gcLP.full{padding:0}#gcLP.full .lkC{width:100%;height:100%;border-radius:0;border-width:0}#gcLP .lkHint{font-size:11.5px;color:var(--muted,#777);text-align:center}' +
+  '#gcLP .lkC.mini{width:min(380px,100%);height:auto;max-height:100%;overflow:auto;padding:18px 16px 14px;align-items:center;text-align:center;gap:10px}#gcLP .lkIc.lg{width:58px;height:58px;border-radius:20px}#gcLP .lkIc.lg img{width:36px;height:36px}#gcLP .lkC.mini b{font-size:18px}#gcLP .lkC.mini small{font-size:12px;color:var(--muted,#777)}#gcLP .lkAsk{font-weight:600;font-size:15px}#gcLP .lkUrl{width:100%;padding:7px 10px;border-radius:14px;background:color-mix(in srgb,var(--accent,#c9307f) 12%,var(--panel,#fff));font:12px ui-monospace,Menlo,Consolas,monospace;word-break:break-all;max-height:64px;overflow:auto;text-align:left}#gcLP .lkOp.lkWide{width:100%;height:46px;font-size:16px}#gcLP .lkRow{display:flex;gap:8px;width:100%}#gcLP .lkRow>button{flex:1;height:38px}#gcLP .lkTry{font-size:12px;color:var(--muted,#777);text-decoration:underline;cursor:pointer;padding:2px}@media(max-width:620px){#gcLP.pv{padding:0}#gcLP.pv .lkC{width:100%;height:100%;border-radius:0}#gcLP.pv .lkNm small,#gcLP.pv .lkLb{display:none}#gcLP.pv .lkOp.lkPri{padding:0 12px}}' +
+  '@keyframes gcLpF{from{opacity:0}to{opacity:1}}@keyframes gcLpP{from{transform:scale(.94);opacity:0}to{transform:none;opacity:1}}';
+document.head.appendChild(lkCss);
+function closeLink() { var p = document.getElementById("gcLP"); if (p) p.remove(); document.removeEventListener("keydown", lkKey, true); }
+function lkKey(e) { if (e.key === "Escape") { e.stopPropagation(); closeLink(); } }
+function lkCopy(t, done) {
+  function fb() { var a = document.createElement("textarea"); a.value = t; a.style.cssText = "position:fixed;opacity:0"; document.body.appendChild(a); a.select(); try { document.execCommand("copy"); } catch (e) {} a.remove(); done(); }
+  try { if (navigator.clipboard && navigator.clipboard.writeText) navigator.clipboard.writeText(t).then(done, fb); else fb(); } catch (e) { fb(); }
+}
+function lkFrameOk(u) {   // sites known to allow being shown inside another page; for all others we cannot know, so they get the simple Open card
+  try { var h = new URL(u).hostname.replace(/^www\./, ""); return /^(docs|drive)\.google\.com$/.test(h) || /^(m\.)?youtube\.com$|^youtu\.be$/.test(h) || /\.github\.io$/.test(h) || /(^|\.)wikipedia\.org$/.test(h); } catch (e) { return false; }
+}
+function lkOn() {   // readable text colour on the accent colour
+  try { var c = getComputedStyle(document.documentElement).getPropertyValue("--accent").trim(), m = /^#([\da-f]{3}|[\da-f]{6})$/i.exec(c); if (m) { var h = m[1].length === 3 ? m[1].replace(/./g, "$&$&") : m[1], r = parseInt(h.substr(0, 2), 16), g = parseInt(h.substr(2, 2), 16), b = parseInt(h.substr(4, 2), 16); return (r * .299 + g * .587 + b * .114) > 150 ? "#2b1620" : "#fff"; } } catch (e) {}
+  return "#2b1620";
+}
+function openLink(url) {
+  closeLink();
+  var x; try { x = new URL(url); } catch (e) { return; }
+  if (x.protocol !== "http:" && x.protocol !== "https:") return;
+  var br = lkBrand(url), nameTxt = br ? br.name : lkName(x.hostname), host = x.hostname.replace(/^www\./, "");
+  var ov = el("div", "", document.body); ov.id = "gcLP"; var card = el("div", "lkC", ov); card.style.setProperty("--lkon", lkOn());
+  function icon(parent, cls) {
+    var ic = el("div", "lkIc" + (cls ? " " + cls : ""), parent, "\uD83C\uDF10"), fav = el("img"); fav.alt = ""; fav.referrerPolicy = "no-referrer"; fav.onload = function () { ic.textContent = ""; ic.appendChild(fav); };
+    fav.src = br && br.icon ? br.icon : "https://www.google.com/s2/favicons?domain=" + encodeURIComponent(x.hostname) + "&sz=64"; return ic;
+  }
+  function openA(parent, cls, txt) { var o = el("a", "lkOp " + cls, parent, txt); o.href = url; o.target = "_blank"; o.rel = "noopener noreferrer"; o.onclick = function () { setTimeout(closeLink, 50); }; return o; }
+  function copyBtn(parent, label, short) {
+    var cp = el("button", "lkCp", parent, label); cp.type = "button"; cp.title = "Copy link";
+    cp.onclick = function () { lkCopy(url, function () { cp.textContent = "\u2713 Copied!"; clearTimeout(cp._t); cp._t = setTimeout(function () { cp.textContent = label; }, 1600); }); }; return cp;
+  }
+  function showCard() {   // simple "open this link?" card
+    ov.className = ""; card.className = "lkC mini"; card.textContent = "";
+    icon(card, "lg"); el("b", "", card, nameTxt); el("small", "", card, host);
+    el("div", "lkAsk", card, "Open this link? \uD83D\uDC30"); el("div", "lkUrl", card, url);
+    openA(card, "lkPri lkWide", "Open in new tab \u2197");
+    var row = el("div", "lkRow", card); copyBtn(row, "\uD83D\uDD17 Copy link"); var no = el("button", "", row, "Close"); no.type = "button"; no.onclick = closeLink;
+  }
+  function showPreview() {   // the site inside the popup
+    ov.className = "pv"; card.className = "lkC"; card.textContent = "";
+    var top = el("div", "lkTop", card), nm; icon(top); nm = el("div", "lkNm", top); el("b", "", nm, nameTxt); el("small", "", nm, host);
+    var op = openA(top, "lkPri", "Open"); el("span", "lkLb", op, "\u00A0in new tab"); op.appendChild(document.createTextNode("\u00A0\u2197"));
+    var cp = copyBtn(top, "\uD83D\uDD17"); cp.textContent = ""; cp.appendChild(document.createTextNode("\uD83D\uDD17")); el("span", "lkLb", cp, "\u00A0Copy link"); cp.onclick = function () { lkCopy(url, function () { cp.textContent = "\u2713"; el("span", "lkLb", cp, "\u00A0Copied!"); clearTimeout(cp._t); cp._t = setTimeout(function () { cp.textContent = "\uD83D\uDD17"; el("span", "lkLb", cp, "\u00A0Copy link"); }, 1600); }); };
+    var fs = el("button", "", top, "\u2922"); fs.type = "button"; fs.title = "Full screen"; fs.style.padding = "0"; fs.style.width = "32px";
+    fs.onclick = function () { var f = ov.classList.toggle("full"); fs.textContent = f ? "\u2921" : "\u2922"; fs.title = f ? "Exit full screen" : "Full screen"; };
+    var xb = el("button", "lkX", top, "\u2715"); xb.type = "button"; xb.title = "Close"; xb.onclick = closeLink;
+    var pane = el("div", "lkPv", card), ld = el("div", "lkLd", pane, "Loading\u2026");
+    var fr = el("iframe", "", pane); fr.setAttribute("sandbox", "allow-scripts allow-same-origin allow-forms allow-popups allow-popups-to-escape-sandbox"); fr.referrerPolicy = "no-referrer"; fr.title = nameTxt;
+    fr.onload = function () { ld.style.opacity = "0"; setTimeout(function () { ld.remove(); }, 320); };
+    fr.src = lkEmbed(url);
+  }
+  ov.addEventListener("pointerdown", function (e) { if (e.target === ov) closeLink(); });
+  document.addEventListener("keydown", lkKey, true);
+  if (lkFrameOk(url)) showPreview(); else showCard();
+}
+document.addEventListener("click", function (e) {
+  var a = e.target && e.target.closest && e.target.closest("a.gcLk"); if (!a || e.button) return;
+  e.preventDefault(); e.stopPropagation(); openLink(a.getAttribute("data-u") || a.href);
+}, true);
 function renderText(t, parent) {   // returns true when the message holds code
   var segs = segments(t), has = false;
   segs.forEach(function (sg, i) {
