@@ -4,7 +4,7 @@
    - Everybody can write. A student ID is optional: with an ID the real name shows, without it "Guest ABCD". Sending FILES needs an ID.
    - Code in a message is coloured automatically (like the AI answers): ```fenced``` blocks, and lines that look like code. `inline` too.
    - 🖼 Media tab: every file ever sent, with who sent it.
-   - Hold a message = reactions + Reply / Forward / Copy / Save / Delete. Double tap (double click) = ❤️. On touch screens the round buttons beside messages are hidden.
+   - Hold a message = reactions + Reply / Forward / Copy / Save / Delete. Double tap (double click) = ❤️. The round buttons under each message show on touch screens too; in a narrow chat window Copy, Forward and Reply fold into a ⋯ button. On touch screens, swipe a message sideways = Reply.
    - Server half: Code-chat.gs. New messages are checked every 4 s while the chat is open, every 45 s while it is closed, never while the tab is hidden. */
 (function () {
 var CHAT_SRC = (document.currentScript && document.currentScript.src) || "";   // the emoji list file is fetched from the same folder, only when "More" is tapped
@@ -445,17 +445,36 @@ var ICO = {
   del: '<path d="M4 7h16M10 11v6M14 11v6M6 7l1 13h10l1-13M9 7V4h6v3"/>'
 };
 var cssG = document.createElement("style");
-cssG.textContent = '#gcPanel .gcT{touch-action:manipulation}' +
+cssG.textContent = '#gcPanel .gcT{touch-action:pan-y pinch-zoom}' +
   '#gcPanel .gcT.lp{animation:gcLp .22s ease-out}@keyframes gcLp{50%{transform:scale(.94)}}' +
   '.gcHeart{position:fixed;z-index:10050;pointer-events:none;font-size:48px;line-height:1;transform:translate(-50%,-50%);animation:gcHeart .8s ease-out forwards}' +
   '@keyframes gcHeart{0%{transform:translate(-50%,-50%) scale(.2);opacity:0}25%{transform:translate(-50%,-60%) scale(1.25);opacity:1}60%{transform:translate(-50%,-80%) scale(1);opacity:1}100%{transform:translate(-50%,-140%) scale(1);opacity:0}}' +
   '#gcPanel .gcSb.cp.ok{background:var(--accent,#ff5c9d)!important;color:#fff!important;transform:scale(1.12)}' +
   '.gcPa button{display:inline-flex;align-items:center;gap:6px}.gcPa svg{width:16px;height:16px;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}' +
   /* phones and tablets: the 4 round buttons beside every message are gone (they ate a third of the width), a hold opens them instead */
-  '@media (pointer:coarse){#gcPanel .gcSd{display:none}#gcPanel .gcBox{max-width:88%}#gcPanel .gcBox.wide{max-width:96%}' +
+  '@media (pointer:coarse){#gcPanel .gcBox{max-width:88%}#gcPanel .gcBox.wide{max-width:96%}' +
   '#gcPanel .gcT{-webkit-user-select:none;user-select:none;-webkit-touch-callout:none}#gcPanel .gcCode,#gcPanel .gcCode *{-webkit-user-select:text;user-select:text;-webkit-touch-callout:default}' +
   '.gcPe button{width:42px;height:42px;font-size:24px}.gcPa button{padding:10px 15px;font-size:14px}#gcPanel .gcRc{min-height:26px}}';
 document.head.appendChild(cssG);
+var cssS = document.createElement("style");
+cssS.textContent =
+  /* message buttons: also on phones. In a narrow chat window Copy + Forward fold into the ⋯ button, in a very narrow one Reply too (the popup of ⋯ lists what was folded) */
+  "#gcPanel .gcL{container-type:inline-size;container-name:gcl}#gcPanel .gcR{position:relative}#gcPanel .gcSd .gcSb.mo{display:none}" +
+  /* only a real emergency: the numbers are the widths where the full row of buttons would no longer fit (mouse: 205 / 165, touch: 232 / 195) */
+  "@media not (pointer:coarse){@container gcl (max-width:205px){#gcPanel .gcSd .gcSb.cp,#gcPanel .gcSd .gcSb.fw{display:none}#gcPanel .gcSd .gcSb.mo{display:flex}}@container gcl (max-width:165px){#gcPanel .gcSd .gcSb.rp{display:none}}}" +
+  "@media (pointer:coarse){@container gcl (max-width:232px){#gcPanel .gcSd .gcSb.cp,#gcPanel .gcSd .gcSb.fw{display:none}#gcPanel .gcSd .gcSb.mo{display:flex}}@container gcl (max-width:195px){#gcPanel .gcSd .gcSb.rp{display:none}}}" +
+  "@media (pointer:coarse){#gcPanel .gcR .gcBox .gcSd{gap:7px}#gcPanel .gcR .gcSb{width:30px;height:30px}#gcPanel .gcR .gcSb svg{width:16px;height:16px}#gcPanel .gcR .gcSb.rx{width:34px;height:34px}#gcPanel .gcR .gcSb.rx svg{width:19px;height:19px}}" +
+  ".gcPop.gcMo{padding:6px}.gcMo .gcPa{flex-direction:column;align-items:stretch;gap:3px;margin:0;padding:0;border:0}.gcMo .gcPa button{justify-content:flex-start;border:0;background:transparent;padding:11px 14px}.gcMo .gcPa button:active{background:color-mix(in srgb,var(--accent,#ff6fa8) 20%,var(--panel,#fff))}" +
+  /* the "More" button of the reaction popup: theme colours (it had a fixed light pink background, so light text on it looked blank in a dark theme) + an icon that always draws */
+  ".gcPe button.gcMore{display:inline-flex;align-items:center;gap:4px;background:color-mix(in srgb,var(--accent,#ff6fa8) 24%,var(--panel,#fff));color:var(--text,#333)}.gcPe button.gcMore:hover,.gcPe button.gcMore:active{background:color-mix(in srgb,var(--accent,#ff6fa8) 38%,var(--panel,#fff))}.gcPe button.gcMore svg{width:15px;height:15px;flex:none;fill:none;stroke:currentColor;stroke-width:2.6;stroke-linecap:round}" +
+  ".gcWho .gwt button{background:var(--panel,#fff);color:var(--text,#333);border-color:color-mix(in srgb,var(--accent,#ff6fa8) 40%,var(--panel,#fff))}.gcWho .gwt button.on{background:color-mix(in srgb,var(--accent,#ff6fa8) 28%,var(--panel,#fff));border-color:var(--accent,#ff6fa8)}.gcWho .gwr.me:active{background:color-mix(in srgb,var(--accent,#ff6fa8) 20%,var(--panel,#fff))}" +
+  /* the reply bar slides up when a reply starts */
+  "@keyframes gcRpIn{from{opacity:0;transform:translateY(12px)}to{opacity:1;transform:none}}#gcPanel .gcRp:not(.hidden){animation:gcRpIn .22s cubic-bezier(.2,.9,.3,1)}" +
+  /* swipe to reply: the reply icon sits behind the bubble and is revealed as the bubble slides away */
+  "#gcPanel .gcR.sw .gcBox{position:relative;z-index:1}#gcPanel .gcSwI{position:absolute;top:0;left:53px;width:30px;height:30px;margin:-15px 0 0;border-radius:50%;display:flex;align-items:center;justify-content:center;background:color-mix(in srgb,var(--accent,#c9307f) 22%,var(--panel,#fff));color:var(--accent,#c9307f);opacity:0;transform:scale(.45);pointer-events:none;z-index:0}#gcPanel .gcR.me .gcSwI{left:auto;right:53px}" +
+  "#gcPanel .gcSwI svg{width:17px;height:17px;fill:none;stroke:currentColor;stroke-width:2.2;stroke-linecap:round;stroke-linejoin:round}#gcPanel .gcSwI.on{background:var(--accent,#c9307f);color:#fff;animation:gcSwPop .3s ease-out}" +
+  "@keyframes gcSwPop{0%{transform:scale(.8)}55%{transform:scale(1.3)}100%{transform:scale(1)}}";
+document.head.appendChild(cssS);
 function copyMsg(text, b, after) {   // kawaii copy: the button turns into a little ♡ for a moment, plus a happy toast
   copyText(text, { textContent: "" });
   var keep = b.innerHTML, side = b.classList.contains("gcSb");
@@ -464,14 +483,24 @@ function copyMsg(text, b, after) {   // kawaii copy: the button turns into a lit
   b.classList.add("ok");
   setTimeout(function () { b.innerHTML = keep; b.classList.remove("ok"); if (after) after(); }, 900);
 }
-function popActions(m, p, btn) {   // the row under the emojis (only when the popup was opened by holding a message)
-  var pa = el("div", "gcPa", p), bd = m.text ? parseHdr(m.text).body : "";
+function popActions(m, p, btn, only) {   // the row under the emojis (only when the popup was opened by holding a message)
+  var pa = el("div", "gcPa", p), bd = m.text ? parseHdr(m.text).body : "", ok = function (k) { return !only || !!only[k]; };
   function act(cls, svg, label, fn) { var b = el("button", cls, pa); b.type = "button"; b.innerHTML = (svg ? '<svg viewBox="0 0 24 24">' + svg + '</svg>' : "") + label; b.onclick = function (ev) { ev.stopPropagation(); fn(b); }; return b; }
-  act("", ICO.reply, "Reply", function () { closePop(); setReply(m); });
-  act("", ICO.fwd, "Forward", function () { closePop(); openFwd(m); });
-  if (bd && !m.f && !noteRef(bd) && !gifRef(bd)) act("cp", ICO.cp, "Copy text", function (b) { copyMsg(bd, b, closePop); });
-  if (m.f) act("", ICO.dl, "Save", function () { closePop(); saveFile(m.f); });
-  if (canDel(m)) act("x", ICO.del, "Delete", function () { closePop(); askDelete(m); });
+  if (ok("rp")) act("", ICO.reply, "Reply", function () { closePop(); setReply(m); });
+  if (ok("fw")) act("", ICO.fwd, "Forward", function () { closePop(); openFwd(m); });
+  if (ok("cp") && bd && !m.f && !noteRef(bd) && !gifRef(bd)) act("cp", ICO.cp, "Copy text", function (b) { copyMsg(bd, b, closePop); });
+  if (ok("dl") && m.f) act("", ICO.dl, "Save", function () { closePop(); saveFile(m.f); });
+  if (ok("del") && canDel(m)) act("x", ICO.del, "Delete", function () { closePop(); askDelete(m); });
+}
+function openMore(m, btn, sd) {   // the ⋯ button: lists the actions that were folded away because the chat window is narrow
+  var old = document.getElementById("gcPop"); if (old) { var same = old.__b === btn; closePop(); if (same) return; }
+  var only = {}, n = 0;
+  ["rp", "fw", "cp"].forEach(function (k) { var b = sd.querySelector(".gcSb." + k); if (b && getComputedStyle(b).display === "none") { only[k] = 1; n++; } });
+  if (!n) only = { rp: 1, fw: 1, cp: 1 };   // the window grew meanwhile: just list the three
+  var p = document.createElement("div"); p.id = "gcPop"; p.className = "gcPop gcMo"; p.__b = btn;
+  popActions(m, p, btn, only);
+  document.body.appendChild(p); placePop(p, btn);
+  document.addEventListener("pointerdown", popAway, true);
 }
 function msgOfRow(row) { var mid = row && row.dataset && row.dataset.mid; if (!mid) return null; var a = curMsgs(); for (var i = a.length - 1; i >= 0; i--) if (a[i].mid === mid) return a[i]; return null; }
 function heartPop(x, y) { var h = document.createElement("div"); h.className = "gcHeart"; h.textContent = "\u2764\uFE0F"; h.style.left = x + "px"; h.style.top = y + "px"; document.body.appendChild(h); setTimeout(function () { h.remove(); }, 850); }
@@ -510,6 +539,61 @@ function love(mid, x, y) {   // double tap: add a ❤️ (it never takes one awa
   list.addEventListener("dblclick", function (e) { var b = bubbleOf(e); if (b) love(b.closest(".gcR").dataset.mid, e.clientX, e.clientY); });
   list.addEventListener("click", function (e) { if (eat) { e.stopPropagation(); e.preventDefault(); eat = false; } }, true);   // the finger that held must not also open the picture
   list.addEventListener("contextmenu", function (e) { if ((e.pointerType && e.pointerType !== "mouse" || fired) && bubbleOf(e)) e.preventDefault(); });   // no browser menu on a long press
+})();
+/* ---------- swipe a message sideways = Reply (touch only). Messages of others: drag right, your own: drag left. The bubble follows the finger, the reply icon grows out from behind it,
+   a tiny vibration tells you the trigger point was reached (let go there = reply), and the bubble springs back. Vertical scrolling, code blocks and the round buttons are not touched. ---------- */
+(function () {
+  var NOGO = "a,button,input,textarea,audio,video,.gcCode,.gcQ,.gcRc,.gcSd,.gcVw,.gcRl";
+  var SLOP = 10, TRIG = 62, MAXD = 96, s = null, eat = false;
+  function bubbleOf(e) { var t = e.target; if (!t || !t.closest || t.closest(NOGO)) return null; var b = t.closest(".gcT"); return b && b.querySelector(".gcRx") && b.closest(".gcR[data-mid]") ? b : null; }
+  function rub(d) { return d <= TRIG ? d : Math.min(MAXD, TRIG + (d - TRIG) * .35); }   // past the trigger point the bubble gets heavier
+  function buzz(n) { try { if (navigator.vibrate) navigator.vibrate(n); } catch (x) {} }
+  function begin() {
+    s.on = true; var row = s.row, rr = row.getBoundingClientRect(), tt = s.t.getBoundingClientRect();
+    var ic = row.querySelector(".gcSwI") || el("div", "gcSwI", row); ic.innerHTML = '<svg viewBox="0 0 24 24">' + ICO.reply + '</svg>';
+    ic.style.top = Math.round(tt.top - rr.top + tt.height / 2) + "px"; ic.style.opacity = "0"; ic.style.transform = "scale(.45)"; ic.classList.remove("on");
+    try { ic.getAnimations().forEach(function (a) { a.cancel(); }); s.box.getAnimations().forEach(function (a) { a.cancel(); }); } catch (x) {}
+    s.ic = ic; row.classList.add("sw"); s.box.style.willChange = "transform";
+    try { list.setPointerCapture(s.id); } catch (x) {}
+  }
+  function finish(cancel) {
+    var o = s; s = null; if (!o || !o.on) return;
+    var go = o.hit && !cancel, box = o.box, ic = o.ic, from = box.style.transform || "translate3d(0,0,0)", still = ic.style.opacity, scl = ic.style.transform;
+    eat = true; setTimeout(function () { eat = false; }, 350);   // the finger that swiped must not also open a picture
+    box.style.transform = ""; box.style.willChange = "";
+    function done() { if (s && s.row === o.row) return; o.row.classList.remove("sw"); if (ic.parentNode) ic.remove(); }
+    if (go) { setReply(o.m); o.row.classList.add("flash"); setTimeout(function () { o.row.classList.remove("flash"); }, 1500); }
+    if (!box.animate || (window.matchMedia && matchMedia("(prefers-reduced-motion: reduce)").matches)) { done(); return; }
+    var back = box.animate(go
+      ? [{ transform: from }, { transform: "translate3d(" + (-o.dir * 5) + "px,0,0)", offset: .55 }, { transform: "translate3d(0,0,0)" }]
+      : [{ transform: from }, { transform: "translate3d(0,0,0)" }], { duration: go ? 360 : 280, easing: "cubic-bezier(.2,.85,.3,1)" });
+    ic.animate(go ? [{ opacity: 1, transform: "scale(1.15)" }, { opacity: 0, transform: "scale(.5)" }] : [{ opacity: still, transform: scl }, { opacity: 0, transform: "scale(.4)" }], { duration: 260, easing: "ease-in", fill: "forwards" });
+    back.onfinish = done; back.oncancel = done;
+  }
+  list.addEventListener("pointerdown", function (e) {
+    if (s) { finish(true); if (!e.isPrimary) return; }   // a second finger (pinch): drop the swipe
+    if (e.pointerType !== "touch" || e.isPrimary === false) return;
+    var b = bubbleOf(e); if (!b) return; var row = b.closest(".gcR"), m = msgOfRow(row), box = row.querySelector(".gcBox"); if (!m || !box) return;
+    s = { id: e.pointerId, row: row, box: box, t: b, m: m, x: e.clientX, y: e.clientY, dir: row.classList.contains("me") ? -1 : 1, on: false, dead: false, hit: false, ic: null };
+  });
+  list.addEventListener("pointermove", function (e) {
+    if (!s || s.dead || e.pointerId !== s.id) return;
+    var dx = e.clientX - s.x, dy = e.clientY - s.y;
+    if (!s.on) {
+      if (document.getElementById("gcPop") || (Math.abs(dy) > SLOP && Math.abs(dy) > Math.abs(dx))) { s.dead = true; return; }   // a hold popup is open, or the finger scrolls
+      if (Math.abs(dx) < SLOP || Math.abs(dx) < Math.abs(dy) * 1.2) return;   // not clear yet
+      if (dx * s.dir < 0) { s.dead = true; return; }   // the other direction is not a reply
+      begin();
+    }
+    var d = Math.max(0, dx * s.dir - SLOP), p = Math.min(1, d / TRIG), hit = d >= TRIG;
+    s.box.style.transform = "translate3d(" + (rub(d) * s.dir) + "px,0,0)";
+    s.ic.style.opacity = String(Math.min(1, p * 1.6)); s.ic.style.transform = "scale(" + (.45 + .55 * p) + ")";
+    if (hit !== s.hit) { s.hit = hit; s.ic.classList.toggle("on", hit); if (hit) buzz(12); }
+  });
+  list.addEventListener("pointerup", function (e) { if (s && e.pointerId === s.id) finish(false); });
+  list.addEventListener("pointercancel", function (e) { if (s && e.pointerId === s.id) finish(true); });
+  list.addEventListener("scroll", function () { if (s && !s.on) s.dead = true; }, { passive: true });
+  list.addEventListener("click", function (e) { if (eat) { e.stopPropagation(); e.preventDefault(); eat = false; } }, true);
 })();
 /* ---------- reactions ---------- */
 var RX_EMOJI = ["\u2764\uFE0F", "\uD83D\uDE02", "\uD83D\uDE2E", "\uD83D\uDE22", "\uD83D\uDC4D", "\uD83D\uDD25", "\uD83E\uDD70", "\uD83C\uDF89"];   // the same list is in Code-chat.gs
@@ -553,7 +637,7 @@ function openPop(m, btn, hold) {
   var p = document.createElement("div"); p.id = "gcPop"; p.className = "gcPop"; p.__b = btn;
   var er = el("div", "gcPe", p), me = ownK(), cur0 = Object.keys(rx[m.mid] || {}).filter(function (e) { return (rx[m.mid][e] || []).indexOf(me) >= 0; })[0];
   RX_EMOJI.forEach(function (e) { var b = el("button", e === cur0 ? "on" : "", er, e); b.type = "button"; b.onclick = function () { closePop(); react(m.mid, e); }; });
-  var mr = el("button", "gcMore", er, "More"); mr.type = "button"; mr.title = "All emoji"; mr.onclick = function (ev) { ev.stopPropagation(); openPicker(m, p, btn); };
+  var mr = el("button", "gcMore", er); mr.type = "button"; mr.title = "All emoji"; mr.setAttribute("aria-label", "More emoji"); mr.innerHTML = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg><span>More</span>'; mr.onclick = function (ev) { ev.stopPropagation(); openPicker(m, p, btn); };
   if (hold) popActions(m, p, btn);
   document.body.appendChild(p);
   var r = btn.getBoundingClientRect(), w = p.offsetWidth, h = p.offsetHeight, L = Math.max(8, Math.min(innerWidth - w - 8, r.left + r.width / 2 - w / 2)), T = r.bottom + 6;
@@ -773,7 +857,8 @@ function setReply(m) {
     else if (all.length >= AI_MAX_FILES) toastMsg("Up to " + AI_MAX_FILES + " files at once.");
     else { replyTo.more = (replyTo.more || []).concat(it); toastMsg("Added. " + (all.length + 1) + " files selected."); }
   } else replyTo = it;
-  paintReply(); try { ta.focus(); } catch (e) {}
+  var nb0 = nearBottom(); paintReply(); if (nb0) { list.scrollTop = list.scrollHeight; setTimeout(function () { list.scrollTop = list.scrollHeight; }, 260); }
+  try { ta.focus(); } catch (e) {}
 }
 function aiMentions() {
   var ms = window.__bear ? window.__bear.models() : [], out = [{ t: "@bear", model: "live", label: "Bear" }];
@@ -960,12 +1045,13 @@ function rowFor(m, pending) {
   if (!pending && m.mid) {
     fillRx(el("div", "gcRx", t), m.mid);   // the reactions under the message
     var sd = el("div", "gcSd"); box.insertBefore(sd, s);   // round buttons beside the message: download (files), react, delete (only where you may)
-    function rb(cls, title, svg, fn) { var b = el("button", "gcSb" + (cls ? " " + cls : ""), sd); b.type = "button"; b.title = title; b.setAttribute("aria-label", title); b.innerHTML = '<svg viewBox="0 0 24 24">' + svg + '</svg>'; b.onclick = function (e) { e.stopPropagation(); fn(b); }; return b; }
-    rb("", "Reply", ICO.reply, function () { setReply(m); });
+    function rb(cls, title, svg, fn) { var b = el("button", "gcSb" + (cls ? " " + cls : ""), sd); b.type = "button"; b.title = title; b.setAttribute("aria-label", title); b.innerHTML = '<svg viewBox="0 0 24 24">' + svg + '</svg>'; b.onclick = function (e) { e.stopPropagation(); if (!/\b(rx|mo)\b/.test(cls)) closePop(); fn(b); }; return b; }
+    rb("rp", "Reply", ICO.reply, function () { setReply(m); });
     if (body && !m.f && !nref && !gref) rb("cp", "Copy text", ICO.cp, function (b) { copyMsg(body, b); });
     if (m.f) rb("", "Download", '<path d="M12 4v11m0 0-4-4m4 4 4-4M5 19h14"/>', function () { saveFile(m.f); });
     rb("rx", "React", '<circle cx="12" cy="12" r="9"/><path d="M8.5 14c1 1.4 2.2 2 3.5 2s2.5-.6 3.5-2"/><circle cx="9" cy="10" r=".6"/><circle cx="15" cy="10" r=".6"/>', function (b) { openPop(m, b); });
-    rb("", "Forward", ICO.fwd, function () { openFwd(m); });
+    rb("fw", "Forward", ICO.fwd, function () { openFwd(m); });
+    rb("mo", "More actions", '<circle cx="5" cy="12" r="1.7" fill="currentColor" stroke="none"/><circle cx="12" cy="12" r="1.7" fill="currentColor" stroke="none"/><circle cx="19" cy="12" r="1.7" fill="currentColor" stroke="none"/>', function (b) { openMore(m, b, sd); });
     if (canDel(m)) rb("x", "Delete", '<path d="M4 7h16M10 11v6M14 11v6M6 7l1 13h10l1-13M9 7V4h6v3"/>', function () { askDelete(m); });
   }
   return r;

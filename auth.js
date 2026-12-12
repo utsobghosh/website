@@ -5,6 +5,8 @@
 (function () {
 var K = window.__askCore; if (!K) return;
 var ls = K.ls, api = K.api, post = K.post, getId = K.getId, setId = K.setId, tokOf = K.tokOf;
+var WHY = "", rawPost = post;   // WHY = "add" / "change" / "remove" while that password box is open: the server writes where each person got to into the PwLog tab (admin list)
+post = function (o) { if (WHY && o && /^auth_/.test(o.action)) { o.why = WHY; o.who = getId() || ""; } return rawPost(o); };
 var GCLIENT = "300879992860-bqvcpmr9fcml4a0i9d6balg21bf9opeg.apps.googleusercontent.com";   // <-- paste the Google "Web client ID" here (same one as GOOGLE_CLIENT_ID in code.gs). While empty, the Google button says it is not set up.
 var UNI = "uap-bd.edu";
 var G = null;   // Google proof kept in memory only (~45 min, until refresh): re-opening a password box does not ask for Google again
@@ -44,10 +46,10 @@ function mailFlow(box, idFn, msg, onOk) {   // "Email me a code": send a 6-digit
   }
   start();
 }
-function pwOverlay(html) {
+function pwOverlay(html, wide) {
   var o = document.createElement("div");
   o.style.cssText = "position:fixed;inset:0;z-index:10010;background:rgba(0,0,0,.35);display:flex;align-items:center;justify-content:center;padding:12px";
-  o.innerHTML = '<div class="kpa" style="background:var(--panel,#fff);color:var(--text,#333);border-radius:16px;padding:16px;width:min(330px,100%);box-sizing:border-box;font:14px system-ui,sans-serif;border:1px solid var(--line,transparent);box-shadow:0 8px 30px rgba(0,0,0,.3);max-height:92vh;overflow:auto"><style>.kpa input{width:100%;box-sizing:border-box;margin:6px 0;padding:9px 10px;border:2px solid color-mix(in srgb,var(--accent,#c9307f) 45%,var(--panel,#fff));border-radius:10px;font-size:16px;background:var(--bg,#fff);color:var(--text,#333)}.kpa button{padding:8px 12px;border-radius:999px;border:2px solid var(--accent,#c98aa5);background:color-mix(in srgb,var(--accent,#c9307f) 16%,var(--panel,#fff));color:var(--text,#333);font:600 13px system-ui;cursor:pointer;margin:3px 4px 3px 0}.kpa button.alt{background:var(--panel,#fff)}.kpa button.big{display:block;width:260px;height:40px;margin:6px 0;padding:0 12px;font-size:14px}.kpa p{margin:6px 0;font-size:13px;color:var(--muted,#555)}.kpa .pwm{min-height:16px;font-size:12.5px;color:var(--accent,#b4235a);font-weight:600;margin:4px 0}.kpa .pwo{font-size:12px;color:var(--muted,#777);margin:8px 0 4px}</style>' + html + '</div>';
+  o.innerHTML = '<div class="kpa" style="background:var(--panel,#fff);color:var(--text,#333);border-radius:16px;padding:16px;width:min(' + (wide || 330) + 'px,100%);box-sizing:border-box;font:14px system-ui,sans-serif;border:1px solid var(--line,transparent);box-shadow:0 8px 30px rgba(0,0,0,.3);max-height:92vh;overflow:auto"><style>.kpa input{width:100%;box-sizing:border-box;margin:6px 0;padding:9px 10px;border:2px solid color-mix(in srgb,var(--accent,#c9307f) 45%,var(--panel,#fff));border-radius:10px;font-size:16px;background:var(--bg,#fff);color:var(--text,#333)}.kpa button{padding:8px 12px;border-radius:999px;border:2px solid var(--accent,#c98aa5);background:color-mix(in srgb,var(--accent,#c9307f) 16%,var(--panel,#fff));color:var(--text,#333);font:600 13px system-ui;cursor:pointer;margin:3px 4px 3px 0}.kpa button.alt{background:var(--panel,#fff)}.kpa button.big{display:block;width:260px;height:40px;margin:6px 0;padding:0 12px;font-size:14px}.kpa p{margin:6px 0;font-size:13px;color:var(--muted,#555)}.kpa .pwm{min-height:16px;font-size:12.5px;color:var(--accent,#b4235a);font-weight:600;margin:4px 0}.kpa .pwo{font-size:12px;color:var(--muted,#777);margin:8px 0 4px}</style>' + html + '</div>';
   (document.fullscreenElement || document.body).appendChild(o);
   o.addEventListener("pointerdown", function (e) { e.stopPropagation(); });
   return o;
@@ -63,6 +65,7 @@ function idGate(v, cont) {   // an ID with a password must log in first; an ID w
   api({ auth: 1, id: v }).then(function (st) { gating[v] = 0; if (!st || !st.protected || tokOf(v)) cont(); else loginModal(v, cont); }).catch(function () { gating[v] = 0; cont(); });
 }
 function loginModal(id, done) {
+  WHY = "";
   var o = pwOverlay('<b>🔐 ID ' + id + ' has a password</b><input type="password" id="pwI" placeholder="Password" autocomplete="current-password"><button type="button" class="alt" id="pwS">Show password</button><div class="pwm" id="pwM"></div><button type="button" id="pwGo">Log in</button><button type="button" class="alt" id="pwX">Cancel</button><div class="pwo">Forgot it? Tap “Continue with Google” and choose your <b>university email</b> (ID@' + UNI + '):</div><div id="pwG"></div><div class="pwo">Or get a 6-digit code on your university email:</div><div id="pwE"></div>');
   o.id = "kpLogin"; showBtn(o, ["#pwI"]);
   function msg(t) { o.querySelector("#pwM").textContent = t; }
@@ -74,7 +77,8 @@ function loginModal(id, done) {
   mailFlow(o.querySelector("#pwE"), function () { return id; }, msg, function (P, gid, r) { if (r && r.tok) ls("askTok:" + id, r.tok); G = { P: P, id: id, t: Date.now() }; o.remove(); done(); });
   setTimeout(function () { try { o.querySelector("#pwI").focus(); } catch (e) {} }, 40);
 }
-function googleLogin() {   // log in with the university Google account: the ID comes from the email (12345678@uap-bd.edu), nothing to type
+function googleLogin() {
+  WHY = "";   // log in with the university Google account: the ID comes from the email (12345678@uap-bd.edu), nothing to type
   var o = pwOverlay('<b>🎓 Log in with Google</b><p>Use your university email (<i>ID@' + UNI + '</i>). Your ID is taken from the email, so there is nothing to type, and no password is needed.</p><div class="pwm" id="pwM"></div><div id="pwG"></div><div class="pwo">No Google? Get a code on your university email:</div><input type="text" id="pwId" inputmode="numeric" pattern="[0-9]*" maxlength="8" placeholder="Your 8-digit student ID"><div id="pwE"></div><button type="button" class="alt" id="pwX">Cancel</button>');
   function msg(t) { o.querySelector("#pwM").textContent = t; }
   o.querySelector("#pwX").onclick = function () { o.remove(); };
@@ -87,7 +91,8 @@ function pwPanel(mode) {   // mode: "add" | "change" | "remove"
   var o = pwOverlay('<b>' + T[mode] + '</b><p>' + txt + '</p><div class="pwm" id="pwM"></div><div id="pwA"></div><button type="button" class="alt" id="pwX">Close</button>');
   function msg(t) { o.querySelector("#pwM").textContent = t; }
   function A() { return o.querySelector("#pwA"); }
-  o.querySelector("#pwX").onclick = function () { o.remove(); };
+  WHY = mode; post({ action: "auth_note" }).catch(function () {});
+  o.querySelector("#pwX").onclick = function () { WHY = ""; o.remove(); };
   function viaProof(next) {   // next(proof, id): proof is {cred} from Google or {mp} from the emailed code
     if (G && Date.now() - G.t < 2700000) { next(G.P, G.id); return; }
     A().innerHTML = '<div id="pwG"></div><div id="pwE"></div>';
@@ -129,14 +134,18 @@ function paintPw(box) {   // the password buttons in the profile say exactly wha
 // SECRET admin list: tap the "Orders to print" title 5 times fast (admin page, uses the PIN already entered)
 function pwAdmin() {
   var pin = ""; try { pin = sessionStorage.getItem("pin") || ""; } catch (e) {} if (!pin) return;
-  var o = pwOverlay('<b>🔐 Password users</b><div class="pwm" id="pwM">Loading…</div><div id="pwL" style="font-size:12.5px"></div><button type="button" class="alt" id="pwX">Close</button>');
+  var o = pwOverlay('<b>🔐 Password users</b><div class="pwm" id="pwM">Loading…</div><div id="pwL" style="font-size:12.5px"></div><button type="button" class="alt" id="pwX">Close</button>', 780);
   o.querySelector("#pwX").onclick = function () { o.remove(); };
   function E(t) { return String(t == null ? "" : t).replace(/[&<>"]/g, function (c) { return { "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]; }); }
+  function tbl(head, rows) { var td = "padding:4px 8px;border-bottom:1px solid var(--line,#ddd);vertical-align:top"; return '<div style="overflow-x:auto"><table style="border-collapse:collapse;width:100%;font-size:12.5px"><tr>' + head.map(function (h) { return '<th style="text-align:left;padding:4px 8px;border-bottom:2px solid var(--line,#ccc);white-space:nowrap">' + h + '</th>'; }).join("") + '</tr>' + rows.map(function (r) { return '<tr>' + r.map(function (c) { return '<td style="' + td + '">' + c + '</td>'; }).join("") + '</tr>'; }).join("") + '</table></div>'; }
+  function hd(t) { return "<b style='display:block;margin:12px 0 4px'>" + t + "</b>"; }
   api({ pwlist: 1, pin: pin }).then(function (r) {
     if (!r || !r.ok) { o.querySelector("#pwM").textContent = "Not allowed (admin PIN only)."; return; }
-    o.querySelector("#pwM").textContent = "Active now: " + r.active.length + " · times added: " + r.added + " · changed: " + r.changed + " · removed: " + r.removed;
-    o.querySelector("#pwL").innerHTML = "<b>Active</b>" + (r.active.map(function (x) { return "<div>" + E(x.id) + " " + E(x.name) + " <i>" + E(x.on) + "</i></div>"; }).join("") || "<div>none</div>") +
-      "<b style='display:block;margin-top:8px'>History (latest first)</b>" + (r.log.map(function (x) { return "<div>" + E(x.t) + " · " + E(x.id) + " " + E(x.name) + " · <b>" + E(x.act) + "</b></div>"; }).join("") || "<div>none yet</div>");
+    o.querySelector("#pwM").textContent = "Active now: " + r.active.length + " · times added: " + r.added + " · changed: " + r.changed + " · removed: " + r.removed + " · boxes opened: " + (r.started || 0) + " · failed steps: " + (r.failed || 0);
+    var st = r.stuck || [];
+    o.querySelector("#pwL").innerHTML = hd("Active") + (r.active.length ? tbl(["ID", "Name", "Since"], r.active.map(function (x) { return [E(x.id), E(x.name), E(x.on)]; })) : "<div>none</div>") +
+      hd("Opened the password box but never finished") + (st.length ? tbl(["ID", "Name", "Opened", "Wanted to", "Last step"], st.map(function (x) { return [E(x.id), E(x.name), E(x.t), E(x.what), E(x.last || "nothing after opening it (did not press Google or the code button)")]; })) : "<div>nobody</div>") +
+      hd("History (latest first)") + (r.log.length ? tbl(["Time", "ID", "Name", "What happened", "How"], r.log.map(function (x) { return [E(x.t), E(x.id), E(x.name), "<b>" + E(x.act) + "</b>", E(x.how) || "—"]; })) : "<div>none yet</div>");
   }).catch(function () { o.querySelector("#pwM").textContent = "No internet?"; });
 }
 (function () { var h = document.querySelector("#admin h1"), n = 0, t = 0; if (!h) return; h.addEventListener("click", function () { var w = Date.now(); n = w - t < 1500 ? n + 1 : 1; t = w; if (n >= 5) { n = 0; pwAdmin(); } }); })();

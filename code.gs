@@ -50,6 +50,7 @@ function doGet(e) {
   if (p.gcmedia) return json_(gcMedia_(p));   // group chat: every file sent (Code-chat.gs)
   if (p.gcfile)  return json_(gcFileGet_(p));
   if (p.gcreact) return json_(gcReactGet_(p));   // group chat: reactions (Code-chat.gs)
+  if (p.gcgif)   return json_(gcGif_(p));   // group chat: GIF / sticker search through KLIPY, cached (Code-chat.gs)
   if (p.aiq) return json_(aiqGet_());   // how many requests each Gemini model has used today (Code-chat.gs)
   if (p.dthread) return json_(dmThread_(p));   // private chat: one conversation, newest first (Code-chat.gs)
   if (p.gchat)   return json_(gcGet_(p));   // group chat: new messages (fast: no lock; see Code-chat.gs)
@@ -112,6 +113,7 @@ function doPost(e) {
     if (String(b.action).indexOf("auth_") === 0) return json_(handleAuth_(b));
     if (b.action === "gchat_send") return json_(gcSend_(b));   // group chat (Code-chat.gs)
     if (b.action === "gchat_del") return json_(gcDel_(b));
+    if (b.action === "gchat_fwd") return json_(gcFwd_(b));   // forward a message (and its file, without copying it) to the group or a private chat (Code-chat.gs)
     if (b.action === "gchat_react") return json_(gcReact_(b));   // react to a message with an emoji (Code-chat.gs)
     if (b.action === "aiq_use") return json_(aiqUse_(b));   // +1 request for a model (or: Google says it is used up today)
     if (b.action === "dm_send") return json_(dmSend_(b));   // private chats (Code-chat.gs)
