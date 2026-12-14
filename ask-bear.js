@@ -516,6 +516,7 @@ function idGate(v, cont) { if (window.__auth) window.__auth.idGate(v, cont); els
 function googleLogin() { if (window.__auth) window.__auth.googleLogin(); }
 function pwPanel(mode) { if (window.__auth) window.__auth.pwPanel(mode); }
 function paintPw(box) { if (window.__auth) window.__auth.paintPw(box); }
+var viaOverride = "";   // set by openProfile(): who asked for the profile box (the chat), so the login alert says where it came from
 window.__askCore = { ls: ls, api: api, post: post, getId: getId, setId: setId, tokOf: tokOf };   // what auth.js is allowed to use
 
 // ---------- profile button (top-right of the page: picture + name + ID) + small profile box ----------
@@ -529,7 +530,7 @@ function showProfile(parent, cls) {
   var inp = box.querySelector("#kpId"), note = box.querySelector("#kpN");
   function top() { paintPw(box); var cur = getId(); paintAvatar(box.querySelector("#kpAv"), cur, 44); box.querySelector("#kpName").textContent = cur ? (nameOf(cur) || "ID " + cur) : "Guest"; box.querySelector("#kpSub").textContent = cur ? "ID " + cur + " · remembered on this device" : "Add your ID to save your chats and quiz answers"; }
   function hint() { var v = inp.value.replace(/\D/g, ""); inp.value = v; if (/^\d{8}$/.test(v)) fetchName(v); note.textContent = /^\d{8}$/.test(v) ? (nameOf(v) ? "👋 Hi, " + nameOf(v) + "!" : "Not in the class list, but that is fine 🙂") : (v ? "The ID has 8 digits" : ""); }
-  function save() { var v = inp.value.replace(/\D/g, ""); if (!v) { setId(""); box.remove(); return; } if (!/^\d{8}$/.test(v)) { note.textContent = "Please type your 8-digit ID"; return; } var via = cls === "ab" ? "ai-window-profile" : "profile-icon"; if (v !== rememberedId() || S.guest) idGate(v, function () { setId(v, via); box.remove(); }); else { setId(v, via); box.remove(); } }
+  function save() { var v = inp.value.replace(/\D/g, ""); if (!v) { setId(""); box.remove(); return; } if (!/^\d{8}$/.test(v)) { note.textContent = "Please type your 8-digit ID"; return; } var via = viaOverride || (cls === "ab" ? "ai-window-profile" : "profile-icon"); viaOverride = ""; if (v !== rememberedId() || S.guest) idGate(v, function () { setId(v, via); box.remove(); }); else { setId(v, via); box.remove(); } }
   inp.addEventListener("input", hint); inp.addEventListener("keydown", function (e) { if (e.key === "Enter") { e.preventDefault(); save(); } });
   box.querySelector("#kpSave").onclick = save; box.querySelector("#kpClear").onclick = function () { var cu = getId(); if (cu) ls("askTok:" + cu, null); setId(""); box.remove(); };
   box.querySelector("#kpVoice").onchange = function () { ls("askVoice", this.value); previewVoice(this.value, box.querySelector("#kpPlay")); };
@@ -566,8 +567,13 @@ function paintProf() {
 function addProfileIcon() {
   if ($("kProf")) return; var b = document.createElement("button"); b.type = "button"; b.id = "kProf"; b.title = "Profile"; b.setAttribute("aria-label", "Profile");
   b.innerHTML = '<span id="kProfAv"></span><span class="kpt"><b id="kProfName"></b><small id="kProfSub"></small></span>';
-  b.onclick = function () { showProfile(host(), "fx"); }; document.body.appendChild(b); paintProf();
+  b.onclick = function () { viaOverride = ""; showProfile(host(), "fx"); }; document.body.appendChild(b); paintProf();
 }
+function openProfile(via) {   // the group chat sends a guest here: the same profile box as the profile button, and the login is reported as coming from the chat
+  viaOverride = via || ""; if (!document.querySelector(".kpbox")) showProfile(host(), "fx");
+  var i = document.querySelector(".kpbox #kpId"); if (i) { try { i.focus(); } catch (e) {} }
+}
+window.__askCore.openProfile = openProfile;
 document.addEventListener("askname", function () { paintProf(); try { if (win) paintHeader(); } catch (e) {} });
 document.addEventListener("askid", function () {
   paintProf(); hist = null; newConv();   // another ID = another person: a fresh chat, and their own history

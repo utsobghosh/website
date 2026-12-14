@@ -1,0 +1,4 @@
+[DOM] Password field is not contained in a form: (More info: https://www.chromium.org/developers/design-documents/create-amazing-password-forms) <input type=​"password" id=​"pwI" placeholder=​"Password" autocomplete=​"current-password">​
+index.html:1 [Intervention] Images loaded lazily and replaced with placeholders. Load events are deferred. See https://go.microsoft.com/fwlink/?linkid=2048113
+[Violation] 'setTimeout' handler took 72ms
+[Violation] Forced reflow while executing JavaScript took 66ms

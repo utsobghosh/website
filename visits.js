@@ -21,26 +21,57 @@ var WAIT=IAB0?10:4;
 var lastIn=Date.now(),lastBeat=0;
 ["pointerdown","keydown","wheel","touchstart","scroll","mousemove"].forEach(function(e){window.addEventListener(e,function(){lastIn=Date.now()},{passive:true,capture:true})});
 function vis(){return document.visibilityState!=="hidden"}
+// ----- which kind of device: phone / tablet / laptop, system and browser (shown in Admin > Visitors) -----
+function devKind(){var u=UA0,t=navigator.maxTouchPoints||0;
+ if(/iPad|Tablet|PlayBook|Silk/i.test(u)||(/Macintosh/.test(u)&&t>1)||(/Android/i.test(u)&&!/Mobile/i.test(u)))return"tablet";
+ if(/iPhone|iPod|Android.*Mobile|Mobile.*Firefox|Windows Phone|webOS|BlackBerry/i.test(u))return"phone";return"laptop"}
+function devOS(){var u=UA0;return/Windows Phone/i.test(u)?"Windows Phone":/Windows/i.test(u)?"Windows":/Android/i.test(u)?"Android":(/iPhone|iPad|iPod/i.test(u)||(/Macintosh/.test(u)&&(navigator.maxTouchPoints||0)>1))?"iOS":/Mac OS X|Macintosh/i.test(u)?"macOS":/CrOS/i.test(u)?"ChromeOS":/Linux/i.test(u)?"Linux":"Other"}
+function devBrowser(){var u=UA0;
+ if(/FBAN|FBAV|FB_IAB/i.test(u))return"Facebook app";if(/Messenger/i.test(u))return"Messenger app";if(/Instagram/i.test(u))return"Instagram app";if(/Snapchat|TikTok|WhatsApp|Telegram|Line\//i.test(u))return"In-app browser";
+ return/Edg\//.test(u)?"Edge":/OPR\/|Opera/.test(u)?"Opera":/SamsungBrowser/.test(u)?"Samsung Internet":/Firefox|FxiOS/.test(u)?"Firefox":/CriOS|Chrome\//.test(u)?"Chrome":/Safari\//.test(u)?"Safari":"Other"}
+function sendDevInfo(){var o={action:"dev_info",dev:DEV,id:myId(),ty:devKind(),os:devOS(),br:devBrowser(),sw:Math.round(screen.width)+"x"+Math.round(screen.height)},sig=[o.id,o.ty,o.os,o.br,o.sw].join("|");
+ if(ls("visitDevSig")===sig)return;ls("visitDevSig",sig);try{fetch(SCRIPT_URL,{method:"POST",body:JSON.stringify(o),keepalive:true}).catch(function(){})}catch(e){}}   // only when something changed
+// ----- page errors: a short report reaches the Admin (and Telegram) so a broken screen is known before anybody complains -----
+var errN=0;
+function reportErr(msg,src,line){msg=String(msg||"");
+ if(!msg||errN>=5||/^Script error|ResizeObserver|Non-Error promise rejection|extension:\/\//i.test(msg+" "+(src||"")))return;
+ if(/Failed to fetch|NetworkError|Load failed|network|AbortError|aborted|timed? ?out|ERR_|offline/i.test(msg))return;   // a weak connection is not a bug in the site
+ errN++;var f=String(src||"").split("?")[0].split("/").pop(),pg="";try{pg=where()}catch(e){}
+ var o={action:"client_err",dev:DEV,id:myId(),msg:msg.slice(0,200),src:f?f+(line?":"+line:""):"",page:pg,ua:devKind()+" \u00b7 "+devOS()+" \u00b7 "+devBrowser()};
+ try{fetch(SCRIPT_URL,{method:"POST",body:JSON.stringify(o),keepalive:true}).catch(function(){})}catch(e){}}
+window.addEventListener("error",function(e){if(e.filename&&e.filename.indexOf(location.origin)!==0)return;reportErr(e.message,e.filename,e.lineno)});   // only errors from the site's own files (not ads, extensions, translators)
+window.addEventListener("unhandledrejection",function(e){var r=e.reason;reportErr("Promise: "+(r&&r.message?r.message:r),"",0)});
+// ----- time per screen: counted HERE, second by second, and sent together with the next "I am here" signal -----
+// so switching Home -> Chat -> a file -> Home quickly is not lost or rounded to one screen: each screen gets exactly the seconds it was on.
+var seg={},segLabel="",segT=0;
+function tickWhere(){var now=Date.now();
+ if(segLabel&&segT&&now-segT<75000&&vis()&&now-lastIn<300000)seg[segLabel]=(seg[segLabel]||0)+(now-segT)/1000;   // credit the time since the last look to the screen that was showing
+ segT=now;try{segLabel=where()}catch(e){segLabel=""}}
+function takeSeg(){tickWhere();var o={},n=0;Object.keys(seg).forEach(function(k){var s=Math.round(seg[k]*10)/10;if(s>0&&n<8){o[k]=s;n++}});seg={};return JSON.stringify(o)}
+setInterval(tickWhere,3000);
+window.addEventListener("hashchange",tickWhere);document.addEventListener("visibilitychange",tickWhere);
+document.addEventListener("click",function(){setTimeout(tickWhere,250)},true);   // a tap usually changes the screen: look right after it
 // "I am here" signal (every ~40 s) for the Admin list "Active now / time used today": only while the page is visible and the person touched / scrolled / typed in the last 5 minutes
 function beat(){
  if(ss("visitSent")!=="1"||!vis()||Date.now()-lastIn>300000){lastBeat=0;return}
  var now=Date.now(),dt=lastBeat&&now-lastBeat<75000?Math.round((now-lastBeat)/1000):0;lastBeat=now;
- try{fetch(SCRIPT_URL+"?"+new URLSearchParams({hb:1,dev:DEV,id:myId(),dt:dt,iab:IAB0?1:0,w:where()}),{mode:"no-cors",keepalive:true}).catch(function(){})}catch(e){}}
+ try{fetch(SCRIPT_URL+"?"+new URLSearchParams({hb:1,dev:DEV,id:myId(),dt:dt,iab:IAB0?1:0,w:where(),wm:takeSeg()}),{mode:"no-cors",keepalive:true}).catch(function(){})}catch(e){}}
 function where(){   // what the person is looking at right now: an open file, a subject, or a screen
  try{var v=document.querySelector(".nv:not(.hidden) #nvT");if(v&&v.textContent.trim())return"📄 "+v.textContent.trim().slice(0,56);
+  var cw=window.__gcWhere&&window.__gcWhere();if(cw)return"💬 "+cw;   // the chat panel is open (chat.js says so): shows as 💬 Chat in the Admin list
   var sn=document.getElementById("sn");if(sn&&!sn.classList.contains("hidden")){var c=window.__notesCtx,lb="";try{if(c&&c.curCat&&typeof c.labelOf==="function")lb=c.labelOf(c.curCat)}catch(x){}return"📚 "+(lb||"Notes")}
   var h=location.hash;if(h==="#admin")return"🛠 Admin";if(h==="#print")return"🖨 Print order";if(h==="#student")return"🎓 Student page";
   var aw=document.getElementById("askWin");if(aw&&aw.offsetParent)return"🐻 Ask the bear"}catch(e){}
  return"🏠 Home"}
-function counted(){var id0=myId();ss("visitSent","1");ss("visitId",id0);send(id0,1);beat()}
+function counted(){var id0=myId();ss("visitSent","1");ss("visitId",id0);send(id0,1);beat();sendDevInfo()}
 {
- if(ss("visitSent")==="1")setTimeout(beat,4000);   // tab reopened (Ctrl+Shift+T) or reloaded: already counted, just report that this person is here
+ if(ss("visitSent")==="1")setTimeout(function(){beat();sendDevInfo()},4000);   // tab reopened (Ctrl+Shift+T) or reloaded: already counted, just report that this person is here
  else{var seen=0,w=setInterval(function(){if(vis())seen++;if(seen>=WAIT){clearInterval(w);if(ss("visitSent")!=="1")counted()}},1000)}
 }
 setInterval(beat,40000);
 document.addEventListener("visibilitychange",function(){if(vis())beat()});
 // the ID is often typed later in the same visit: tell the sheet once (does not count a second visit; the server may send the alert if your alert setting now matches)
-setInterval(function(){if(ss("visitSent")!=="1")return;var id=myId();if(id&&id!==ss("visitId")){ss("visitId",id);send(id,0)}},15000);
+setInterval(function(){if(ss("visitSent")!=="1")return;var id=myId();if(id&&id!==ss("visitId")){ss("visitId",id);send(id,0);sendDevInfo()}},15000);
 
 // ----- admin panel -----
 var ad=document.getElementById("admin");if(!ad)return;
@@ -56,6 +87,8 @@ box.innerHTML='<h2 class="h2">👀 Visitors</h2><div class="card" style="overflo
  '<div class="tiny" style="margin:12px 0 4px;font-weight:600">Last days</div>'+
  '<table><thead><tr><th>Day</th><th>All visits</th><th>ID visits</th><th>Guest visits</th></tr></thead><tbody id="vDays"></tbody></table>'+
  '<div class="tiny" style="margin:14px 0 4px;font-weight:600">⏰ Busy hours (last 14 days, Dhaka time)</div><div id="vHr"></div>'+
+ '<div class="tiny" style="margin:14px 0 4px;font-weight:600">📱 Phone or laptop?</div><div id="vDev" class="tiny"></div>'+
+ '<div class="tiny" style="margin:14px 0 4px;font-weight:600">⚠️ Page errors (the same error on the same device is listed once a day)</div><div id="vErr" class="tiny" style="overflow-x:auto"></div>'+
  '<p class="tiny" style="margin-top:10px">A visit = one browser opening the site (counted once per tab session). "Devices" = different phones/computers that used that ID. Guest = no ID known. “Active now” = a visible page where the person touched, scrolled or typed in the last 5 minutes; “Time today” counts only that active time. If the same ID is open on several devices at once, the time is counted once (clock time), not added up. A visit is counted after the page stayed visible for 4 seconds (10 seconds inside Messenger and similar apps, 📲 in-app). Tap a column title to sort, tap an ID to see the days it visited.</p></div>';
 ad.appendChild(box);
 function $(i){return document.getElementById(i)}
@@ -102,6 +135,14 @@ function renderRows(){
 function renderHours(hs){var mx=Math.max.apply(null,hs.concat([1])),b="",l="";
  hs.forEach(function(n,i){b+='<div title="'+i+':00 – '+n+' visit'+(n===1?"":"s")+'" style="flex:1;min-width:0;height:'+(n?Math.max(3,Math.round(n/mx*100)):0)+'%;background:currentColor;opacity:.55;border-radius:3px 3px 0 0"></div>';l+='<div style="flex:1;text-align:center">'+(i%3===0?i:"")+"</div>"});
  $("vHr").innerHTML='<div style="display:flex;align-items:flex-end;gap:2px;height:70px;border-bottom:1px solid var(--line)">'+b+'</div><div class="tiny" style="display:flex;gap:2px">'+l+"</div>"+(mx>1||hs.some(Boolean)?"":'<div class="tiny">No visits yet.</div>')}
+async function loadDev(pin){
+ try{var r=await (await fetch(SCRIPT_URL+"?"+new URLSearchParams({devstats:1,pin:pin}))).json();
+  if(!r||!r.ok){$("vDev").textContent="Update Code.gs (Deploy > New version) to see devices and errors.";return}
+  var T=r.types||{},tot=r.total||0,pc=function(n){return tot?Math.round(n/tot*100)+"%":"0%"};
+  function top(m,n){return Object.keys(m||{}).sort(function(a,b){return m[b]-m[a]}).slice(0,n).map(function(k){return esc(k)+" "+m[k]}).join(" \u00b7 ")}
+  $("vDev").innerHTML=tot?"\U0001F4F1 Phone <b>"+(T.phone||0)+"</b> ("+pc(T.phone||0)+") \u00b7 \U0001F4BB Laptop <b>"+(T.laptop||0)+"</b> ("+pc(T.laptop||0)+") \u00b7 \U0001F5D2 Tablet <b>"+(T.tablet||0)+"</b> ("+pc(T.tablet||0)+")<br>System: "+top(r.os,5)+"<br>Browser: "+top(r.br,6)+'<br><span style="opacity:.7">'+tot+" device"+(tot===1?"":"s")+" recorded since this update.</span>":"No device recorded yet (it fills in as people visit).";
+  var er=r.errors||[];$("vErr").innerHTML=er.length?"<table><thead><tr><th>Error</th><th>File \u00b7 screen</th><th>Devices</th><th>Last</th></tr></thead><tbody>"+er.map(function(e){return"<tr><td>"+esc(e.msg)+"</td><td>"+esc(e.src)+"<br>"+esc(e.page)+"</td><td><b>"+e.devs+"</b></td><td>"+esc(e.last)+"</td></tr>"}).join("")+"</tbody></table>":"\u2705 No page errors recorded.";
+ }catch(e){$("vDev").textContent="Could not load devices."}}
 async function loadV(askPin){
  var pin=ss("pin");
  if(!pin){if(!askPin){msg("Press “Refresh visitors” (it asks for the admin PIN).");return}pin=prompt("Admin PIN")||"";if(!pin)return;ss("pin",pin)}
@@ -112,7 +153,7 @@ var y1=hold();msg("⏳ Loading…");window.scrollTo(0,y1);
   if(!r||!r.ok){msg("The Apps Script does not have the visitor part yet (Code.gs + New version).");return}
   R=r;HIST={};TODAY=r.today;var td=(r.days&&r.days[0]&&r.days[0].d===r.today)?r.days[0]:{v:0,g:0};
   msg("Total visits: "+r.total+" · Today: "+td.v+" visits (🪪 ID "+(td.v-td.g)+" · 👤 guest "+td.g+") from "+(r.todayDevices||0)+" device"+(r.todayDevices===1?"":"s")+" and "+(r.todayIds||0)+" ID"+(r.todayIds===1?"":"s")+" · 🤖 AI today: "+(r.aiToday||0)+" from "+(r.aiUsersToday||0)+" ID"+(r.aiUsersToday===1?"":"s")+" (total "+(r.aiTotal||0)+")  · All devices: "+r.devices+" · IDs seen: "+r.ids.length+" · Guest visits: "+r.guest.visits+" ("+r.guest.devices+" device"+(r.guest.devices===1?"":"s")+")");
-  renderRows();renderMulti(r.multi||[]);renderHours(r.hours||[]);loadLive();
+  renderRows();renderMulti(r.multi||[]);renderHours(r.hours||[]);loadLive();loadDev(pin);
   window.scrollTo(0,y1);
   $("vDays").innerHTML=(r.days||[]).map(function(d){return"<tr><td>"+esc(d.d)+"</td><td>"+d.v+"</td><td><b>"+(d.v-d.g)+"</b></td><td>"+d.g+"</td></tr>"}).join("")||'<tr><td colspan="4">No visits yet.</td></tr>';ntfBtn()
  }catch(e){msg("Could not load visitors: "+(e.message||e))}}

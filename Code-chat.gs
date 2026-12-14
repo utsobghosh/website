@@ -315,10 +315,14 @@ function gcReactGet_(p) {
   var sh = gcReactSheet_(), n = sh.getLastRow(); if (n < 2) return { ok: true, r: {}, rv: gcRv_() };
   return { ok: true, r: gcReactAgg_(sh.getRange(2, 1, n - 1, 3).getValues(), want), rv: gcRv_() };
 }
+// any emoji is allowed (the chat has a full emoji picker): 1-16 UTF-16 units, no letters/digits/spaces/control chars
+function gcEmojiOk_(e) {
+  return e.length >= 1 && e.length <= 16 && !/[A-Za-z0-9\s<>&"'\\\u0000-\u001F]/.test(e);
+}
 // POST {action:"gchat_react", mid, emoji, dev, id, tok}   (runs inside the script lock)
 function gcReact_(b) {
   var mid = String(b.mid || ""), emoji = String(b.emoji || "");
-  if (!/^[A-Za-z0-9-]{4,20}$/.test(mid) || GC_EMOJI.indexOf(emoji) < 0) return { ok: false, error: "bad" };
+  if (!/^[A-Za-z0-9-]{4,20}$/.test(mid) || !gcEmojiOk_(emoji)) return { ok: false, error: "bad" };
   var w = gcWho_(b, false); if (w.error) return { ok: false, error: w.error };
   var key = gcKey_(w.id, w.dev), sh = gcReactSheet_(), n = sh.getLastRow(), row = 0, same = false;
   if (n >= 2) {

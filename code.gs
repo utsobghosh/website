@@ -1040,23 +1040,31 @@ function googleId_(cred) {       // confirms a Google sign-in and reads the ID f
     return { id: m[1] };
   } catch (e) { return { err: "token" }; }
 }
-function pwLog_(id, act) {       // history of who added / changed / removed a password
+function pwLog_(id, act, how, from) {       // history of the password flows: started / code sent / confirmed / failed / added / changed / removed, plus HOW (Google, emailed code, this device) and which profile ID the person was using
   var ss = SpreadsheetApp.getActiveSpreadsheet(), sh = ss.getSheetByName("PwLog");
-  if (!sh) { sh = ss.insertSheet("PwLog"); sh.getRange("A:C").setNumberFormat("@"); sh.getRange(1, 1, 1, 3).setValues([["Time", "ID", "Action"]]); sh.setFrozenRows(1); }
-  var rg = sh.getRange(sh.getLastRow() + 1, 1, 1, 3); rg.setNumberFormat("@"); rg.setValues([[Utilities.formatDate(new Date(), "Asia/Dhaka", "d MMM yyyy, h:mm a"), id, act]]);
+  if (!sh) { sh = ss.insertSheet("PwLog"); sh.getRange("A:E").setNumberFormat("@"); sh.getRange(1, 1, 1, 5).setValues([["Time", "ID", "Action", "How", "From profile"]]); sh.setFrozenRows(1); }
+  else if (sh.getLastColumn() < 5) { sh.getRange("D:E").setNumberFormat("@"); sh.getRange(1, 4, 1, 2).setValues([["How", "From profile"]]); }
+  var rg = sh.getRange(sh.getLastRow() + 1, 1, 1, 5); rg.setNumberFormat("@"); rg.setValues([[Utilities.formatDate(new Date(), "Asia/Dhaka", "d MMM yyyy, h:mm a"), id, act, how || "", from || ""]]);
 }
 function pwList_(pin) {          // admin PIN only
   if (pin !== ADMIN_PIN) return { ok: false, error: "pin" };
   var nm = function (i) { try { return getName_(i).name || ""; } catch (e) { return ""; } };
   var ps = pwSheet_(), pl = ps.getLastRow(), active = [];
   if (pl >= 2) ps.getRange(2, 1, pl - 1, 4).getValues().forEach(function (v) { active.push({ id: String(v[0]), name: nm(String(v[0])), on: String(v[3]) }); });
-  var ls = SpreadsheetApp.getActiveSpreadsheet().getSheetByName("PwLog"), log = [], cnt = { added: 0, changed: 0, removed: 0 };
+  var ls = SpreadsheetApp.getActiveSpreadsheet().getSheetByName("PwLog"), log = [], stuck = [], cnt = { added: 0, changed: 0, removed: 0, started: 0, failed: 0 };
   if (ls && ls.getLastRow() >= 2) {
-    var rows = ls.getRange(2, 1, ls.getLastRow() - 1, 3).getValues();
-    rows.forEach(function (v) { if (cnt[v[2]] !== undefined) cnt[v[2]]++; });
-    rows.slice(-60).reverse().forEach(function (v) { log.push({ t: String(v[0]), id: String(v[1]), name: nm(String(v[1])), act: String(v[2]) }); });
+    var rows = ls.getRange(2, 1, ls.getLastRow() - 1, 5).getValues(), open = {};
+    rows.forEach(function (v) {
+      var id = String(v[1]), act = String(v[2]), how = String(v[3] || ""), from = String(v[4] || ""), key = from || id;
+      if (cnt[act] !== undefined) cnt[act]++;
+      if (act === "started") open[key] = { id: key, t: String(v[0]), what: how, last: "" };
+      else if (act === "added" || act === "changed" || act === "removed") { delete open[id]; if (from) delete open[from]; }
+      else if (open[key]) open[key].last = act + (how ? " - " + how : "");
+    });
+    Object.keys(open).forEach(function (k) { var o = open[k]; stuck.push({ id: o.id, name: nm(o.id), t: o.t, what: o.what, last: o.last }); });   // started, never reached added / changed / removed
+    rows.slice(-150).reverse().forEach(function (v) { log.push({ t: String(v[0]), id: String(v[1]), name: nm(String(v[1])), act: String(v[2]), how: String(v[3] || "") }); });
   }
-  return { ok: true, active: active, added: cnt.added, changed: cnt.changed, removed: cnt.removed, log: log };
+  return { ok: true, active: active, added: cnt.added, changed: cnt.changed, removed: cnt.removed, started: cnt.started, failed: cnt.failed, stuck: stuck.slice(-40).reverse(), log: log };
 }
 // ---- Email code: an alternative to Google. A 6-digit code is mailed to ID@uap-bd.edu; typing it proves the student owns that mailbox.
 //      Codes are kept (as a hash) in the cache for 10 minutes, 5 tries each. Limits: 1 mail per minute and 5 per hour for an ID, 60 per 6 hours in total (the daily mail quota is small).
@@ -1107,7 +1115,9 @@ function mailVerify_(id, code) {
   return { ok: true, id: id, mp: id + "." + exp + "." + mailMac_("mail|" + id + "|" + exp), protected: !!r.row, tok: r.row ? tokenFor_(id, r.salt) : "" };
 }
 function handleAuth_(b) {        // called inside doPost while the script lock is held
-  var a = String(b.action), id, r, g;
+  var a = String(b.action), id, r, g, why = /^(add|change|remove)$/.test(String(b.why)) ? String(b.why) : "", who = String(b.who || "").replace(/\D/g, "").slice(0, 8);
+  function note_(i, act, how) { if (why) pwLog_(who || i || "?", act, how + (i && who && i !== who ? " [signed in as " + i + "]" : ""), who); }   // progress of a password add / change / remove, so the admin can see where someone got stuck
+  var MCE = { wait: "asked again too fast", limit: "mail limit reached", mail: "mail could not be sent", badcode: "wrong code", expired: "code expired", locked: "too many wrong codes" };
   if (a === "auth_login") {
     id = String(b.id || ""); if (!okId_(id)) return { ok: false, error: "id" };
     var cache = CacheService.getScriptCache(), k = "pwf" + id, n = Number(cache.get(k)) || 0;
@@ -1117,33 +1127,38 @@ function handleAuth_(b) {        // called inside doPost while the script lock i
     cache.put(k, String(n + 1), 600); return { ok: false, error: "wrong" };
   }
   if (a === "auth_google") {
-    g = googleId_(b.cred); if (g.err) return { ok: false, error: g.err };
+    g = googleId_(b.cred); if (g.err) { note_("", "failed", why + ": Google " + g.err); return { ok: false, error: g.err }; }
+    note_(g.id, "confirmed", why + ": Google");
     r = pwRow_(g.id); return { ok: true, id: g.id, protected: !!r.row, tok: r.row ? tokenFor_(g.id, r.salt) : "" };
   }
   if (a === "auth_mailcode") {
     id = String(b.id || ""); if (!okId_(id)) return { ok: false, error: "id" };
-    return mailCode_(id);
+    r = mailCode_(id); note_(id, r.ok ? "code sent" : "failed", r.ok ? why : why + ": " + (MCE[r.error] || r.error)); return r;
   }
   if (a === "auth_mailverify") {
     id = String(b.id || ""); if (!okId_(id)) return { ok: false, error: "id" };
-    return mailVerify_(id, b.code);
+    r = mailVerify_(id, b.code); note_(id, r.ok ? "confirmed" : "failed", r.ok ? why + ": email code" : why + ": " + (MCE[r.error] || r.error)); return r;
+  }
+  if (a === "auth_note") {   // the person opened the add / replace / remove password box (once per 20 s per ID)
+    if (why) { var ck = CacheService.getScriptCache(), nk = "pwn" + (who || "x"); if (!ck.get(nk)) { ck.put(nk, "1", 20); pwLog_(who || "?", "started", why, who); } }
+    return { ok: true };
   }
   if (a === "auth_set") {
-    g = proofId_(b); if (g.err) return { ok: false, error: g.err };
-    var pw = String(b.pw || ""); if (pw.length < 6 || pw.length > 100) return { ok: false, error: "short" };
+    g = proofId_(b); if (g.err) { pwLog_(who || "?", "failed", "save: " + g.err, who); return { ok: false, error: g.err }; }
+    var pw = String(b.pw || ""); if (pw.length < 6 || pw.length > 100) { pwLog_(g.id, "failed", "save: password too short", who); return { ok: false, error: "short" }; }
     var salt = Utilities.getUuid(), vals = [[g.id, salt, hashPw_(salt, pw), Utilities.formatDate(new Date(), "Asia/Dhaka", "d MMM yyyy, h:mm a")]];
     r = pwRow_(g.id); var rg = r.sh.getRange(r.row || (r.sh.getLastRow() + 1), 1, 1, 4); rg.setNumberFormat("@"); rg.setValues(vals);
     CacheService.getScriptCache().remove("pwf" + g.id);
-    pwLog_(g.id, r.row ? "changed" : "added");
+    pwLog_(g.id, r.row ? "changed" : "added", b.mp ? "email code" : "Google", who);
     return { ok: true, id: g.id, tok: tokenFor_(g.id, salt) };
   }
   if (a === "auth_remove") {
     id = String(b.id || "");
-    if (b.cred || b.mp) { g = proofId_(b); if (g.err) return { ok: false, error: g.err }; id = g.id; }
+    if (b.cred || b.mp) { g = proofId_(b); if (g.err) { pwLog_(who || "?", "failed", "remove: " + g.err, who); return { ok: false, error: g.err }; } id = g.id; }
     if (!okId_(id)) return { ok: false, error: "id" };
     r = pwRow_(id); if (!r.row) return { ok: true };
-    if (!b.cred && !b.mp && !(b.tok && String(b.tok) === tokenFor_(id, r.salt))) return { ok: false, error: "auth" };
-    r.sh.deleteRow(r.row); pwLog_(id, "removed"); return { ok: true };
+    if (!b.cred && !b.mp && !(b.tok && String(b.tok) === tokenFor_(id, r.salt))) { pwLog_(id, "failed", "remove: not logged in on this device", who); return { ok: false, error: "auth" }; }
+    r.sh.deleteRow(r.row); pwLog_(id, "removed", b.cred ? "Google" : b.mp ? "email code" : "this device (already logged in)", who); return { ok: true };
   }
   return { ok: false };
 }

@@ -74,7 +74,8 @@ var mine = [], mineK = "";   // the messages written by THIS person: one list pe
 function curMine() { var k = "gcMine:" + (myId() || "guest"); if (k !== mineK) { mineK = k; mine = []; try { mine = JSON.parse(LS(k) || "[]") || []; } catch (e) {} if (!Array.isArray(mine)) mine = []; } return mine; }
 var isOpen = false, hidden = LS("gcOn") !== "1", unread = 0, tm = 0, idle = 0, busy = false;
 var cur = "g", heads = [], dmc = {}, dmLast = 0, dmOwner = "", dmSeen = {}, lastFresh = null, T0 = document.title;
-try { heads = (JSON.parse(LS("gcHeads") || "[]") || []).filter(function (h) { return /^\d{8}$/.test(h); }); dmSeen = JSON.parse(LS("gcDmSeen") || "{}") || {}; } catch (e) {}
+var peerSeen = {}, dmSv = "";   // peerSeen[friend] = how far THAT friend has read our chat (from the server): drives "Sent" / "Seen"
+try { heads = (JSON.parse(LS("gcHeads") || "[]") || []).filter(function (h) { return /^\d{8}$/.test(h); }); } catch (e) {}   // dmSeen (what you have already read) is loaded per ID, see loadSeen()
 var GC_ICON = "";   // optional: link to a picture for the group chat bubble. "" = the built-in picture
 var GROUP_SVG = "data:image/svg+xml," + encodeURIComponent('<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64"><defs><linearGradient id="g" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#ffb3d1"/><stop offset="1" stop-color="#b78cff"/></linearGradient></defs><rect width="64" height="64" fill="url(#g)"/><circle cx="21" cy="27" r="7" fill="#fff"/><circle cx="43" cy="27" r="7" fill="#fff"/><circle cx="32" cy="21" r="8.5" fill="#ffe9f2"/><path d="M8 55c0-10 8-15 13-15s7 2 11 2 6-2 11-2 13 5 13 15z" fill="#fff"/></svg>');
 var pos = null; try { pos = JSON.parse(LS("gcPos") || "null"); } catch (e) {} if (!pos || !pos.s) pos = { s: "r", y: 0.6 };
@@ -264,17 +265,11 @@ function profId() {   // the ID of the profile (top right); if the site does not
   for (var k = 0; k < n.length; k++) { var e = n[k]; if (e.children.length) continue; var m = /^ID\s*(\d{8})\b/.exec(e.textContent.trim()); if (m) return m[1]; }
   return "";
 }
-function myId() { var a = LS("gcAs"); if (a === "guest") return ""; if (a === "id" && LS("gcId")) return LS("gcId"); return profId() || LS("gcId") || ""; }
+LS("gcAs", null); LS("gcId", null);   // old versions kept a separate ID inside the chat: that is what made the chat and the profile disagree
+function myId() { return profId(); }   // who you are = the profile (top right). Nothing else.
 function guestName() { return "Guest " + dev.slice(0, 4).toUpperCase(); }
-function paintWho(editing) {
-  who.innerHTML = ""; if (!editing) { who.style.display = "none"; return; }
-  who.style.display = "flex"; var id = myId(), pid = profId();
-  var inp = el("input", "", who); inp.type = "text"; inp.inputMode = "numeric"; inp.maxLength = 8; inp.placeholder = "Your 8-digit ID (optional)"; inp.value = id;
-  var ok = el("button", "", who, "Use ID"), g = el("button", "", who, "Guest"); ok.type = g.type = "button";
-  ok.onclick = function () { var v = inp.value.replace(/\D/g, ""); if (v.length !== 8) { err("An ID has 8 digits."); return; } err(""); LS("gcId", v); LS("gcAs", "id"); paintWho(); updateHead(); };
-  g.onclick = function () { err(""); LS("gcAs", "guest"); paintWho(); updateHead(); };
-  if (pid) { var mp = el("button", "", who, "My profile"); mp.type = "button"; mp.onclick = function () { err(""); LS("gcAs", null); paintWho(); updateHead(); }; }
-}
+function paintWho() { who.style.display = "none"; who.innerHTML = ""; }   // (the small ID box inside the chat is gone: the profile is the one place)
+function askProfile() { try { if (K.openProfile) { K.openProfile("group-chat"); return true; } } catch (e) {} return false; }   // opens the profile box (top right); the login is reported as coming from the chat
 /* ---------- showing text, code and files ---------- */
 function copyText(t, btn) {
   function done() { var o = btn.textContent; btn.textContent = "Copied ✓"; setTimeout(function () { btn.textContent = o; }, 1200); }
@@ -895,7 +890,7 @@ function openAtt() {
   var p = document.createElement("div"); p.id = "gcPop"; p.className = "gcPop"; p.__b = attB; var col = el("div", "gcPm", p);
   var b1 = el("button", "", col, "\uD83D\uDCF1 From this device"), b2 = el("button", "", col, "\uD83D\uDCDA From Notes (this website)"), b3 = el("button", "", col, "\uD83D\uDDC2 From this chat's files"); b1.type = b2.type = b3.type = "button";
   b3.onclick = function () { closePop(); openFilePick(); };
-  b1.onclick = function () { closePop(); if (!myId()) { err(ERR.needid); paintWho(true); return; } fileIn.click(); };
+  b1.onclick = function () { closePop(); if (!myId()) { err(ERR.needid); askProfile(); return; } fileIn.click(); };
   b2.onclick = function () { closePop(); if (window.__lib && window.__lib.pick) window.__lib.pick(sendNote); else toastMsg("Notes are not ready yet."); };
   document.body.appendChild(p);
   var r = attB.getBoundingClientRect(), w = p.offsetWidth, h = p.offsetHeight; p.style.left = Math.max(8, Math.min(innerWidth - w - 8, r.left)) + "px"; p.style.top = Math.max(8, r.top - h - 8) + "px";
@@ -1193,7 +1188,7 @@ function moreBtn() {
   b.onclick = function () { b.disabled = true; if (dc) { dmLoad(dc, true, function (ok) { if (ok) { var h0 = list.scrollHeight; renderAll(); list.scrollTop = list.scrollHeight - h0; } else b.disabled = false; }); return; } api({ gchat: 1, before: msgs.length ? msgs[0].t : 0, limit: 40 }).then(function (r) { if (r && r.ok) { more = !!r.more; var h = list.scrollHeight; add(r.m, true); renderAll(); list.scrollTop = list.scrollHeight - h; } else b.disabled = false; }).catch(function () { b.disabled = false; }); };
 }
 function curMsgs() { return cur === "g" ? msgs : (dmc[cur] ? dmc[cur].msgs : []); }
-function renderAll() { list.innerHTML = ""; curMsgs().forEach(function (m) { list.appendChild(rowFor(m)); }); moreBtn(); refreshRx(); }
+function renderAll() { list.innerHTML = ""; curMsgs().forEach(function (m) { list.appendChild(rowFor(m)); }); moreBtn(); refreshRx(); paintReceipt(); }
 function add(arr, older) {   // returns how many are really new (from other people)
   var n = 0;
   (arr || []).forEach(function (m) {
@@ -1209,8 +1204,20 @@ function oneLine(m) { var bd = parseHdr(m.text).body, nr = !m.f && noteRef(bd), 
 function gUnread() { return msgs.filter(function (m) { return m.t > seen && !isMine(m); }).length; }
 function viewing(h) { return isOpen && view === "thread" && cur === h && !showMedia; }
 function dmUnread(id) { var c = dmc[id]; if (!c || viewing(id)) return 0; var s0 = dmSeen[id] || 0; return c.msgs.filter(function (m) { return !m.out && m.t > s0; }).length; }
+function seenKey(id) { return "gcDmSeen:" + id; }
+function loadSeen(id) {   // what this ID has already read in each private chat. Kept in the browser per ID, so logging out and in again does not bring the old messages back as "new"
+  var m = null; try { m = JSON.parse(LS(seenKey(id)) || "null"); } catch (e) {}
+  if (!m) { try { m = JSON.parse(LS("gcDmSeen") || "{}") || {}; } catch (e) { m = {}; } }   // older versions kept one list for everybody: used once to start from
+  return m;
+}
+function saveSeen() { var id = myId(); if (id) LS(seenKey(id), JSON.stringify(dmSeen)); }
+var seenQ = {}, seenT = 0;
+function pushSeen(key, val) {   // tell the server how far this ID has read, so every device of this person knows (a moment later, many taps = one request)
+  var id = myId(); if (!id || !val) return; seenQ[key] = val; clearTimeout(seenT);
+  seenT = setTimeout(function () { var q = seenQ; seenQ = {}; try { post({ action: "dm_seen", id: id, tok: tokOf(id) || "", seen: JSON.stringify(q) }).catch(function () {}); } catch (e) {} }, 1500);
+}
 function markSeen() {
-  if (cur === "g") { seen = last; LS("gcSeen", String(seen)); } else if (dmc[cur]) { dmSeen[cur] = dmc[cur].last; LS("gcDmSeen", JSON.stringify(dmSeen)); }
+  if (cur === "g") { seen = last; LS("gcSeen", String(seen)); pushSeen("g", seen); } else if (dmc[cur]) { dmSeen[cur] = dmc[cur].last; saveSeen(); pushSeen(cur, dmSeen[cur]); }
   paintBadges();
 }
 function paintBadges() {   // red numbers on every bubble, on the sidebar button, and in the tab title
@@ -1261,8 +1268,25 @@ function dmLoad(c, older, done) {   // a private chat is read from the sheet onl
     if (done) done(!!(r && r.ok));
   }).catch(function () { c.busy = false; if (c.msgs.length && !older) c.loaded = true; if (done) done(false); });
 }
+var cssR = document.createElement("style");
+cssR.textContent = "#gcPanel .gcRct{font-size:10.5px;color:var(--muted,#888);margin:1px 6px 0;text-align:right}#gcPanel .gcRct.seen{color:var(--accent,#c9307f);font-weight:600}";
+document.head.appendChild(cssR);
+function paintReceipt() {   // under YOUR newest message in a private chat: "Sending..." (shown on the message itself) -> "Sent" -> "Seen" (the friend opened the chat after it)
+  Array.prototype.forEach.call(list.querySelectorAll(".gcRct"), function (e) { e.remove(); });
+  if (cur === "g" || view !== "thread" || showMedia || list.querySelector(".gcR.pend")) return;
+  var c = dmc[cur]; if (!c || !c.msgs.length) return;
+  var lm = c.msgs[c.msgs.length - 1]; if (!lm.out) return;
+  var row = list.querySelector('.gcR[data-mid="' + lm.mid + '"]'), box = row && row.querySelector(".gcBox"); if (!box) return;
+  var seenIt = (peerSeen[cur] || 0) >= lm.t; el("div", "gcRct" + (seenIt ? " seen" : ""), box, seenIt ? "Seen" : "Sent");
+}
 function dmApply(d, initial) {
   var id = myId(), fresh = null, newMine = [];
+  if (d.sv !== undefined) dmSv = String(d.sv);
+  if (d.pss) { var pc = false; Object.keys(d.pss).forEach(function (k) { var v = Number(d.pss[k]) || 0; if (v > (peerSeen[k] || 0)) { peerSeen[k] = v; pc = true; } }); if (pc) paintReceipt(); }
+  if (d.ds) {   // what this ID has read on its other devices
+    var chg = false; Object.keys(d.ds).forEach(function (k) { var v = Number(d.ds[k]) || 0; if (k === "g") { if (v > seen) { seen = v; LS("gcSeen", String(seen)); chg = true; } } else if (v > (dmSeen[k] || 0)) { dmSeen[k] = v; chg = true; } });
+    if (chg) saveSeen();
+  }
   (d.m || []).forEach(function (m) {
     var c = conv(m.peer, m.name); if (c.have[m.mid]) return; c.have[m.mid] = 1; c.msgs.push(m); c.msgs.sort(function (a, b) { return a.t - b.t; });
     if (m.t > c.last) c.last = m.t; if (m.t > dmLast) dmLast = m.t; if (!m.out && !initial) fresh = m; newMine.push(m);
@@ -1279,6 +1303,7 @@ function dmApply(d, initial) {
   if (fresh) idle = 0;
   if (isOpen && view === "list") renderInbox();
   paintBadges();
+  paintReceipt();
 }
 function shortWhen(t) {
   if (!t) return ""; var d = new Date(t), n = new Date();
@@ -1289,8 +1314,11 @@ function grpAv(parent, size) { var a = el("div", "gcA", parent); a.style.width =
 /* ---------- new private chat: "+ Add chat" at the bottom right of the list; the ID box shows the name it belongs to ---------- */
 css.textContent += '.gcNB{position:sticky;bottom:0;display:flex;flex-direction:column;align-items:flex-end;gap:6px;padding:10px 0 4px;margin-top:6px}.gcNB .gcNP{display:none;width:100%;box-sizing:border-box;flex-direction:column;gap:6px;padding:10px;border:2px solid color-mix(in srgb,var(--accent,#c9307f) 45%,var(--panel,#fff));border-radius:16px;background:var(--panel,#fff);box-shadow:0 6px 22px rgba(0,0,0,.28)}.gcNB .gcNP .gcW{border:0;padding:0}.gcNB .gcNt{font:700 13px system-ui,sans-serif}.gcNB .gcNi{display:flex;align-items:center;gap:8px;min-height:30px;font-size:13px;color:var(--muted,#666)}.gcNB .gcNi b{color:var(--text,#333);font-size:14px}.gcNB .gcNc{align-self:flex-end;background:none;border:0;padding:2px 4px;color:var(--muted,#666);font:600 13px system-ui,sans-serif;text-decoration:underline;cursor:pointer}.gcNB .gcAddB{margin:0;padding:9px 16px;border:0;border-radius:999px;background:var(--accent,#c9307f);color:#fff;font:700 14px system-ui,sans-serif;cursor:pointer;box-shadow:0 4px 14px rgba(0,0,0,.3)}';
 var nbBar = null, nbIn = null, nbBtn = null, nbPan = null, nbInfo = null, nbGo = null, nbWas = false;
-var nbGuestOn = false, nbGPan = null, nbGIn = null, nbGMsg = null, nbGWas = false;   // a guest who taps "+ Add chat" is told that private chats need an ID, with a box to type it right there
-function needId() { newOpen = false; nbGuestOn = true; renderInbox(); }
+function needId() {   // a guest who taps "+ Add chat": the profile box (top right) opens, so the ID is typed in ONE place, and the login alert says it came from the chat
+  newOpen = false;
+  try { if (K.openProfile) { K.openProfile("group-chat"); toastMsg("Add your ID to chat privately"); return; } } catch (e) {}
+  toastMsg("Tap your profile (top right) to add your ID");
+}
 var nbSug = [];
 function nbCheck() {
   var id = myId(), raw = nbIn.value.replace(/\s+/g, " ").slice(0, 40); if (nbIn.value !== raw) nbIn.value = raw;
@@ -1317,20 +1345,6 @@ function nbBuild() {
   nbGo = el("button", "", row, "Chat"); nbGo.type = "button";
   nbInfo = el("div", "gcNi", nbPan);
   var cn = el("button", "gcNc", nbPan, "Cancel"); cn.type = "button";
-  nbGPan = el("div", "gcNP gcNG", nbBar); el("div", "gcNt", nbGPan, "\uD83D\uDD12 Private chats need your student ID");
-  nbGMsg = el("div", "gcNi", nbGPan); nbGMsg.style.cssText = "white-space:normal;line-height:1.35;align-items:flex-start"; nbGMsg.textContent = "You are chatting as a guest. Type your 8-digit ID to message classmates privately. The group chat works without an ID.";
-  var grow_ = el("div", "gcW", nbGPan); nbGIn = el("input", "", grow_); nbGIn.type = "text"; nbGIn.inputMode = "numeric"; nbGIn.maxLength = 8; nbGIn.placeholder = "Your 8-digit ID"; nbGIn.autocomplete = "off";
-  var gOk = el("button", "", grow_, "Use ID"); gOk.type = "button"; var gCn = el("button", "gcNc", nbGPan, "Cancel"); gCn.type = "button";
-  nbGIn.oninput = function () { nbGIn.value = nbGIn.value.replace(/\D/g, "").slice(0, 8); };
-  nbGIn.onkeydown = function (e) { e.stopPropagation(); if (e.key === "Enter") { e.preventDefault(); gOk.click(); } };
-  gOk.onclick = function () {
-    var v = nbGIn.value.replace(/\D/g, "");
-    if (v.length !== 8) { nbGMsg.textContent = "An ID has 8 digits. You typed " + v.length + "."; return; }
-    var known = true; try { known = typeof STUDENTS === "undefined" || !!STUDENTS[v]; } catch (e) {}
-    if (!known) { nbGMsg.textContent = "No student with ID " + v + " in the class list. Check the number."; return; }
-    err(""); LS("gcId", v); LS("gcAs", "id"); nbGuestOn = false; newOpen = true; paintWho(); updateHead(); renderInbox();
-  };
-  gCn.onclick = function () { nbGuestOn = false; renderInbox(); };
   nbBtn = el("button", "gcAddB", nbBar, "+ Add chat"); nbBtn.type = "button";
   nbIn.oninput = nbCheck;
   nbIn.onkeydown = function (e) { if (e.key === "Enter") { e.preventDefault(); nbGo.click(); } };
@@ -1339,9 +1353,7 @@ function nbBuild() {
   nbBtn.onclick = function () { if (!myId()) { needId(); return; } newOpen = true; renderInbox(); nbIn.focus(); };
 }
 function nbSync() {
-  if (myId()) nbGuestOn = false;
-  var open = newOpen && !!myId(), gOpen = nbGuestOn && !myId(); nbPan.style.display = open ? "flex" : "none"; nbGPan.style.display = gOpen ? "flex" : "none"; nbBtn.style.display = (open || gOpen) ? "none" : "";
-  if (gOpen && !nbGWas) setTimeout(function () { nbGIn.focus(); try { nbGPan.scrollIntoView({ block: "nearest" }); } catch (e) {} }, 30); nbGWas = gOpen;
+  var open = newOpen && !!myId(); nbPan.style.display = open ? "flex" : "none"; nbBtn.style.display = open ? "none" : "";
   if (open && !nbWas) setTimeout(function () { nbIn.focus(); }, 30); nbWas = open; nbCheck();
 }
 var ibBar = null, ibIn = null;
@@ -1354,7 +1366,6 @@ function ibBuild() {   // the search box at the top of the Chats list: finds you
 function openFromSearch(pid) { if (ibIn) ibIn.value = ""; if (!myId()) { needId(); return; } openChat(pid); }
 function renderInbox() {   // like Messenger: every chat (the group too) is one row
   var keepF = nbIn && document.activeElement === nbIn, sA = keepF ? nbIn.selectionStart : 0, sB = keepF ? nbIn.selectionEnd : 0;   // the list is redrawn when messages arrive: what you are typing in the ID box must survive that
-  var keepG = nbGIn && document.activeElement === nbGIn;
   var keepI = ibIn && document.activeElement === ibIn, iA = keepI ? ibIn.selectionStart : 0, iB = keepI ? ibIn.selectionEnd : 0;
   inbox.innerHTML = ""; var id = myId(); ibBuild(); inbox.appendChild(ibBar); var q = ibIn.value.trim().toLowerCase();
   if (dmErr === "auth" && id) { el("div", "gcNote", inbox, "This ID has a password. Log in to see your private chats."); if (window.__auth && __auth.idGate) { var lb = el("button", "gcSend", inbox, "Log in"); lb.style.cssText = "width:auto;border-radius:999px;padding:6px 12px;height:auto"; lb.type = "button"; lb.onclick = function () { __auth.idGate(id, function () { poll(); }); }; } }
@@ -1380,7 +1391,6 @@ function renderInbox() {   // like Messenger: every chat (the group too) is one 
   nbBuild(); nbSync(); inbox.appendChild(nbBar);
   if (keepI) { ibIn.focus(); try { ibIn.setSelectionRange(iA, iB); } catch (e) {} }
   if (keepF) { nbIn.focus(); try { nbIn.setSelectionRange(sA, sB); } catch (e) {} }
-  if (keepG) nbGIn.focus();
 }
 /* ---------- the Media tab: every file, with who sent it ---------- */
 var mediaItems = [], mediaMore = false, mediaBusy = false;
@@ -1409,7 +1419,7 @@ function updateHead() {
   mediaB.textContent = showMedia ? "Messages" : "Files"; mediaB.title = showMedia ? "Back to the messages" : "Files and photos of this chat";
   hdAv.innerHTML = ""; if (th) { if (g) grpAv(hdAv, 28); else avEl(hdAv, conv(cur).name, "p" + cur, "", 0, 28, cur); }
   htT.textContent = !th ? "Chats" : g ? "Group chat" : conv(cur).name; htS.innerHTML = "";
-  if (th && g) { var id = myId(), a = el("span", "", htS, "as " + (id ? (LS("gcName:" + id) || "ID " + id) : guestName()) + " ✎"); a.style.cssText = "cursor:pointer;text-decoration:underline"; a.onclick = function (e) { e.stopPropagation(); paintWho(who.style.display === "none"); }; }
+  if (th && g) { var id = myId(), a = el("span", "", htS, "as " + (id ? (LS("gcName:" + id) || (typeof STUDENTS !== "undefined" && STUDENTS[id]) || "ID " + id) : guestName() + " \u00B7 tap to add your ID")); a.style.cssText = "cursor:pointer;text-decoration:underline"; a.onclick = function (e) { e.stopPropagation(); if (!askProfile()) toastMsg("Tap your profile (top right)"); }; }
   else if (th) htS.textContent = "Private chat";
   else htS.textContent = "Group and private chats";
 }
@@ -1428,6 +1438,7 @@ function toggleMedia() {
 }
 backB.onclick = function () { showList(); }; newB.onclick = function () { if (!myId()) { needId(); return; } newOpen = !newOpen; renderInbox(); }; mediaB.onclick = toggleMedia;
 function openChat(h) {
+  if (h !== "g" && !myId()) { newOpen = false; if (!askProfile()) toastMsg("Tap your profile (top right) to add your ID"); else toastMsg("Add your ID to chat privately"); return; }
   if (h !== "g") { conv(h, (typeof STUDENTS !== "undefined" && STUDENTS[h]) || ""); if (heads.indexOf(h) < 0) { heads.push(h); saveHeads(); paintHeads(); } }
   cur = h; if (isOpen) showThread(h); else { view = "thread"; open(); }   // a bubble opens ITS chat, not the inbox
 }
@@ -1453,13 +1464,13 @@ function pwAsk() {   // once per visit, the first time the chat is open and the 
 }
 function poll() {
   if (busy) return; busy = true; var first = !last && !msgs.length, q = { gchat: 1, since: last }, id = myId(), dmOn = dmReady();
-  if (dmOn) { if (dmOwner !== id) { dmOwner = id; dmc = {}; dmLast = 0; heads.forEach(function (h) { conv(h); }); } q.id = id; q.tok = tokOf(id) || ""; q.dsince = dmLast; if (!dmLast) q.dseen = JSON.stringify(dmSeen); }
+  if (dmOn) { if (dmOwner !== id) { dmOwner = id; dmc = {}; dmLast = 0; peerSeen = {}; dmSv = ""; dmSeen = loadSeen(id); heads.forEach(function (h) { conv(h); }); } q.id = id; q.tok = tokOf(id) || ""; q.dsince = dmLast; q.dsv = dmSv; if (!dmLast) q.dseen = JSON.stringify(dmSeen); }
   api(q).then(function (r) { busy = false; if (r && r.ok) { apply(r, first); pwAsk(); if (dmOn && r.d) { if (r.d.ok) { dmErr = ""; dmApply(r.d, !q.dsince); } else if (dmErr !== r.d.error) { dmErr = r.d.error; if (isOpen && view === "list") renderInbox(); } } } else idle++; schedule(); }).catch(function () { busy = false; idle++; schedule(); });
 }
 document.addEventListener("visibilitychange", function () { if (document.hidden) clearTimeout(tm); else poll(); });
 
 /* ---------- sending text and files ---------- */
-var ERR = { empty: "Type something first.", id: "That ID does not look right (8 digits).", dev: "Please refresh the page.", auth: "This ID has a password.", needid: "To send files, add your ID first (tap “as … ✎” at the top).", type: "That kind of file is not allowed.", big: "Files can be up to 10 MB.", bad: "The file could not be read." };
+var ERR = { empty: "Type something first.", id: "That ID does not look right (8 digits).", dev: "Please refresh the page.", auth: "This ID has a password.", needid: "To send files, add your ID in your profile (top right).", type: "That kind of file is not allowed.", big: "Files can be up to 10 MB.", bad: "The file could not be read." };
 var chain = Promise.resolve();   // text goes out one after another, in the order typed, and you can keep typing meanwhile
 function sent(r, id) {
   if (id && r.m.k) LS("gcK:" + id, r.m.k);
@@ -1470,7 +1481,7 @@ function sent(r, id) {
 var DMERR = { auth: "This ID has a password: log in first.", to: "That ID does not look right.", id: "Your ID does not look right.", empty: "Type something first." };
 function sendDm(text) {
   var id = myId(), tok = id ? (tokOf(id) || "") : "", peer = cur;
-  if (!id) { err("Add your ID first (open the Group chat and tap “as … ✎” at the top)."); return; }
+  if (!id) { err("Add your ID in your profile (top right) first."); askProfile(); return; }
   err(""); ta.value = ""; grow();
   var tmp = rowFor({ text: text, out: 1, name: "", t: 0 }, true); list.appendChild(tmp); list.scrollTop = list.scrollHeight;
   function fail(t) { tmp.remove(); ta.value = text + (ta.value ? "\n" + ta.value : ""); grow(); err(t); }
@@ -1515,7 +1526,7 @@ function send() {
   chain = chain.then(function () {
     return post({ action: "gchat_send", id: id, tok: id ? (tokOf(id) || "") : "", dev: dev, text: text }).then(function (r) {
       if (r && r.ok && r.m) { tmp.remove(); sent(r, id); }
-      else if (r && r.error === "auth" && id && window.__auth && __auth.idGate) { fail("This ID has a password: log in to write with it, or choose Guest."); __auth.idGate(id, function () { ta.value = text; send(); }); }
+      else if (r && r.error === "auth" && id && window.__auth && __auth.idGate) { fail("This ID has a password: log in from your profile (top right)."); __auth.idGate(id, function () { ta.value = text; send(); }); }
       else fail(ERR[r && r.error] || "Could not send. Try again.");
     }).catch(function () { fail("No internet?"); });
   });
@@ -1643,7 +1654,7 @@ function recMeter(v) {
 }
 function recStart() {
   if (vrec) return; err("");
-  if (!myId()) { err(ERR.needid); paintWho(true); return; }
+  if (!myId()) { err(ERR.needid); askProfile(); return; }
   if (!(navigator.mediaDevices && navigator.mediaDevices.getUserMedia && window.MediaRecorder)) { err("This browser cannot record voice messages."); return; }
   navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: true, noiseSuppression: true } }).then(function (stream) {
     var mt = pickMime(), mr;
@@ -1679,7 +1690,7 @@ function recSend() {
 micB.onclick = function (e) { e.stopPropagation(); recStart(); };
 rcDel.onclick = function (e) { e.stopPropagation(); recCancel(); };
 rcOk.onclick = function (e) { e.stopPropagation(); if (!vrec) return; if (vrec.state === "rec") recStop(); else recSend(); };
-imgB.onclick = function (e) { e.stopPropagation(); if (!myId()) { err(ERR.needid); paintWho(true); return; } imgIn.click(); };
+imgB.onclick = function (e) { e.stopPropagation(); if (!myId()) { err(ERR.needid); askProfile(); return; } imgIn.click(); };
 imgIn.onchange = function () { sendFiles(imgIn.files); imgIn.value = ""; };
 /* ---------- GIFs and stickers: KLIPY, searched through the Apps Script (the key stays there, answers are cached for everybody) ---------- */
 var gp = el("div", "gcGp hidden"); thr.insertBefore(gp, foot);
@@ -1902,7 +1913,7 @@ function show() { hidden = false; if (!isOpen) paintHeads(); }   // only for thi
 function refreshStack() { stack.style.display = isOpen || !stack.children.length ? "none" : "flex"; }
 function paintHeads() {
   stack.innerHTML = "";
-  (hidden ? [] : ["g"]).concat(heads).forEach(function (h) {
+  (hidden ? [] : ["g"]).concat(myId() ? heads : []).forEach(function (h) {
     var d = el("div", "gcHd" + (h === "g" ? "" : " dm"), stack); d.dataset.h = h;
     if (h === "g") { var a = el("div", "gcA", d), im = el("img", "", a); im.draggable = false; im.alt = ""; im.src = GC_ICON || GROUP_SVG; } else avEl(d, conv(h).name, "p" + h, "", 0, 0, h);
     el("span", "gcB", d);
@@ -1921,7 +1932,7 @@ window.addEventListener("resize", function () { placeStack(); });
 window.addEventListener("kdock", function () { placeStack(); });
 function dismiss(h) {
   if (h === "g") { hidden = true; LS("gcHide", "1"); LS("gcOn", null); seen = last; LS("gcSeen", String(seen)); }
-  else { heads = heads.filter(function (x) { return x !== h; }); saveHeads(); if (dmc[h]) { dmSeen[h] = dmc[h].last; LS("gcDmSeen", JSON.stringify(dmSeen)); } }
+  else { heads = heads.filter(function (x) { return x !== h; }); saveHeads(); if (dmc[h]) { dmSeen[h] = dmc[h].last; saveSeen(); pushSeen(h, dmSeen[h]); } }
   paintHeads(); toastMsg((h === "g" ? "Group chat" : (conv(h).name || "This chat")) + " bubble hidden. It comes back when someone writes.");
 }
 (function () {
@@ -1948,4 +1959,32 @@ function dismiss(h) {
 heads.forEach(function (h) { conv(h); }); paintHeads();
 window.__groupChat = { open: function () { view = "list"; if (isOpen) showList(); else open(); }, close: close, show: show, toggle: function () { if (isOpen) close(); else { view = "list"; open(); } }, unread: function () { return unread; }, isOpen: function () { return isOpen; } };
 setTimeout(poll, 2500);
+
+/* ---------- the chat follows the profile (top right): logging out, or switching to another ID, clears everything of the old person ---------- */
+window.__gcWhere = function () { return isOpen ? "Chat" : ""; };   // for the visitor tracker (the "Where" list in Admin): "Chat" while the chat panel is open
+function chatReset() {
+  LS("gcAs", null); LS("gcId", null); LS("gcHeads", null);
+  heads = []; dmc = {}; dmSeen = {}; peerSeen = {}; dmSv = ""; dmLast = 0; dmOwner = ""; dmErr = ""; newOpen = false; mine = []; mineK = "";
+  cur = "g"; showMedia = false; thr.style.display = "none";
+  try { paintHeads(); } catch (e) {}
+  if (isOpen) showList(); else { view = "list"; }
+  paintWho(); updateHead(); paintBadges(); if (isOpen) renderInbox();
+  idle = 0; clearTimeout(tm); poll();
+}
+var profLast = LS("gcProf") || profId(), profNext = "", profN = 0;
+function chatRefresh() { newOpen = false; paintWho(); try { paintHeads(); } catch (e) {} updateHead(); paintBadges(); if (isOpen && view === "list") renderInbox(); idle = 0; clearTimeout(tm); poll(); }
+function profApply(p) {
+  var was = profLast; profLast = p; profNext = ""; profN = 0; LS("gcProf", p || null);
+  if (was) chatReset();   // an ID went away or became another ID
+  else if (p) chatRefresh();   // guest -> logged in (profile box, chat button, anywhere): the chat just follows it
+}
+document.addEventListener("askid", function () { var p = profId(); if (p !== profLast) profApply(p); });   // the profile announces every change itself
+setInterval(function () {   // safety net if no event arrives
+  var p = profId();
+  if (p === profLast) { profNext = ""; profN = 0; return; }
+  if (p !== profNext) { profNext = p; profN = 1; return; }
+  if (++profN < (p ? 2 : 3)) return;
+  profApply(p);
+}, 1500);
+if (profLast) LS("gcProf", profLast);
 })();

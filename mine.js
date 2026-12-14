@@ -65,12 +65,13 @@ function toggle(p) {
   if (!myId()) { loginAsk(p); return; }
   ensure(); var i = idx(p);
   if (i >= 0) M.it.splice(i, 1);
-  else { if (M.it.length >= MAXI) { toast("Mine is full (" + MAXI + " notes)"); return; } M.it.unshift({ p: p, f: "" }); }
+  else { if (M.it.length >= MAXI) { toast("Saved is full (" + MAXI + " notes)"); return; } M.it.unshift({ p: p, f: "" }); }
   persist(); render();
 }
 
 // ---------- small dialogs ----------
 function dlg(html, wire) {
+  css();   // the pop-up needs its styles even when the Mine screen was never opened (tapping a star in Notes)
   var o = D.createElement("div"); o.className = "mno"; o.innerHTML = '<div class="mnd">' + html + "</div>"; D.body.appendChild(o);
   o.addEventListener("click", function (e) { if (e.target === o) o.remove(); });
   if (wire) wire(o); return o;
@@ -89,7 +90,7 @@ function choose(title, opts, cb) {   // opts: [{k, t}]
   });
 }
 function pickFolder(title, exclude, cb) {
-  var o = [{ k: "", t: "📂 Mine (top level)" }];
+  var o = [{ k: "", t: "📂 Saved (top level)" }];
   M.f.slice().sort(function (a, b) { return path(a.i).localeCompare(path(b.i)); }).forEach(function (f) { if (exclude && isUnder(exclude, f.i)) return; o.push({ k: f.i, t: "📁 " + path(f.i) }); });
   choose(title, o, cb);
 }
@@ -122,9 +123,15 @@ function rm(p) { var i = idx(p); if (i >= 0) { M.it.splice(i, 1); persist(); ren
 function saveCL() { try { localStorage.setItem("mineCl", JSON.stringify(CL)); } catch (e) {} }
 
 // ---------- login pop-up (when not logged in and a ☆ is pressed, or Mine is opened) ----------
+function onAccent() {   // white or dark text, whichever is readable on the theme's accent colour
+  try { var c = getComputedStyle(D.documentElement).getPropertyValue("--accent").trim(), m = /^#([\da-f]{3}|[\da-f]{6})$/i.exec(c); if (m) { var h = m[1].length === 3 ? m[1].replace(/./g, "$&$&") : m[1]; return (parseInt(h.substr(0, 2), 16) * .299 + parseInt(h.substr(2, 2), 16) * .587 + parseInt(h.substr(4, 2), 16) * .114) > 150 ? "#2b1620" : "#fff"; } } catch (e) {}
+  return "#2b1620";
+}
 function loginAsk(p) {
+  if (D.querySelector(".mno.mnlogin")) return;   // already open (a second tap must not open another one)
   var k = K();
-  dlg('<b>⭐ Log in to save</b><div class="mnsm">Your saved notes are kept in your account, so you see them on any phone. Type your student ID to log in.</div><input type="tel" inputmode="numeric" maxlength="8" autocomplete="off" id="mnI" placeholder="e.g. 25101000"><div class="mnsm mnerr" id="mnM"></div><div class="mnrow"><button type="button" data-k="go">Log in &amp; save</button><button type="button" data-k="gg">🎓 Google</button><button type="button" data-k="no">Cancel</button></div>', function (o) {
+  dlg('<b class="mnti">⭐ Log in to save</b><div class="mnsm">Your saved notes then follow you to any phone.</div><label class="mnlb" for="mnI">Student ID</label><input type="tel" inputmode="numeric" maxlength="8" autocomplete="off" id="mnI" placeholder="e.g. 25101000"><div class="mnsm mnerr" id="mnM"></div><button type="button" class="mnpri" data-k="go">Log in</button><button type="button" class="mnno" data-k="no">Cancel</button>', function (o) {
+    o.style.setProperty("--mnon", onAccent());
     var inp = o.querySelector("#mnI"), M2 = o.querySelector("#mnM"); setTimeout(function () { try { inp.focus(); } catch (e) {} }, 40);
     function after() { load().then(function () { if (p && myId()) { ensure(); if (idx(p) < 0) toggle(p); } render(); }); }
     function go() {
@@ -139,12 +146,13 @@ function loginAsk(p) {
       if (a === "no") o.remove(); else if (a === "go") go();
       else if (a === "gg") { if (W.__auth && W.__auth.googleLogin) { o.remove(); var f = function () { D.removeEventListener("askid", f); clearTimeout(t); after(); }, t = setTimeout(function () { D.removeEventListener("askid", f); }, 120000); D.addEventListener("askid", f); W.__auth.googleLogin(); } else M2.textContent = "Google login is not available."; }
     });
-  });
+  }).classList.add("mnlogin");
 }
 
 // ---------- the Mine screen ----------
-function build() {
-  var st = D.createElement("style");
+function css() {
+  if ($("mnCss")) return;
+  var st = D.createElement("style"); st.id = "mnCss";
   st.textContent =
     ".mn{position:fixed;inset:0;z-index:8500;overflow:auto;background:var(--bg,#fff);color:var(--text,#222);padding:10px 12px 100px;-webkit-overflow-scrolling:touch}.mn.hidden{display:none}html.mnopen{overflow:hidden}" +
     "@media (min-width:761px){.mn{padding:16px 24px 28px 104px}}" +
@@ -155,10 +163,18 @@ function build() {
     ".mnc{margin:2px 0 0 10px;padding-left:8px;border-left:2px solid var(--line,rgba(0,0,0,.15))}.mnl{margin:4px 0}.mnlab{font-size:12px;color:var(--muted,#777);margin:10px 2px 2px}.mnemp,.mnlog{text-align:center;padding:48px 12px;color:var(--muted,#777)}.mnlog button{margin-top:10px}" +
     ".mno{position:fixed;inset:0;z-index:10006;background:rgba(0,0,0,.5);display:flex;align-items:center;justify-content:center;padding:12px}.mnd{background:var(--panel,#fff);color:var(--text,#222);border-radius:16px;padding:16px;width:min(380px,100%);max-height:88vh;overflow:auto;box-shadow:0 10px 30px rgba(0,0,0,.4);box-sizing:border-box}" +
     ".mnd input{width:100%;box-sizing:border-box;margin:8px 0;padding:9px 12px;border-radius:10px;border:2px solid var(--accent2,#8a4dff);background:var(--bg,#fff);color:inherit;font:inherit;font-size:16px}.mnrow{display:flex;gap:8px;flex-wrap:wrap;margin-top:6px}.mnsm{font-size:12.5px;color:var(--muted,#777)}.mnerr{min-height:18px;color:var(--accent,#d6336c)}" +
-    ".mno .mnop{display:block;width:100%;text-align:left;margin:5px 0;border-radius:12px}#mnT{position:fixed;left:50%;bottom:96px;transform:translateX(-50%);z-index:10007;padding:8px 14px;border-radius:999px;background:#222;color:#fff;font:600 13px system-ui;opacity:0;pointer-events:none;transition:opacity .2s}#mnT.show{opacity:1}";
+    ".mno .mnop{display:block;width:100%;text-align:left;margin:5px 0;border-radius:12px}#mnT{position:fixed;left:50%;bottom:96px;transform:translateX(-50%);z-index:10007;padding:8px 14px;border-radius:999px;background:#222;color:#fff;font:600 13px system-ui;opacity:0;pointer-events:none;transition:opacity .2s}#mnT.show{opacity:1}" +
+    ".mnd .mnti{font-size:17px}.mnd .mnlb{display:block;font-size:12.5px;font-weight:600;margin:12px 0 0}.mnd .mnerr{margin:0}" +
+    ".mnd .mnpri{display:block;width:100%;padding:11px 14px;border-radius:12px;border:2px solid var(--accent,#d6336c);background:var(--accent,#d6336c);color:var(--mnon,#2b1620);font:700 15px system-ui,sans-serif;cursor:pointer;margin:4px 0 0}" +
+    ".mnd .mnor{display:flex;align-items:center;gap:10px;margin:14px 0;color:var(--muted,#777);font-size:12.5px}.mnd .mnor:before,.mnd .mnor:after{content:\"\";flex:1;height:1px;background:var(--line,rgba(0,0,0,.2))}" +
+    ".mnd .mngg{display:flex;align-items:center;justify-content:center;gap:10px;width:100%;padding:10px 14px;border-radius:12px;border:2px solid #dadce0;background:#fff;color:#3c4043;font:600 15px system-ui,sans-serif;cursor:pointer;margin:0;text-align:left}.mnd .mngg small{display:block;font-weight:400;font-size:11.5px;color:#5f6368}" +
+    ".mnd .mnno{display:block;margin:12px auto 0;border:0;background:none;color:var(--muted,#777);text-decoration:underline;font:13px system-ui,sans-serif;cursor:pointer;padding:4px 8px}";
   D.head.appendChild(st);
+}
+function build() {
+  css();
   var o = D.createElement("div"); o.id = "mn"; o.className = "mn hidden";
-  o.innerHTML = '<div class="mnh"><b>⭐ Mine</b><span class="mnS" id="mnS"></span><span class="mnsp"></span><button type="button" data-a="nf">📁 New folder</button><button type="button" data-a="x" title="Close">✕</button></div><div class="mnb" id="mnB"></div>';
+  o.innerHTML = '<div class="mnh"><b>⭐ Saved</b><span class="mnS" id="mnS"></span><span class="mnsp"></span><button type="button" data-a="nf">📁 New folder</button><button type="button" data-a="x" title="Close">✕</button></div><div class="mnb" id="mnB"></div>';
   D.body.appendChild(o);
   o.addEventListener("click", function (e) {
     var t = e.target, b;
@@ -178,7 +194,7 @@ function build() {
 function rowOf(a) {
   var c = C(), f = c && c.fileOf ? c.fileOf(a.p) : null;
   if (!f || !c.rowHtml) return '<div class="nfw"><div class="nf" style="opacity:.65"><b>📄 ' + esc(a.p.split("/").pop()) + '</b><small>Not on the site any more</small></div><button type="button" class="nft" data-rm="' + esc(a.p) + '" title="Remove">✕</button></div>';
-  var extra = '<button type="button" class="nfa" data-mv="' + esc(a.p) + '">📂 Move to folder…</button><button type="button" class="nfa" data-rm="' + esc(a.p) + '">✕ Remove from Mine</button>';
+  var extra = '<button type="button" class="nfa" data-mv="' + esc(a.p) + '">📂 Move to folder…</button><button type="button" class="nfa" data-rm="' + esc(a.p) + '">✕ Remove from Saved</button>';
   return c.rowHtml(f).replace(/<\/div><\/div>$/, extra + "</div></div>");
 }
 function tree(par, dep) {
@@ -193,7 +209,7 @@ function tree(par, dep) {
 }
 function render() {
   var B = $("mnB"); if (!B) return;
-  if (!myId()) { B.innerHTML = '<div class="mnlog">🔒<br><b>Log in to use Mine</b><p>Save notes with ☆ and organise them into your own folders. Your saved notes follow you to any phone.</p><button type="button" data-a="login">Log in</button></div>'; return; }
+  if (!myId()) { B.innerHTML = '<div class="mnlog">🔒<br><b>Log in to use Saved</b><p>Save notes with ☆ and organise them into your own folders. Your saved notes follow you to any phone.</p><button type="button" data-a="login">Log in</button></div>'; return; }
   ensure(); if (!C()) { B.innerHTML = '<p class="mnemp">Loading…</p>'; return; }
   var y = B.parentNode.scrollTop;
   B.innerHTML = (M.it.length || M.f.length) ? tree("", 0) : '<div class="mnemp">Nothing here yet.<br>Tap the <b>☆</b> on any note to save it, then organise it into folders here.</div>';
