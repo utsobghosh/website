@@ -211,8 +211,10 @@ function dmRows_(sh, idx) {   // idx = ascending sheet row numbers -> those rows
 function dmGet_(p) {
   var id = String(p.id || ""), e = dmAuth_(id, p.tok); if (e) return { ok: false, error: e };
   var since = Number(p.dsince) || 0, last = dmLast_();
-  if (since && last <= since) return { ok: true, m: [], t: last };
-  var sh = dmSheet_(), n = sh.getLastRow(); if (n < 2) return { ok: true, m: [], t: 0 };
+  var sv = dmSeenVer_(), ps = String(p.dsv || "") !== sv ? dmPeerSeen_(id) : null;   // friends' read marks, only when something changed since this page last asked
+  if (since && last <= since) return { ok: true, m: [], t: last, sv: sv, pss: ps };
+  var sh = dmSheet_(), n = sh.getLastRow(), ds = since ? null : dmSeenMerge_(dmSeenGet_(id), dmSeenParse_(p.dseen));   // first load: what this ID has read, from ANY of its devices (saved on the server) + what this device says
+  if (n < 2) return { ok: true, m: [], t: 0, ds: ds, sv: sv, pss: ps };
   if (since) {
     var from = Math.max(2, n - 399), rows = sh.getRange(from, 1, n - from + 1, 8).getValues(), out = [];
     for (var i = 0; i < rows.length; i++) {
@@ -220,9 +222,9 @@ function dmGet_(p) {
       if (String(rows[i][1]) !== id && String(rows[i][2]) !== id) continue;
       out.push(dmMsg_(rows[i], id));
     }
-    return { ok: true, m: out, t: last };
+    return { ok: true, m: out, t: last, sv: sv, pss: ps };
   }
-  var seen = {}; try { seen = JSON.parse(String(p.dseen || "{}")) || {}; } catch (x) {}
+  var seen = ds || {};
   var h = sh.getRange(2, 1, n - 1, 3).getValues(), lastIdx = {}, uns = {};   // only time, from, to are read here (cheap)
   for (var q = 0; q < h.length; q++) {
     var f = String(h[q][1]), to = String(h[q][2]); if (f !== id && to !== id) continue;
@@ -232,7 +234,42 @@ function dmGet_(p) {
   var peers = Object.keys(lastIdx).sort(function (a, b) { return lastIdx[b] - lastIdx[a]; }).slice(0, 50), need = {};
   peers.forEach(function (pe) { need[lastIdx[pe]] = 1; (uns[pe] || []).slice(-100).forEach(function (r) { need[r] = 1; }); });
   var idx = Object.keys(need).map(Number).sort(function (a, b) { return a - b; }).slice(-600);
-  return { ok: true, m: dmRows_(sh, idx).map(function (r) { return dmMsg_(r, id); }), t: last };
+  return { ok: true, m: dmRows_(sh, idx).map(function (r) { return dmMsg_(r, id); }), t: last, ds: ds, sv: sv, pss: ps };
+}
+// ---------- what each ID has already read (private chats + the group), saved per ID so it follows the person to every device ----------
+// Tab made automatically: "DmSeen" (id, seen, updated). seen = {"friendId": time of the last message read, "g": the same for the group chat}. Only ever moves forward.
+var DMSEEN_SHEET = "DmSeen";
+function dmSeenSheet_() {
+  var ss = SpreadsheetApp.getActiveSpreadsheet(), sh = ss.getSheetByName(DMSEEN_SHEET);
+  if (!sh) { sh = ss.insertSheet(DMSEEN_SHEET); sh.appendRow(["id", "seen", "updated"]); sh.getRange("A:A").setNumberFormat("@"); }
+  return sh;
+}
+function dmSeenParse_(s) { try { return (typeof s === "string" ? JSON.parse(s || "{}") : s) || {}; } catch (x) { return {}; } }
+function dmSeenMerge_(a, b) {   // the larger time for every key (friend IDs and "g")
+  var o = {}; [a, b].forEach(function (m) { Object.keys(m || {}).forEach(function (k) { if (!/^(\d{8}|g)$/.test(k)) return; var v = Number(m[k]) || 0; if (v > (o[k] || 0)) o[k] = v; }); }); return o;
+}
+function dmSeenRow_(sh, id) { var n = sh.getLastRow(); if (n < 2) return 0; var ids = sh.getRange(2, 1, n - 1, 1).getValues(); for (var i = 0; i < ids.length; i++) if (String(ids[i][0]) === id) return i + 2; return 0; }
+function dmSeenGet_(id) {
+  var cache = CacheService.getScriptCache(), c = cache.get("dmseen:" + id);
+  if (c) { try { return JSON.parse(c) || {}; } catch (x) {} }
+  var sh = dmSeenSheet_(), row = dmSeenRow_(sh, id), m = row ? dmSeenParse_(String(sh.getRange(row, 2).getValue())) : {};
+  cache.put("dmseen:" + id, JSON.stringify(m), 21600); return m;
+}
+function dmSeenVer_() { return String(CacheService.getScriptCache().get("dmsv") || "0"); }
+function dmPeerSeen_(me) {   // for each friend: how far THEY have read our private chat (their saved mark for my ID). Only marks about me are given out.
+  var sh = dmSeenSheet_(), n = sh.getLastRow(), out = {}; if (n < 2) return out;
+  var rows = sh.getRange(2, 1, n - 1, 2).getValues();
+  for (var i = 0; i < rows.length; i++) { var f = String(rows[i][0]); if (f === me || !/^\d{8}$/.test(f)) continue; var v = Number(dmSeenParse_(String(rows[i][1]))[me]) || 0; if (v) out[f] = v; }
+  return out;
+}
+// POST {action:"dm_seen", id, tok, seen: {friendId|"g": time}}   (inside the lock)
+function dmSeen_(b) {
+  var id = String(b.id || ""), e = dmAuth_(id, b.tok); if (e) return { ok: false, error: e };
+  var m = dmSeenMerge_(dmSeenGet_(id), dmSeenParse_(b.seen)), sh = dmSeenSheet_(), row = dmSeenRow_(sh, id), js = JSON.stringify(m);
+  if (row) sh.getRange(row, 2, 1, 2).setValues([[js, new Date()]]); else sh.appendRow([id, js, new Date()]);
+  CacheService.getScriptCache().put("dmseen:" + id, js, 21600);
+  CacheService.getScriptCache().put("dmsv", String(Date.now()), 21600);   // "somebody read something": the friends' pages ask for the new marks once
+  return { ok: true, ds: m };
 }
 // GET ?dthread=FRIEND&id=&tok=&before=T&limit=N -> the newest N messages of ONE private chat (older than T when given). Called when a chat is opened and for "Earlier messages".
 function dmThread_(p) {

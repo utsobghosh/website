@@ -459,6 +459,19 @@ function txSave(id, tabs, openId) {
 // ---------- used by the front page "Topics" buttons (notes.js): name of an item, open it, choose one ----------
 L.info = function (id) { var n = IDX[id]; return n ? { n: n.f ? n.n : disp(n.n), f: !!n.f } : null; };
 L.pathOf = function (id) { var n = IDX[id]; return n && !n.f ? pOf(n) : ""; };   // the path of a Notes file (the chat AI reads it with __nvBytes)
+L.files = function () {   // every visible Notes file, flat: [{id, n: name, d: folder path, p: path for __nvBytes, v: true when the AI can read it (pdf / picture), false = it can only be sent (video ...)}]. Files inside a folder named "bin" are left out.
+  var out = []; if (!T) return out;
+  function skip(n) { var g = 0; for (var x = n; x && x.i !== root && g++ < 20; x = IDX[x.p]) { if (x.f && /^bin$/i.test(String(x.n).trim())) return true; if (!admin() && lib(x.i).as === "hide") return true; } return false; }
+  function dir(n) { var a = [], p = IDX[n.p], g = 0; while (p && p.i !== root && g++ < 20) { a.unshift(disp(p.n)); p = IDX[p.p]; } return a.join("/"); }
+  T.nodes.forEach(function (n) { if (n.f || n.sc || skip(n)) return; var p = pOf(n); out.push({ id: n.i, n: disp(n.n), d: dir(n), p: p, v: viewable(p) }); });
+  return out;
+};
+L.reload = function () { return load(true); };   // the admin's refresh button of the Ask AI reloads the Notes tree with it
+L.folders = function () {   // { "folder/path": folder id } (the AI shows the text the admin wrote on a folder next to its files)
+  var out = {}; if (!T) return out;
+  T.nodes.forEach(function (n) { if (!n.f || n.sc || n.i === root) return; var a = [n], p = IDX[n.p], g = 0, bad = false; while (p && p.i !== root && g++ < 20) { a.unshift(p); p = IDX[p.p]; } a.forEach(function (x) { if (/^bin$/i.test(String(x.n).trim())) bad = true; }); if (!bad) out[a.map(function (x) { return disp(x.n); }).join("/")] = n.i; });
+  return out;
+};
 L.goTo = function (id) {   // a folder opens in Notes; a file opens in the viewer (or in Drive when it cannot be shown here)
   var n = IDX[id]; if (!T || !n) { note("That folder or file is not in Notes (any more).", 1); return; }
   window.show(["sn"]);

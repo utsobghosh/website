@@ -1,0 +1,246 @@
+/* ai-context.js : the file list + admin notes for the Ask AI "Notes mode".
+   Loaded by index.html BEFORE ask-bear.js. Needs: SCRIPT_URL (index.html), window.__lib.files (library.js), window.__nvBytes (notes.js).
+   - Class files  = the Notes tree (library.js)  +  the public Drive folder "AiContext" (academic calendar, routine ... just upload there: no deploy).
+   - Admin notes  = short texts typed on the website (📎 menu > "AI notes", admin only). They use the existing "libtext" action of code.gs
+                    under the key "aicontext", so code.gs needs NO change.
+   ask-bear.js uses window.__aiCtx = { relevant, catalog, get, parseRefs, parseSend, wantsMore, isAdmin, edit, refresh }.
+   Files inside any folder named "bin" (Notes or AiContext) are ignored: move an old exam routine there and the AI forgets it. */
+(function () {
+"use strict";
+var URL_ = (typeof SCRIPT_URL !== "undefined") ? SCRIPT_URL : "";
+var FOLDER = "11iXRbaeG_RKEXaotHpA6_6zPFToPo7gu";   // the public Drive folder "AiContext"
+var KEY = "aicontext";                              // where the admin notes live (libtext key)
+var INLINE_MAX = 2500;                              // admin notes up to this many characters are always sent; longer ones are fetched on request
+var CAT_MAX = 450;                                  // at most this many files in the list the AI sees (the list is grouped by folder, about 8 tokens a file)
+var FILE_MB = 12;                                   // all files of one answer together
+var BIN = /(^|\/)bin\//i;                              // anything inside a folder named "bin" is ignored
+var OKMIME = /^image\/(jpeg|png|webp|gif)$|^application\/pdf$/;
+var CAT = { t: 0, ctx: [], tx: {}, busy: null };
+
+function pin() { try { return sessionStorage.getItem("pin") || ""; } catch (e) { return ""; } }
+function isAdmin() { try { return !!pin() && sessionStorage.getItem("role") !== "viewer"; } catch (e) { return false; } }
+function getJ(q) { return fetch(URL_ + "?" + q).then(function (r) { return r.json(); }); }
+function real(i) { return String(i).split("~")[0]; }
+function leaf(p) { var a = String(p || "").split("/"); return a[a.length - 1].replace(/\.[^.]+$/, ""); }
+function words(s) { return String(s || "").toLowerCase().split(/[\s,.;:!?()\[\]"'\/\\_-]+/).filter(function (w) { return w.length > 1; }); }
+var EXP = /^\u2039(\d{4}-\d{2}-\d{2})\u203A\s*/;   // "‹2026-12-22› title": the note is hidden after that day (the server keeps only id / title / text, so the date lives in the title)
+function todayStr() { var d = new Date(), p = function (n) { return (n < 10 ? "0" : "") + n; }; return d.getFullYear() + "-" + p(d.getMonth() + 1) + "-" + p(d.getDate()); }
+function noteTitle(t) { return String(t || "").replace(EXP, ""); }
+function noteUntil(t) { var m = EXP.exec(String(t || "")); return m ? m[1] : ""; }
+function kindOf(p, m) {
+  var e = (/\.([a-z0-9]+)$/i.exec(String(p || "")) || [])[1] || ""; e = e.toLowerCase(); m = String(m || "");
+  if (/^image\//.test(m) || /^(jpe?g|png|webp|gif|bmp|heic)$/.test(e)) return "photo";
+  if (/^video\//.test(m) || /^(mp4|mkv|webm|mov|avi|m4v|3gp)$/.test(e)) return "video";
+  if (e === "pdf" || m === "application/pdf") return "pdf";
+  return "file";
+}
+function tabs() { var t = CAT.tx[KEY]; return Array.isArray(t) ? t : []; }
+
+// the AiContext folder + all admin texts: refreshed at most every 4 minutes (the server caches them as well)
+function refresh(force) {
+  if (!URL_) return Promise.resolve(CAT);
+  if (!force && Date.now() - CAT.t < 240000) return Promise.resolve(CAT);
+  var fresh = force === "fresh" && isAdmin();   // admin only: also skips the server's 10-minute cache (needs the small code.gs update)
+  if (CAT.busy) return fresh ? CAT.busy.then(function () { return refresh("fresh"); }) : CAT.busy;
+  CAT.busy = Promise.all([
+    getJ("folder=" + FOLDER + (fresh ? "&fresh=1&pin=" + encodeURIComponent(pin()) : "")).catch(function () { return null; }),
+    getJ("libtext=1").catch(function () { return null; })
+  ]).then(function (r) {
+    var f = r[0], tx = r[1];
+    if (f && f.ok) CAT.ctx = (f.files || f.items || f.rows || []).filter(function (x) { return OKMIME.test(x.m || "") && !BIN.test(String(x.p || "")); });
+    if (tx && tx.ok) CAT.tx = tx.items || {};
+    CAT.t = (f && f.ok) || (tx && tx.ok) ? Date.now() : Date.now() - 180000;   // both failed: try again in a minute
+    CAT.busy = null; return CAT;
+  });
+  return CAT.busy;
+}
+function hint(id, n) { var tb = CAT.tx[real(id)]; return tb && tb[0] ? ((tb[0].t ? tb[0].t + ": " : "") + String(tb[0].b || "").replace(/\s+/g, " ")).slice(0, n) : ""; }
+
+// the admin's refresh button: the AiContext folder (no waiting for the cache), the admin notes and the Notes tree -> { c: files in AiContext, n: Notes files }
+function reloadAll() {
+  var L = window.__lib, jobs = [refresh("fresh")];
+  if (L && L.reload) jobs.push(Promise.resolve().then(function () { return L.reload(); }).catch(function () {}));
+  return Promise.all(jobs).then(function () { VC.t = 0; return { c: CAT.ctx.length, n: (L && L.on && L.files) ? L.files().length : 0 }; });
+}
+
+// what the AI is told: { items:[{r,k,id,n,d,rd,...}], lines:"[folder] — about\nF1 name ; F2 name ...", inline:"- admin note\n..." }
+// NEVER makes the student wait for Drive / Apps Script: an old copy is fine, the new one loads in the background (only the very first time it waits, at most 2.5 s)
+function catalog(q) {
+  var first = !CAT.t, p = refresh();
+  var wait = first ? Promise.race([p, new Promise(function (ok) { setTimeout(ok, 2500); })]) : Promise.resolve();
+  return wait.then(function () { return build(q); });
+}
+function build(q) {
+  var items = [], L = window.__lib, fl = (L && L.on && L.files) ? L.files() : [], fo = (L && L.on && L.folders) ? L.folders() : {}, rest = [], fh = {};
+  CAT.ctx.forEach(function (f) { items.push({ k: "c", id: f.id, n: leaf(f.p || f.t), d: "AiContext (official documents)", m: f.m, rd: true, kd: kindOf(f.p, f.m), h: "" }); });
+  fl.forEach(function (f) { rest.push({ k: "n", id: f.id, n: f.n, d: f.d, p: f.p, rd: !!f.v, kd: kindOf(f.p), h: hint(f.id, 100) }); });
+  Object.keys(fo).forEach(function (path) { var h = hint(fo[path], 160); if (h) fh[path] = h; });
+  var qw = words(q);
+  if (items.length + rest.length > CAT_MAX) {   // a very big library: keep the files that share words with the question
+    rest.forEach(function (x) { var hay = words(x.n + " " + x.d + " " + x.h), s = 0; qw.forEach(function (w) { if (hay.indexOf(w) >= 0) s++; }); x.s = s; });
+    rest.sort(function (a, b) { return b.s - a.s; });
+    rest = rest.slice(0, Math.max(60, CAT_MAX - items.length));
+  }
+  var order = [], seen = {};   // grouped by folder, in the order of the Notes tree
+  rest.forEach(function (x) { if (!(x.d in seen)) { seen[x.d] = order.length; order.push(x.d); } });
+  rest.sort(function (a, b) { return seen[a.d] - seen[b.d]; });
+  items = items.concat(rest);
+  var inline = "", used = 0;
+  tabs().forEach(function (x) {
+    var until = noteUntil(x.t); if (until && until < todayStr()) return;   // an old temporary note (a CT that is over ...)
+    var title = noteTitle(x.t), body = String(x.b || "").trim(), s = (title ? title + ": " : "") + body; if (!body && !title) return;
+    if (used + s.length <= INLINE_MAX) { inline += "- " + s.replace(/\n{2,}/g, "\n") + "\n"; used += s.length; }
+    else items.push({ k: "t", id: x.id, n: title || body.slice(0, 30) || "Note", d: "admin note", text: body });
+  });
+  items.forEach(function (x, i) { x.r = "F" + (i + 1); });
+  var groups = {}, gl = [];
+  items.forEach(function (x) { if (x.k === "t") return; var g = x.d || "Notes"; if (!groups[g]) { groups[g] = []; gl.push(g); } groups[g].push(x); });
+  var lines = gl.map(function (g) {
+    return "[" + g + "]" + (fh[g] ? " \u2014 " + fh[g] : "") + "\n" + groups[g].map(function (x) { return x.r + " " + x.n + (x.kd === "photo" ? " {photo}" : x.kd === "video" ? " {video, send only}" : x.rd ? "" : " {send only}") + (x.h ? " (" + x.h + ")" : ""); }).join(" ; ");
+  });
+  var tl = items.filter(function (x) { return x.k === "t"; });
+  if (tl.length) lines.push("[long admin notes]\n" + tl.map(function (x) { return x.r + " " + x.n; }).join(" ; "));
+  return { items: items, lines: lines.join("\n"), inline: inline };
+}
+
+// the ids the AI asked for ("NEED_FILES: F3, F7") -> the matching items (valid, not sent yet, at most max)
+function parseRefs(s, cat, sent, max) {
+  var m = /NEED_FILES\s*:?\s*([^\n]*)/i.exec(String(s || "")); if (!m) return [];
+  var out = [];
+  (m[1].match(/F\d+/gi) || []).forEach(function (r) {
+    r = r.toUpperCase();
+    var it = cat.items.filter(function (x) { return x.r === r; })[0];
+    if (it && sent.indexOf(r) < 0 && out.indexOf(it) < 0 && out.length < max) out.push(it);
+  });
+  return out;
+}
+// "search more", "look again", "check other files" ... (also a few Bangla words)
+function wantsMore(t) { return /\b(search|look|check|find|dekh|khoj)\w*\b.{0,24}\b(more|again|deeper|other|another|further)\b|\b(more|other|another) (files?|notes?)\b|আরও খুঁজ|আরো খুঁজ|আবার খুঁজ|আরো দেখ|আরও দেখ/i.test(String(t || "")); }
+
+// does this message deserve Notes mode at all? Greetings, thanks, roleplay and the like skip it completely (no list, no waiting, nothing extra)
+var TRIG = /\b(files?|pdfs?|notes?|khata|questions?|que|solved?|solution|suggestions?|syllabus|routine|schedule|academic|cal[ae]nd[ae]r|exam|final|mid|result|class|lecture|records?|recordings?|video|semester|assignment|slides?|send|share|download|deadline|payment|fee|tuition|holiday|eid|break|vacation|registration|scholarship|when|dates?|photos?|images?|pictures?|pics?|folders?|uploads?|tasks?|cse|ct|dsa|eee|oop|math|law|chem|lab)\b|খাতা|প্রশ্ন|নোট|রুটিন|পরীক্ষা|রেজাল্ট|ক্লাস|সিলেবাস|ফাইল|পাঠাও|পাঠান|দাও|কবে|তারিখ|ছুটি/i;
+// words from the real file and folder names (and the admin note titles): a question that uses one of them, even with ONE typo ("calander" for "calendar"), starts Notes mode
+var BASEV = ["academic", "calendar", "schedule", "routine", "results", "exam", "syllabus", "semester", "holiday", "registration", "question", "suggestion", "lecture", "recording", "assignment", "download", "notes"];
+var VC = { t: 0, a: BASEV };
+function vocab() {
+  if (Date.now() - VC.t < 60000) return VC.a;
+  var seen = {}, out = [];
+  function add(x) { words(x).forEach(function (w) { if (w.length >= 5 && !seen[w]) { seen[w] = 1; out.push(w); } }); }
+  BASEV.forEach(function (w) { seen[w] = 1; out.push(w); });
+  CAT.ctx.forEach(function (f) { add(leaf(f.p || f.t)); });
+  var L = window.__lib; if (L && L.on && L.files) L.files().forEach(function (f) { add(f.n); add(f.d); });
+  tabs().forEach(function (x) { add(noteTitle(x.t)); });
+  VC.a = out; VC.t = Date.now(); return out;
+}
+function lev1(a, b) {   // true when the two words differ by at most one letter
+  if (a === b) return true; var la = a.length, lb = b.length; if (Math.abs(la - lb) > 1) return false;
+  var i = 0, j = 0, d = 0;
+  while (i < la && j < lb) { if (a.charAt(i) === b.charAt(j)) { i++; j++; continue; } if (++d > 1) return false; if (la > lb) i++; else if (lb > la) j++; else { i++; j++; } }
+  return d + (la - i) + (lb - j) <= 1;
+}
+function relevant(q) {   // only file / exam / date words (or a word from a real file name) start Notes mode: chat, coding and general questions never do (no list, no waiting)
+  var t = String(q || "").trim(); if (!t) return false;
+  if (wantsMore(t) || TRIG.test(t)) return true;
+  try { var oc = window.__notesOpen && window.__notesOpen(); if (oc && oc.viewer && !/^(hi+|hello+|hey+|thanks?|thank you|ok(ay)?|bye)\b[\s!?.]*$/i.test(t)) return true; } catch (e) {}   // a PDF is open in the viewer: the student is studying it, so any real question may be about it
+  var vs = vocab(), ws = words(t);
+  for (var i = 0; i < ws.length; i++) { var w = ws[i]; if (w.length < 5) continue; for (var j = 0; j < vs.length; j++) if (lev1(w, vs[j])) return true; }
+  return false;
+}
+// "SEND: F3, F7 p10" -> the items to show as buttons (any file, also videos; at most max). An optional "p10" after an id = open the viewer at that page
+function parseSend(s, cat, max) {
+  var m = /(?:^|\n)\s*SEND\s*:?\s*([^\n]*)/i.exec(String(s || "")); if (!m) return [];
+  var out = [], re = /F(\d+)(?:\s*(?:p|page|:)\s*(\d{1,4}))?/gi, g;
+  while ((g = re.exec(m[1]))) {
+    var r = "F" + g[1], it = cat.items.filter(function (x) { return x.r === r; })[0];
+    if (it && it.k !== "t" && !out.some(function (o) { return o.r === r; }) && out.length < max) out.push(g[2] ? Object.assign({}, it, { pg: +g[2] }) : it);
+  }
+  return out;
+}
+
+// fetch what the AI asked for -> { files:[{mime,data}], texts:[{n,text}], names:[...], skipped:[...] }
+async function get(items) {
+  var out = { files: [], texts: [], names: [], skipped: [] }, total = 0;
+  for (var i = 0; i < items.length; i++) {
+    var x = items[i];
+    try {
+      if (x.k === "t") { out.texts.push({ n: x.n, text: x.text }); out.names.push(x.n); continue; }
+      if (x.rd === false) { out.skipped.push(x.n); continue; }   // videos etc. can only be sent
+      var o;
+      if (x.k === "c") {
+        var t = (await (await fetch(URL_ + "?dfile=" + encodeURIComponent(x.id))).text()).trim();
+        if (!t || t.length < 60 || t.charAt(0) === "{") throw new Error("denied");
+        o = { mime: x.m, data: t };
+      } else {
+        if (!window.__nvBytes) throw new Error("notes not ready");
+        o = await window.__nvBytes(x.p);
+        if (o && o.data && typeof o.data !== "string" && o.data.data) o = { mime: o.mime, data: o.data.data };
+      }
+      var d = o && typeof o.data === "string" ? o.data.replace(/^data:[^,]*,/, "") : "";
+      if (!d) throw new Error("empty");
+      var mb = d.length * 0.75 / 1048576;
+      if (total + mb > FILE_MB) { out.skipped.push(x.n); continue; }
+      total += mb; out.files.push({ mime: o.mime || "application/pdf", data: d }); out.names.push(x.n);
+    } catch (e) { out.skipped.push(x.n); }
+  }
+  return out;
+}
+
+// ---------- admin: write the notes the AI always knows ----------
+function css() {
+  if (document.getElementById("aicCss")) return;
+  var s = document.createElement("style"); s.id = "aicCss";
+  s.textContent = ".aic-ov{position:fixed;inset:0;z-index:100050;background:rgba(10,5,20,.62);display:flex;align-items:center;justify-content:center;padding:10px}" +
+    ".aic-bx{background:#2b1e38;color:#fff;border:2px solid #ffb6d9;border-radius:18px;width:min(980px,100%);height:min(900px,94vh);display:flex;flex-direction:column;font:14px/1.4 system-ui,sans-serif;box-shadow:0 12px 40px rgba(0,0,0,.5)}" +
+    ".aic-h{padding:14px 16px 4px;font-weight:700;font-size:16px}.aic-s{padding:0 16px 8px;opacity:.75;font-size:12.5px}" +
+    ".aic-l{padding:4px 12px;overflow:auto;flex:1}.aic-r{background:rgba(255,255,255,.06);border-radius:12px;padding:8px;margin:6px 0;display:flex;flex-direction:column;gap:6px;position:relative}" +
+    ".aic-r input,.aic-r textarea{background:#1d1328;color:#fff;border:1px solid #6b4d82;border-radius:8px;padding:7px 9px;font:inherit;width:100%;box-sizing:border-box}.aic-r textarea{min-height:170px;resize:vertical;line-height:1.45}" +
+    ".aic-d{font-size:12.5px;opacity:.9;display:flex;gap:8px;align-items:center;flex-wrap:wrap}.aic-d small{opacity:.7}.aic-d input{width:auto;padding:3px 6px}.aic-x{position:absolute;top:6px;right:6px;background:none;border:0;color:#ffb6d9;font-size:16px;cursor:pointer}.aic-r input{padding-right:30px}" +
+    ".aic-f{display:flex;gap:8px;padding:10px 12px 12px;align-items:center;flex-wrap:wrap}.aic-f button{border:0;border-radius:12px;padding:8px 14px;font:inherit;font-weight:600;cursor:pointer;background:#4a3560;color:#fff}" +
+    ".aic-f .ok{background:#ffb6d9;color:#2b1e38}.aic-f span{flex:1;font-size:12.5px;opacity:.85;min-width:120px}";
+  document.head.appendChild(s);
+}
+function edit() {
+  if (!isAdmin() || document.getElementById("aicOv")) return;
+  css();
+  var o = document.createElement("div"); o.id = "aicOv"; o.className = "aic-ov";
+  o.innerHTML = '<div class="aic-bx"><div class="aic-h">📝 AI notes</div><div class="aic-s">Short facts the AI always knows (dates, rules, what a file contains). The title is optional. For a temporary one, like a CT next week, set \u201CForget this note after\u201D to the day it is over, and write real dates in the text. Every visitor can read these notes and they are sent to Gemini: nothing private here.</div><div class="aic-l"></div><div class="aic-f"><button type="button" data-k="add">+ Add note</button><span></span><button type="button" data-k="x">Cancel</button><button type="button" class="ok" data-k="ok">Save</button></div></div>';
+  document.body.appendChild(o);
+  var list = o.querySelector(".aic-l"), msg = o.querySelector(".aic-f span");
+  function row(t, b, id, until) {
+    var d = document.createElement("div"); d.className = "aic-r"; d.setAttribute("data-id", id || "");
+    var i = document.createElement("input"); i.maxLength = 46; i.placeholder = "Title (optional, e.g. Result date)"; i.value = t || "";
+    var a = document.createElement("textarea"); a.maxLength = 4000; a.rows = 8; a.placeholder = "Write the fact here. Example: EEE CT is on 22 Dec, syllabus chapters 3-5. (Set the date above to 22 Dec and the AI forgets it after that day.)"; a.value = b || "";
+    var x = document.createElement("button"); x.type = "button"; x.className = "aic-x"; x.textContent = "✕"; x.title = "Delete this note";
+    x.onclick = function () { d.remove(); };
+    var dl = document.createElement("label"); dl.className = "aic-d"; dl.appendChild(document.createTextNode("Forget this note after: "));
+    var du = document.createElement("input"); du.type = "date"; du.value = until || ""; dl.appendChild(du); var dh = document.createElement("small"); dh.textContent = "(leave empty to keep it forever)"; dl.appendChild(dh);
+    d.appendChild(i); d.appendChild(dl); d.appendChild(a); d.appendChild(x); list.appendChild(d); return d;
+  }
+  function say(t) { msg.textContent = t; }
+  say("Loading…");
+  refresh(true).then(function () { tabs().forEach(function (x) { row(noteTitle(x.t), x.b, x.id, noteUntil(x.t)); }); if (!tabs().length) row("", "", ""); say(""); });
+  o.addEventListener("click", function (e) {
+    var k = e.target.getAttribute && e.target.getAttribute("data-k");
+    if (e.target === o || k === "x") { o.remove(); return; }
+    if (k === "add") { row("", "", "").querySelector("input").focus(); return; }
+    if (k !== "ok") return;
+    var out = [], n = 0, len = 0;
+    [].forEach.call(list.querySelectorAll(".aic-r"), function (d) {
+      var t = d.querySelector("input").value.trim(), b = d.querySelector("textarea").value.trim(), du = d.querySelector("input[type=date]").value; if (!t && !b) return;
+      if (du) t = "\u2039" + du + "\u203A" + (t ? " " + t : "");
+      if (out.length >= 12) { n++; return; }
+      len += t.length + b.length; out.push({ id: d.getAttribute("data-id") || ("n" + Date.now().toString(36) + out.length), t: t, b: b });
+    });
+    if (n) { say("At most 12 notes (the rest was not saved)."); return; }
+    if (len > 40000) { say("Too much text (limit about 40,000 characters)."); return; }
+    say("Saving…");
+    fetch(URL_, { method: "POST", body: JSON.stringify({ action: "libtext", pin: pin(), id: KEY, tabs: out }) }).then(function (r) { return r.json(); }).then(function (r) {
+      if (!r || !r.ok) throw new Error(r && r.error === "pin" ? "The admin PIN was not accepted." : r && r.error === "action" ? "code.gs is not updated yet." : r && r.error === "off" ? "The file manager is off in code.gs." : (r && r.error) || "Could not save.");
+      CAT.tx[KEY] = out; CAT.t = Date.now(); say("Saved ✓"); setTimeout(function () { o.remove(); }, 700);
+    }).catch(function (er) { say("⚠️ " + (er && er.message || "error")); });
+  });
+}
+
+window.__aiCtx = { relevant: relevant, catalog: catalog, get: get, parseRefs: parseRefs, parseSend: parseSend, wantsMore: wantsMore, reloadAll: reloadAll, isAdmin: isAdmin, edit: edit, refresh: refresh };
+setTimeout(function () { refresh(); }, 2500);   // warm up, so the first question does not wait
+})();

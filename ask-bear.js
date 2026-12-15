@@ -33,7 +33,7 @@ function dayLabel(t) {
 
 // ---------- profile + the choices of this visit ----------
 // S lives only until the page is refreshed, so "who is asking" and "save or not" are asked again after a refresh. The remembered ID itself lives in localStorage.
-var S = { setup: false, guest: false, save: null, sound: ls("askSound") === "1", shot: ls("askShot") === "1", tip: false };
+var S = { setup: false, guest: false, save: null, sound: ls("askSound") === "1", shot: ls("askShot") === "1", ctx: ls("askCtx") !== "0", tip: false };
 if (/iPad|iPhone|iPod/.test(navigator.userAgent)) document.documentElement.classList.add("ios");   // iPhones zoom into small text boxes, so those keep a bigger font
 function rememberedId() { var v = ls("askId") || ""; return /^\d{8}$/.test(v) ? v : ""; }
 function getId() { return S.guest ? "" : rememberedId(); }
@@ -145,20 +145,20 @@ async function pagePicture() {
     return cv.toDataURL("image/jpeg", .65).split(",")[1];
   } catch (e) { return ""; }
 }
-function captureShot() {   // null when the 🖥️ toggle is off (nothing about the page is sent). On: the visible text (instant) + a small JPEG of the page (promise); in the PDF viewer the picture is instant because the pages are pictures
-  if (!S.shot) return null;
+function captureShot(q) {   // null when the 🖥️ toggle is off (nothing about the page is sent). On: the visible text (instant) + a small JPEG of the page (promise); in the PDF viewer the picture is instant because the pages are pictures
   var inViewer = false; try { var c = window.__notesOpen && window.__notesOpen(); inViewer = !!(c && c.viewer); } catch (e) {}
+  if (!S.shot && !(S.ctx && inViewer && VIEWQ.test(String(q || "")))) return null;   // the PDF viewer is open and the student says "this question / explain this": the page picture goes along without the toggle
   return { text: inViewer ? "" : visibleText(), img: pagePicture() };
 }
 
 // ---------- Gemini: the SAME kind of request the bear's messages and quiz already use (one user turn; the text comes from the transcript) ----------
 var SYS = "You are Teddy, a friendly teddy bear assistant on a student's notes website (2nd-year CSE class). Answer short and friendly, as plain text (no tables or headings), and end with an emoji. LANGUAGE RULE: reply in the language of the student's LAST message. If that message is English, reply in English, even if earlier messages or the website use Bangla. Use Bangla (or Banglish) only when the last message is written in Bangla or Banglish. Never switch language on your own. If an image or page contains a table, calendar or schedule, read it carefully row by row and quote the exact dates or values you find; only say you cannot find something after checking it properly, and never invent a date. Today is " + new Date().toDateString() + ".";
-function buildPrompt(hist, text, note, img, pageText, mine) {
-  var t = SYS;
+function buildPrompt(hist, text, note, img, pageText, mine, extra) {
+  var t = SYS + (extra ? "\n" + extra : "");
   if (mine) t += "\nThe student attached " + (mine > 1 ? mine + " files (photos or PDF documents; the first " + mine + " attachments)." : "a file (a photo or a PDF document; the first attachment).") + " Read them carefully and quote exact values.";
   if (img || pageText) t += "\nThe student's screen right now" + (img ? (mine ? " (screenshot = the last image)" : " (screenshot attached)") : "") + (pageText ? ", visible text:\n<<<\n" + pageText + "\n>>>" : ":") + "\nUse it only if the question is about it.";
   if (note) t += "\n(Open on their side: " + note + ")";
-  if (hist.length) t += "\n\n" + hist.map(function (m) { return (m.role === "user" ? "Student: " : "Teddy: ") + String(m.text).slice(0, 1000); }).join("\n");
+  if (hist.length) t += "\n\n" + hist.map(function (m) { return (m.role === "user" ? "Student: " : "Teddy: ") + String(m.text).replace(FTOK, "(file buttons shown: $3)").slice(0, 1000); }).join("\n");
   return t + "\n\nStudent: " + text + "\nTeddy:";
 }
 function geminiOnce(g, key, prompt, shotP, voice, onText) {
@@ -196,8 +196,8 @@ function geminiOnce(g, key, prompt, shotP, voice, onText) {
 var BM = [
   { id: "gemini-4-hydrogen",     n: "Gemini 4 Hydrogen",     rpd: 20,  q: 5, au: "#ffc83d", tip: "Smartest of the list" },
   { id: "gemini-3.8-flash",      n: "Gemini 3.8 Flash",      rpd: 20,  q: 4, au: "#a46bff", tip: "Strong and quick" },
-  { id: "gemini-3.5-flash-lite", n: "Gemini 3.5 Flash-Lite", rpd: 500, q: 3, au: "#3da5ff", tip: "Fast, lots of uses" },
-  { id: "gemini-3.1-flash-lite", n: "Gemini 3.1 Flash-Lite", rpd: 500, q: 2, au: "#27c9b0", tip: "Older, lots of uses" }
+  { id: "gemini-3.5-flash-lite", n: "Gemini 3.5 Flash-Lite", rpd: 500, nmax: 400, cmax: 300, q: 3, au: "#3da5ff", tip: "Fast, lots of uses" },
+  { id: "gemini-3.1-flash-lite", n: "Gemini 3.1 Flash-Lite", rpd: 500, nmax: 400, cmax: 300, q: 2, au: "#27c9b0", tip: "Older, lots of uses" }
 ];
 var BM_LIVE = { id: "live", n: "Bear Live", rpd: 0, q: 3, au: "#5ccf6e", tip: "Voice model, no daily limit", live: true };
 var AUTO_STOP = 0.5;   // "Auto" stops choosing a model once half of its day is used
@@ -224,7 +224,7 @@ function qUse(id, limited) {   // one more request used (or: Google said this mo
 }
 function used(m) { return QS.d === pacDay() ? (QS.n[m.id] || 0) : 0; }
 function gone(m) { return !!QOFF[m.id] || (QS.d === pacDay() && !!QS.x[m.id]) || (m.rpd && used(m) >= m.rpd); }
-function usable(m) { return !gone(m) && !(QWAIT[m.id] > Date.now()) && used(m) < m.rpd * AUTO_STOP; }   // what "Auto" may pick
+function usable(m) { return !gone(m) && !(QWAIT[m.id] > Date.now()) && used(m) < (m.nmax || m.rpd * AUTO_STOP); }   // what "Auto" may pick
 function canPick(m) { return !gone(m) && !(QWAIT[m.id] > Date.now()); }                                  // what a person may pick by hand
 function autoList() { return BM.filter(usable); }
 function candidates() {
@@ -271,6 +271,7 @@ async function geminiRest(m, key, prompt, imgs, onText) {
   var parts = [{ text: prompt }]; (imgs || []).forEach(function (im) { var d = imgB64(im); if (d) parts.push({ inlineData: { mimeType: (im && im.mime) || "image/jpeg", data: d } }); });
   if ((imgs || []).length && parts.length === 1) throw new Error("the picture data was empty (the file did not load), so nothing was sent to Gemini");   // never ask the model about a picture it does not get
   var ctl = new AbortController(), to = setTimeout(function () { ctl.abort(); }, 60000), stream = !!onText && typeof TextDecoder !== "undefined";
+  var slow = false, ft = stream ? setTimeout(function () { slow = true; ctl.abort(); }, 25000) : null;   // no first word within 25 s: this model is overloaded, the next one tries
   try {
     var r = await fetch("https://generativelanguage.googleapis.com/v1beta/models/" + encodeURIComponent(m.rid || m.id) + (stream ? ":streamGenerateContent?alt=sse&key=" : ":generateContent?key=") + encodeURIComponent(key), { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ contents: [{ role: "user", parts: parts }] }), signal: ctl.signal });
     function textOf(j) { var c = j && j.candidates && j.candidates[0], ps = c && c.content && c.content.parts || []; return ps.filter(function (p) { return p.text && !p.thought; }).map(function (p) { return p.text; }).join(""); }
@@ -279,12 +280,12 @@ async function geminiRest(m, key, prompt, imgs, onText) {
     if (stream && r.body && r.body.getReader) {   // words show up while Google is still writing
       var rd = r.body.getReader(), dec = new TextDecoder(), buf = "";
       for (;;) {
-        var x = await rd.read(); if (x.done) break; buf += dec.decode(x.value, { stream: true }); var ln;
+        var x = await rd.read(); if (ft) { clearTimeout(ft); ft = null; } if (x.done) break; buf += dec.decode(x.value, { stream: true }); var ln;
         while ((ln = buf.indexOf("\n")) >= 0) { var line = buf.slice(0, ln).trim(); buf = buf.slice(ln + 1); if (line.indexOf("data:") !== 0) continue; try { tx += textOf(JSON.parse(line.slice(5))); onText(tx); } catch (e2) {} }
       }
     } else tx = textOf(await r.json().catch(function () { return {}; }));
     if (!tx.trim()) throw new Error("empty answer"); return tx.trim();
-  } finally { clearTimeout(to); }
+  } catch (e) { if (slow) throw new Error("no answer within 25 s"); throw e; } finally { clearTimeout(to); if (ft) clearTimeout(ft); }
 }
 function noteFail(m, e) {
   QERR[m.id] = String((e && e.message) || "error").replace(/\s+/g, " ").slice(0, 70);
@@ -301,6 +302,7 @@ function stars(n) { return "★★★★★".slice(0, n) + "☆☆☆☆☆".sli
 function autoNow() { return autoList()[0] || BM_LIVE; }
 function mdName() { var sel = ls("askModel") || "auto", m = BM.filter(function (x) { return x.id === sel; })[0]; if (sel === "live") return "Bear Live"; if (m && canPick(m)) return m.n; return "Auto"; }
 function paintMd() {
+  try { paintCtx(); } catch (e) {}
   var sel = ls("askModel") || "auto", m = BM.filter(function (x) { return x.id === sel; })[0], cur = (sel === "live") ? BM_LIVE : (m && canPick(m)) ? m : autoNow();
   var b2 = $("abMd"); if (b2) { b2.style.setProperty("--au", cur.au); b2.innerHTML = "<i></i>" + (sel === "auto" || (m && !canPick(m)) ? "Auto · " : "") + esc(cur.n) + " <span>" + (cur.rpd ? leftOf(cur) + " left" : "∞") + "</span> ▾"; }
   var b = $("akMd"); if (!b) return;
@@ -373,6 +375,161 @@ window.__bear = {
     catch (e2) { throw new Error(firstErr ? (String(firstErr.message || firstErr) + " | live: " + String(e2.message || e2)).slice(0, 220) : e2); }
   }
 };
+/* ---------- Notes mode (ai-context.js): the AI may read website files by itself and SEND files as buttons.
+   Round 1 = the normal model: it answers, or asks "NEED_FILES: F3, F7" (to read), or adds "SEND: F3" (to show a file as a button, nothing is read).
+   Rounds with files = the many-use Flash-Lite models (their own daily cap, cmax). At most 3 rounds; the last one is told it cannot ask any more.
+   "search more" from the student starts a fresh try on other files. Greetings / thanks / roleplay skip all of this. ---------- */
+var CTX_LAST = [];   // the files looked at in the last notes-mode answer (so "search more" picks other ones)
+var FTOK = /\u27E6file\|([a-z])\|([\w~-]{3,120})\|([^\u27E7|]{0,100})(?:\|(\d{1,4}))?\u27E7/g;   // a sent file inside a saved message: ⟦file|kind|id|name|page⟧ (n = Notes, p = photo, v = video / send only, c = AiContext; the page is optional)
+var VIEWQ = /\b(this|here|above|below|these|current|page|question|figure|diagram|table|explain|solve|answer|meaning|translate)\b|এই|এটা|এটি|এখানে|ব্যাখ্যা|সমাধান/i;   // in the PDF viewer a question like this means: look at the page I am on
+function nvNorm(x) { return String(x || "").toLowerCase().replace(/\s+/g, " ").trim(); }
+function ctxLocal() { var o; try { o = JSON.parse(ls("askCtxQ") || "{}"); } catch (e) { o = {}; } if (o.d !== pacDay() || !o.n) o = { d: pacDay(), n: {} }; return o; }
+function ctxUsed(m) { return Math.max((QS.d === pacDay() && QS.n["ctx-" + m.id]) || 0, ctxLocal().n[m.id] || 0); }
+function ctxCount(m) { var l = ctxLocal(); l.n[m.id] = (l.n[m.id] || 0) + 1; ls("askCtxQ", JSON.stringify(l)); qUse("ctx-" + m.id, false); }   // "ctx-..." passes the name check of Code-chat.gs, so the count is shared by everyone
+function ctxModels() { return BM.filter(function (m) { return m.cmax && canPick(m) && ctxUsed(m) < m.cmax; }); }
+function ctxExtra(cat, st) {
+  var t = "NOTES MODE. This website has class files (list below) and notes written by the admin.\n" +
+    "You can do three different things:\n" +
+    "A) Just answer: greetings, chat, roleplay, general knowledge, ordinary coding or maths help. Then do not mention files or this mode.\n" +
+    "B) READ files to answer: reply with ONLY one line, NEED_FILES: F3, F7 (1-2 ids). Use it only when the answer needs facts that only this website's documents have (dates, exam schedule, results, routine, fees, rules). Never read files just to improve a general, explanation or coding answer: answer those yourself.\n" +
+    "C) SEND files to the student: when they want a file, question paper, notes, photo, calendar or class video, answer in one or two short sentences and put a last line SEND: F3, F7 (up to 4 ids). The website shows them as buttons. You do not have to read a file to send it, and files marked {send only} (videos) can only be sent. You cannot send anything any other way: never say you sent or attached something unless you used SEND. If you point to a page, write it as p<number> after the id (SEND: F3 p10) and the button opens the viewer at that page.\n" +
+    "Choosing:\n" +
+    "- Ids come ONLY from the list. Never invent one. The admin notes are true: use them.\n" +
+    "- If the student names no semester, use the CURRENT semester (the admin notes say which; if they do not, the highest semester number). If the file exists only in an older semester, send that one and say which semester it is from. If the student names a semester (2.1, 1.2 ...), use that one.\n" +
+    "- File names mix subject, topic and date (for example \"dsa khata before mid\", \"dsa khata 12-3-26\"): choose the best match, or the newest date when several are alike.\n" +
+    "- If the question does not say which exam or event, take the nearest upcoming one (or the one that just ended) from today's date, say in a few words which one you assumed, and mention another one if it matters.\n" +
+    "- Dates and values must come from a file or an admin note you were given, never from memory. If you do not have them, say so. When you use a file or an admin note for a fact, say so in a few words (\"according to the academic calendar\", \"the admin's note says\").\n" +
+    "- When you take something from a PDF, give its PAGE number, and when you point to a question or passage, quote its first lines exactly instead of only describing it (the student must be able to recognise it).\n" +
+    "- Only say a file, photo or video exists if it is in the list (types are shown as {photo}, {video}; names without a tag are documents). If what the student wants is not in the list, say it is not there. Never write text like [sent file: ...] yourself: only the SEND line sends files.";
+  if (st.open.length) t += "\nThe student has " + st.open.join(" or ") + " open in the PDF viewer right now (the page is in the note above, and a picture of the page on screen may be attached). This is only a hint: if the question is about that file (\"this\", \"the question\", \"any X in it?\"), use it: answer from the picture if it is enough, otherwise reply NEED_FILES: " + st.open[0] + ". If the question is about something else, ignore it: you can still read or send ANY file from the list, whatever is open.";
+  if (st.noFiles) t += "\nNo file is available for this answer. Answer with what you know and the notes below, and say honestly if you are not sure.";
+  else if (!st.sent.length) {
+    if (st.more) t += "\nThe student asked you to look further. Already checked: " + (CTX_LAST.join(", ") || "nothing") + ". Ask for OTHER files now with NEED_FILES (or SEND other ones), unless nothing else on the list is relevant (then answer).";
+  } else {
+    if (st.files.length) t += "\nThe files you asked for are attached (in this order: " + st.names.join(" | ") + "; a screenshot, if there is one, is the LAST image). Read them carefully, row by row for tables and calendars, and answer from them with the exact dates or values.";
+    else t += "\nThe notes you asked for are given below. Answer from them.";
+    if (st.final) t += "\nYou cannot ask for more files now: answer with what you have. If it is not enough, say honestly what is missing and that the student can say \u201csearch more\u201d so you look again.";
+    else t += "\nIf something important is still missing you may ask ONCE more: reply with ONLY NEED_FILES: and 1-2 ids that were not sent yet. Do it only if really needed.";
+  }
+  if (st.texts.length) t += "\nNote texts you asked for:\n" + st.texts.map(function (x) { return "[" + x.n + "]\n" + x.text; }).join("\n\n");
+  if (cat.inline) t += "\nAdmin notes (true):\n" + cat.inline;
+  if (!st.final && !st.noFiles && cat.lines) t += "\nFiles (grouped by folder; id name):\n" + cat.lines;
+  return t;
+}
+function ctxClean(s) {   // the control lines are never shown
+  return String(s || "").replace(/\[sent file:[^\]]*\]|\(file buttons shown:[^)]*\)/gi, "").replace(/(^|\n)[ \t]*(SEND|NEED_FILES)[ \t]*:[^\n]*/gi, "").replace(/(^|\n)[ \t]*(S|SE|SEN|SEND)[ \t]*$/i, "").replace(/^\s+|\s+$/g, "");
+}
+async function ctxFlow(hist, text, note, shotP, pageText, ui, key, cands, onText) {
+  var A = window.__aiCtx;
+  if (!S.ctx || !A || (ui && ui.length) || !cands.length) return null;   // off, not loaded, or the student attached files himself
+  if (!A.relevant(text)) return null;                                      // greeting / thanks / roleplay: the normal way, no extra work at all
+  var T0 = Date.now(), tr = [];
+  function lap(n) { tr.push(n + " " + (Date.now() - T0) + "ms"); }
+  function done() { try { console.log("[Ask AI notes] " + tr.join(" | ")); } catch (e) {} }
+  var cat; try { cat = await A.catalog(text); } catch (e) { return null; }
+  lap("list"); if (!cat || (!cat.items.length && !cat.inline)) { done(); return null; }
+  var shotImgs = await imgList([], shotP), more = A.wantsMore(text), MAXR = 3, round = 0, res = null, forceSend = [];
+  var st = { files: [], names: [], texts: [], sent: [], final: false, noFiles: false, more: false, open: [] };
+  try { var oc = window.__notesOpen && window.__notesOpen(); if (oc && oc.viewer && oc.label) { var lb = nvNorm(oc.label); st.open = cat.items.filter(function (x) { return x.k === "n" && nvNorm(x.n) === lb; }).slice(0, 3).map(function (x) { return x.r; }); } } catch (e) {}   // the PDF open in the viewer, found in the list by its title
+  function guard(tx) {   // "NEED_FILES: ..." / "SEND: ..." are not words for the student
+    var s = String(tx || "").replace(/^\s+/, ""); if (!s || !onText) return;
+    if (s.length < 10 && "NEED_FILES".indexOf(s.toUpperCase()) === 0) return;
+    if (/^NEED_FILES/i.test(s)) { onText("\uD83D\uDCC2 Looking in the notes\u2026"); return; }
+    var c = ctxClean(s); if (c) onText(c);
+  }
+  async function call(list, withCtx) {
+    var prompt = buildPrompt(hist, text, note, shotImgs.length > 0, pageText, 0, ctxExtra(cat, st)), imgs = st.noFiles ? shotImgs : st.files.concat(shotImgs);
+    for (var i = 0; i < list.length; i++) {
+      try {
+        var r = await geminiRest(list[i], key, prompt, imgs, guard);
+        qUse(list[i].id, false); if (withCtx) ctxCount(list[i]); lastUsed = list[i]; paintMd(); lap("ask " + list[i].id); return { t: r, m: list[i] };
+      } catch (e) { noteFail(list[i], e); lap("failed " + list[i].id); }
+    }
+    return null;
+  }
+  while (round < MAXR) {
+    round++; st.final = round === MAXR; st.more = more && round === 1;
+    var list = round === 1 ? cands : (st.noFiles ? candidates() : ctxModels());
+    if (round > 1 && !st.noFiles && !list.length) { st.noFiles = true; st.final = true; list = candidates(); }   // the many-use models are used up: answer without the files
+    res = await call(list, round > 1 && !st.noFiles);
+    if (!res && round > 1 && !st.noFiles) { st.noFiles = true; st.final = true; round = MAXR; res = await call(candidates(), false); }
+    if (!res) { done(); return null; }   // nothing worked: the normal way (below) tries again
+    if (!/NEED_FILES/i.test(res.t)) break;
+    if (st.final) { res.t = "I could not find that in the files I can see \uD83E\uDD72 Say \u201csearch more\u201d and I will look again \uD83D\uDD0E"; break; }
+    var ask = A.parseRefs(res.t, cat, st.sent, Math.min(2, 4 - st.sent.length));
+    var ro = ask.filter(function (x) { return x.rd !== false; });
+    ask.forEach(function (x) { if (x.rd === false) forceSend.push(x); });   // a video cannot be read, only sent
+    if (!ro.length) { if (forceSend.length) { res.t = "Here you go \uD83D\uDCCE"; break; } st.noFiles = !st.sent.length; round = MAXR - 1; continue; }   // wrong ids: one last try
+    if (!ctxModels().length) { st.noFiles = true; round = MAXR - 1; continue; }   // the many-use models are used up: do not even download the files
+    var g = await A.get(ro); lap("files");
+    ro.forEach(function (it) { st.sent.push(it.r); });
+    st.files = st.files.concat(g.files); st.names = st.names.concat(g.names); st.texts = st.texts.concat(g.texts);
+    if (!g.files.length && !g.texts.length) { st.noFiles = true; round = MAXR - 1; }   // none could be read: the last round answers without them
+  }
+  var sends = A.parseSend(res.t, cat, 4); forceSend.forEach(function (x) { if (sends.indexOf(x) < 0 && sends.length < 4) sends.push(x); });
+  var body = ctxClean(res.t) || (sends.length ? "Here you go \uD83D\uDCCE" : "");
+  var src = st.noFiles ? [] : cat.items.filter(function (x) { return x.k !== "t" && st.sent.indexOf(x.r) >= 0 && !sends.some(function (o) { return o.r === x.r; }); });   // the files the answer came from: shown as buttons too, so the student can check
+  var pgm = /(?:\bpage|\bp\.|পৃষ্ঠা|পেজ)\s*(\d{1,4})/i.exec(body);   // "page 10" in the answer: the source button opens the viewer there
+  if (src.length === 1 && pgm) src[0] = Object.assign({}, src[0], { pg: +pgm[1] });
+  var cards = sends.concat(src).slice(0, 6).map(function (x) { return "\u27E6file|" + (x.k === "c" ? "c" : x.kd === "video" ? "v" : x.kd === "photo" ? "p" : "n") + "|" + String(x.id).replace(/[^\w~-]/g, "") + "|" + String(x.n).replace(/[|\u27E6\u27E7\n]/g, " ").slice(0, 80) + (x.pg && x.k !== "c" ? "|" + x.pg : "") + "\u27E7"; }).join("");
+  var out = (cards ? cards + "\n" : "") + body;
+  if (src.length) out += "\n\n\uD83D\uDCC2 Source (tap to check) \uD83D\uDC47";
+  CTX_LAST = st.sent.concat(sends.map(function (x) { return x.r; }));
+  if (onText) try { onText(out); } catch (e) {}
+  if (S.sound) speakTTS(body);
+  lap("done"); done();
+  return out;
+}
+/* side view: a docked chat window used to float over the PDF viewer (a full-screen layer that ignores the page padding), hiding the right side of the pages.
+   Now the viewer shrinks to the free area: [PDF] | Chat | Ask AI on a wide screen, or PDF on top / chat below when the window is docked at the bottom. */
+function viewerEl() { return document.querySelector(".nv"); }
+function fitViewer() {
+  var nv = viewerEl(); if (!nv || !G) return;
+  var open = !nv.classList.contains("hidden"), m = winVisible() ? G.m : "float", v = vp(), l = 0, r = 0, b = 0;
+  if (open && !document.fullscreenElement) {
+    if (v.w >= 700 && m === "right") r = rectFor("right").w + 10 + (window.kChatDockW || 0);
+    else if (v.w >= 700 && m === "left") l = rectFor("left").w + 10;
+    else if (m === "bottom") b = rectFor("bottom").h + 8;
+  }
+  nv.style.left = l ? l + "px" : ""; nv.style.right = r ? r + "px" : ""; nv.style.bottom = b ? b + "px" : "";
+}
+function nvJump(name, pg) {   // after the viewer has opened this file, scroll to the page (the pages are .nvp blocks in #nvI)
+  var t0 = Date.now(), want = nvNorm(name);
+  (function tick() {
+    var t = document.getElementById("nvT"), ps = document.querySelectorAll("#nvI .nvp"), cur = nvNorm(t && t.textContent);
+    if (t && (cur === want || cur.indexOf(want) >= 0) && ps.length >= pg && ps[pg - 1].getBoundingClientRect().height > 20) { try { ps[pg - 1].scrollIntoView({ block: "start" }); } catch (e) {} return; }
+    if (Date.now() - t0 < 9000) setTimeout(tick, 250);
+  })();
+}
+/* the sent files, drawn under the answer as buttons (fmt0 = the original formatter) */
+function fmt(s) {
+  s = String(s == null ? "" : s); var cards = [];
+  s = s.replace(FTOK, function (m, k, id, n, pg) { cards.push({ k: k, id: id, n: n, pg: pg }); return ""; });
+  var h = fmt0(s.replace(/^\s+/, ""));
+  if (cards.length) h += '<div class="ak-files">' + cards.map(function (c) { return '<button type="button" class="ak-file" data-k="' + esc(c.k) + '" data-id="' + esc(c.id) + '" data-n="' + esc(c.n) + '" data-p="' + esc(c.pg || "") + '">' + (c.k === "v" ? "\uD83C\uDFAC" : c.k === "p" ? "\uD83D\uDDBC\uFE0F" : c.k === "c" ? "\uD83D\uDCC5" : "\uD83D\uDCC4") + " " + esc(c.n) + " <b>Open" + (c.pg ? " p." + esc(c.pg) : "") + "</b></button>"; }).join("") + "</div>";
+  return h;
+}
+(function () {
+  var st = document.createElement("style");
+  st.textContent = ".ak-files{display:flex;flex-wrap:wrap;gap:6px;margin-top:8px}.ak-file{border:2px solid #ffb6d9;background:rgba(255,182,217,.2);color:inherit;border-radius:14px;padding:6px 10px;font:inherit;font-weight:600;font-size:13px;cursor:pointer;text-align:left;max-width:100%}.ak-file b{margin-left:6px;color:#e0559b;font-size:12px}#askBar button.ak-file,#askWin button.ak-file{display:inline-flex;align-items:center;gap:4px;width:auto;height:auto;min-height:0;flex:none;padding:6px 10px;border:2px solid #ffb6d9;border-radius:14px;background:rgba(255,182,217,.2);color:inherit;font-size:13px;font-weight:600;line-height:1.3;text-align:left;white-space:normal;max-width:100%}";
+  st.textContent += ".ak-cb{align-self:stretch;box-sizing:border-box;display:flex;flex-wrap:wrap;align-items:center;gap:8px;padding:5px 12px;font-size:12.5px;color:var(--text,#333)}.ak-cb .ak-cl{cursor:pointer;font-weight:700;white-space:nowrap}.ak-cb .ak-cs{flex:1}" +
+    "#askBar .ak-cb{padding:4px 10px;background:var(--panel,#fff);border:1px solid var(--line);border-radius:16px;box-shadow:0 0 0 1px var(--au,#ff7ab8),0 3px 10px var(--shadow,rgba(60,30,90,.25))}" +
+    ".ak-cb .ak-cx{display:none;flex-basis:100%;white-space:normal;font-size:12px;line-height:1.4;color:var(--muted,#666);padding:2px 2px 3px}.ak-cb.open .ak-cx{display:block}" +
+    "#askBar button.ak-ci,#askWin button.ak-ci{flex:none;display:inline-flex;align-items:center;justify-content:center;width:18px;height:18px;min-height:0;padding:0;border:1px solid var(--muted,#999);border-radius:50%;background:transparent;color:var(--muted,#777);font:italic 700 11px/1 Georgia,serif;cursor:pointer;box-shadow:none;transform:none}" +
+    "#askBar button.ak-sw,#askWin button.ak-sw{flex:none;position:relative;display:block;width:34px;height:19px;min-height:0;padding:0;border:0;border-radius:999px;background:var(--line,#ccc);cursor:pointer;box-shadow:none;transform:none}.ak-sw i{position:absolute;top:2px;left:2px;width:15px;height:15px;border-radius:50%;background:#fff;box-shadow:0 1px 2px rgba(0,0,0,.35);transition:left .15s}#askBar button.ak-sw.on,#askWin button.ak-sw.on{background:var(--accent,#ff7ab8)}.ak-sw.on i{left:17px}" +
+    "#askBar button.ak-ce,#askWin button.ak-ce,#askBar button.ak-cr,#askWin button.ak-cr{flex:none;display:inline-block;width:auto;height:auto;min-height:0;padding:2px 8px;border:1px solid var(--line,#ddd);border-radius:9px;background:transparent;color:var(--text,#333);font-size:11.5px;box-shadow:none;transform:none;cursor:pointer}";
+  document.head.appendChild(st);
+  var seenNv = null;
+  new MutationObserver(function () { var nv = viewerEl(); if (nv && nv !== seenNv) { seenNv = nv; new MutationObserver(function () { try { fitViewer(); } catch (e) {} }).observe(nv, { attributes: true, attributeFilter: ["class"] }); } try { fitViewer(); } catch (e) {} }).observe(document.body, { childList: true });
+  setInterval(function () { var nv = viewerEl(); if (nv && !nv.classList.contains("hidden")) { try { fitViewer(); } catch (e) {} } }, 1200);   // the docked group chat may change the free width
+  document.addEventListener("click", function (e) {
+    var b = e.target.closest && e.target.closest(".ak-file"); if (!b) return;
+    e.preventDefault(); var id = b.getAttribute("data-id"), k = b.getAttribute("data-k");
+    if (k === "c") window.open("https://drive.google.com/file/d/" + encodeURIComponent(id) + "/view", "_blank");
+    else if (window.__lib && window.__lib.goTo) { try { if (G && vp().w >= 900 && (!G.m || G.m === "float") && winVisible()) setMode("right"); } catch (er) {} window.__lib.goTo(id); var pg = parseInt(b.getAttribute("data-p"), 10); if (pg) nvJump(b.getAttribute("data-n"), pg); }
+  });
+})();
+
 async function gemini(hist, text, note, shot, onText) {
   var shotP = shot && shot.img, pageText = shot ? shot.text : "", ui = (shot && shot.imgs) || [], mine = ui.length;
   if (window.__askMock) { var mr = await window.__askMock(hist, text, note, shot); if (S.sound) speakTTS(mr); return mr; }   // (test hook)
@@ -384,6 +541,8 @@ async function gemini(hist, text, note, shot, onText) {
   await resolveModels(key);
   var cands = candidates(), cErr = null;
   if (cands.length) {
+    try { var cx = await ctxFlow(hist, text, note, shotP, pageText, ui, key, cands, onText); if (cx) return cx; } catch (e) {}   // Notes mode (the AI may look in the website files); null = the normal way
+    cands = candidates();
     var imgs0 = await imgList(ui, shotP);
     for (var ci = 0; ci < cands.length; ci++) {
       try {
@@ -663,7 +822,7 @@ function ckTextHTML(s) {   // normal text: **bold**, `inline code`, line breaks
     return esc(p).replace(/\*\*([^*\n]+)\*\*/g, "<b>$1</b>").replace(/\n/g, "<br>");
   }).join("");
 }
-function fmt(s) {
+function fmt0(s) {
   var segs = ckSegs(String(s == null ? "" : s)), out = "";
   segs.forEach(function (sg, i) {
     if (sg.k === "code") { out += ckCodeHTML(sg.t); return; }
@@ -729,6 +888,7 @@ function reserve() {   // docked windows push the page aside only as much as the
   if (m === "bottom") pb = rectFor("bottom").h + 8;
   document.body.style.paddingRight = pr ? (pr / Z) + "px" : ""; document.body.style.paddingLeft = pl ? (pl / Z) + "px" : ""; document.body.style.paddingBottom = pb ? (pb / Z) + "px" : ""; narrowLayout((v.w - pl - pr) / Z);
   window.kRightW = v.w >= 900 && rw ? rw + 4 : 0; try { shiftCorner(window.kRightW / Z); } catch (e) {}
+  try { fitViewer(); } catch (e) {}
   try { window.dispatchEvent(new Event("kdock")); } catch (e) {}   // tells the docked Chat to re-place itself
 }
 var cornerEls = null, cornerPx = 0;
@@ -883,7 +1043,7 @@ function buildBar() {
   t.addEventListener("keydown", function (e) { if (enterSends(e)) { e.preventDefault(); barSend(); } });
   t.addEventListener("input", function () { autosize(t, 110); placeBar(); });
   $("abGo").onclick = barSend; $("abX").onclick = closeBar; $("abAx").onclick = function () { $("abAns").classList.add("hidden"); placeBar(); };
-  $("abSnd").onclick = function () { setSound(!S.sound); }; $("abShot").onclick = function () { setShot(!S.shot); }; $("abCv").onclick = function () { openWindow({}); }; $("abMd").onclick = openBarMd; $("abMd").onkeydown = function (e) { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); openBarMd(); } }; wirePk("abIn", "abMic", "abPic", "abPh");
+  $("abSnd").onclick = function () { setSound(!S.sound); }; $("abShot").onclick = function () { setShot(!S.shot); }; mkCtx("abShot", "abCtx"); $("abCv").onclick = function () { openWindow({}); }; $("abMd").onclick = openBarMd; $("abMd").onkeydown = function (e) { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); openBarMd(); } }; wirePk("abIn", "abMic", "abPic", "abPh");
   document.addEventListener("keydown", function (e) { if (e.key === "Escape" && barOpen) closeBar(); });
   document.addEventListener("fullscreenchange", function () { if (bar && bar.parentNode !== host()) host().appendChild(bar); });
   if (window.visualViewport) { window.visualViewport.addEventListener("resize", placeBar); window.visualViewport.addEventListener("scroll", placeBar); }
@@ -1033,6 +1193,35 @@ function wirePk(inId, micId, picId, phId) {
 function barSend() { var t = $("abIn"), text = (t.value || "").trim(); if ((!text && !photo.length) || pending || !S.setup) return; t.value = ""; t.style.height = "auto"; sendText(text); }
 function setSound(v) { S.sound = v; ls("askSound", v ? "1" : "0"); if (v) audioUnlock(); else stopVoice(); paintSound(); }
 function setShot(v) { S.shot = v; ls("askShot", v ? "1" : "0"); paintShot(); }
+function setCtx(v) { S.ctx = v; ls("askCtx", v ? "1" : "0"); paintCtx(); var tt = $(barOpen ? "abIn" : "akIn"); if (tt) note2(tt, v ? "\uD83D\uDCDA Check Files on" : "\uD83D\uDCDA Check Files off"); }
+function paintCtx() {
+  ["abCtx", "akCtx"].forEach(function (id) {
+    var bar = $(id); if (!bar) return;
+    var sw = bar.querySelector(".ak-sw"), ed = bar.querySelector(".ak-ce"), rf = bar.querySelector(".ak-cr");
+    if (sw) { sw.classList.toggle("on", !!S.ctx); sw.setAttribute("aria-checked", S.ctx ? "true" : "false"); }
+    var adm = !!(window.__aiCtx && window.__aiCtx.isAdmin());   // the two small buttons are only for the admin
+    if (ed) ed.style.display = adm ? "" : "none";
+    if (rf) rf.style.display = adm ? "" : "none";
+  });
+}
+function mkCtx(sid, id) {   // one slim row under the buttons: [switch] Check Files (i)  ...  (admin: AI notes)
+  var bub = sid === "abShot", anchor = bub ? $("abMd") : $("akF"); if (!anchor || $(id) || !window.__aiCtx) return;
+  var d = document.createElement("div"); d.id = id; d.className = "ak-cb";
+  d.innerHTML = '<button type="button" class="ak-sw" role="switch" aria-checked="true" title="Check Files on / off"><i></i></button><span class="ak-cl">Check Files</span><button type="button" class="ak-ci" title="What is this?" aria-label="What is Check Files?">i</button><span class="ak-cs"></span><button type="button" class="ak-cr" title="Refresh the AI\'s file list now (admin)">\uD83D\uDD04</button><button type="button" class="ak-ce" title="Short facts the AI always knows (admin only)">\u270F\uFE0F AI notes</button><div class="ak-cx"></div>';
+  d.querySelector(".ak-cx").textContent = "When this is on, the AI looks for files on this website (academic calendar, class notes, question papers) to answer you, and can send them to you as buttons. Turn it off for a normal chat.";
+  d.querySelector(".ak-sw").onclick = function () { setCtx(!S.ctx); };
+  d.querySelector(".ak-cl").onclick = function () { setCtx(!S.ctx); };
+  d.querySelector(".ak-ci").onclick = function () { d.classList.toggle("open"); try { if (barOpen) placeBar(); } catch (e) {} };
+  var rb = d.querySelector(".ak-cr");
+  rb.onclick = function () {
+    if (!window.__aiCtx || rb.disabled) return; rb.disabled = true; rb.textContent = "\u23F3";
+    window.__aiCtx.reloadAll().then(function (r) { rb.textContent = "\u2713 " + r.c + " docs"; rb.title = r.c + " files in AiContext, " + r.n + " files in Notes"; }, function () { rb.textContent = "\u26A0\uFE0F"; })
+      .then(function () { setTimeout(function () { rb.textContent = "\uD83D\uDD04"; rb.disabled = false; }, 2800); });
+  };
+  d.querySelector(".ak-ce").onclick = function () { if (window.__aiCtx) window.__aiCtx.edit(); };
+  if (bub) anchor.parentNode.insertBefore(d, anchor); else anchor.parentNode.insertBefore(d, anchor.nextSibling);
+  paintCtx();
+}
 function paintShot() { ["abShot", "akShot"].forEach(function (id) { var b = $(id); if (!b) return; b.classList.toggle("on", S.shot); b.style.opacity = S.shot ? "" : ".6"; b.title = S.shot ? "I can see your screen with every question (tap to stop)" : "Screenshot is off (tap to let me see the page you are on)"; }); }
 function paintSound() { paintShot(); ["abSnd", "akSnd"].forEach(function (id) { var b = $(id); if (!b) return; b.textContent = S.sound ? "🔊" : "🔇"; b.classList.toggle("on", S.sound); b.title = S.sound ? "Voice is on (tap to turn it off)" : "Voice is off (tap to turn it on)"; }); }
 
@@ -1056,7 +1245,7 @@ function build() {
   $("akPf").onclick = function () { showProfile(win.querySelector(".ak-in"), "ab"); };
   $("akNew").onclick = function () { if (!S.setup) return; if (view === "hist" || conv.msgs.length) { newConv(); setView("chat"); render(true); paintStat(); try { $("akIn").focus({ preventScroll: true }); } catch (e) {} } };
   $("akHist").onclick = function () { if (view === "hist") backToChat(); else showHist(); };
-  $("akCl").onclick = deleteCurrent; $("akSend").onclick = send; $("akSnd").onclick = function () { setSound(!S.sound); }; $("akShot").onclick = function () { setShot(!S.shot); };
+  $("akCl").onclick = deleteCurrent; $("akSend").onclick = send; $("akSnd").onclick = function () { setSound(!S.sound); }; $("akShot").onclick = function () { setShot(!S.shot); }; mkCtx("akShot", "akCtx");
   var inp = $("akIn"); wirePk("akIn", "akMic", "akPic", "akPh");
   inp.addEventListener("keydown", function (e) { if (enterSends(e)) { e.preventDefault(); send(); } });
   inp.addEventListener("input", function () { autosize(inp, 110); });

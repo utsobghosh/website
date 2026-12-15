@@ -101,15 +101,20 @@ function shared(id){var o={};((R&&R.multi)||[]).forEach(function(m){if(m.ids.ind
  return k.length?'<div style="margin-top:4px">🔀 Also used on a device that logged in as: '+k.map(function(x){return esc(x)+(nameOf(x)?" ("+esc(nameOf(x))+")":"")}).join(", ")+"</div>":""}
 function fmtT(s){s=Math.round(s||0);if(s<60)return s+" s";var m=Math.floor(s/60);return m<60?m+" min":Math.floor(m/60)+" h "+("0"+m%60).slice(-2)+" min"}
 function hm(ts){try{return new Date(ts).toLocaleTimeString("en-US",{hour:"numeric",minute:"2-digit",timeZone:"Asia/Dhaka"})}catch(e){return""}}
+var DK={phone:["📱","Phone"],tablet:["🗒","Tablet"],laptop:["💻","Laptop"]};
+function kindTxt(d){return d.ty?(DK[d.ty]||DK.laptop).join(" ")+" \u00b7 "+esc(d.os)+" \u00b7 "+esc(d.br):""}
+function devLine(d){var ago=Math.max(0,Math.round((LIVE.now-d.last)/60000));
+ return(kindTxt(d)||"\u2754 Unknown device ("+esc(String(d.dev).slice(0,4))+")")+" \u2014 <b>"+fmtT(d.secs)+"</b> \u00b7 "+(d.active?"🟢 now":ago<1?"just now":ago<60?ago+" min ago":Math.floor(ago/60)+" h ago")+(d.top?" \u00b7 mostly "+esc(d.top):"")}
+function devRows(o,k){return OPENW["d:"+k]&&o.dl&&o.dl.length?'<tr><td colspan="6" style="padding:2px 8px 10px 28px;font-size:13px">'+o.dl.map(devLine).join("<br>")+"</td></tr>":""}
 function renderLive(){
  if(!LIVE)return;var y0=hold(),now=LIVE.now,a=[];
- (LIVE.people||[]).forEach(function(p){a.push({where:p.where,id:p.id,secs:p.secs,first:p.first,last:p.last,active:p.active,inapp:p.inapp,devs:p.devs,act:p.act})});
- (LIVE.guests||[]).forEach(function(g){a.push({where:g.where,id:"",dev:g.dev,secs:g.secs,first:g.first,last:g.last,active:g.active,inapp:g.inapp,devs:1,act:g.active?1:0})});
+ (LIVE.people||[]).forEach(function(p){a.push({where:p.where,id:p.id,secs:p.secs,first:p.first,last:p.last,active:p.active,inapp:p.inapp,devs:p.devs,act:p.act,dl:p.dl})});
+ (LIVE.guests||[]).forEach(function(g){a.push({where:g.where,id:"",dev:g.dev,secs:g.secs,first:g.first,last:g.last,active:g.active,inapp:g.inapp,devs:1,act:g.active?1:0,ty:g.ty,os:g.os,br:g.br})});
  a.sort(function(x,y){return(y.active-x.active)||(y.secs-x.secs)});
  var n=a.filter(function(o){return o.active}).length;
  $("vLiveN").textContent=LIVEBACK?"· "+a.length+" used the site yesterday":"· "+n+" active now · "+a.length+" used the site today";
  $("vLive").innerHTML=a.map(function(o){var ago=Math.max(0,Math.round((now-o.last)/60000));
-  var k=o.id||"g:"+o.dev;return"<tr><td>"+(o.active?"🟢 now":"⚪ "+(ago<1?"just now":ago<60?ago+" min ago":Math.floor(ago/60)+" h ago"))+"</td><td>"+(o.id?esc(o.id):"👤 Guest")+"</td><td>"+(o.id?esc(nameOf(o.id)):"device "+esc(String(o.dev).slice(0,4)))+"</td><td><b>"+fmtT(o.secs)+"</b></td><td>"+hm(o.first)+"</td><td>"+(o.devs>1?"💻 "+o.devs+" devices"+(o.act>1?" · "+o.act+" on now":"")+" ":"")+(o.inapp?"📲 in-app ":"")+((o.where||[]).length?'<button type="button" class="s vWb" data-k="'+esc(k)+'" style="margin:0;padding:1px 9px;font-size:12px">'+(OPENW[k]?"▾":"▸")+' 📍 Where</button>':"")+"</td></tr>"+(OPENW[k]&&(o.where||[]).length?'<tr><td colspan="6" style="padding:2px 8px 10px 28px;font-size:13px">'+o.where.map(function(x){return esc(x[0])+" — <b>"+fmtT(x[1])+"</b>"}).join("<br>")+"</td></tr>":"")}).join("");
+  var k=o.id||"g:"+o.dev;return"<tr><td>"+(o.active?"🟢 now":"⚪ "+(ago<1?"just now":ago<60?ago+" min ago":Math.floor(ago/60)+" h ago"))+"</td><td>"+(o.id?esc(o.id):"👤 Guest")+"</td><td>"+(o.id?esc(nameOf(o.id)):"device "+esc(String(o.dev).slice(0,4))+(o.ty?" \u00b7 "+kindTxt(o):""))+"</td><td><b>"+fmtT(o.secs)+"</b></td><td>"+hm(o.first)+"</td><td>"+(o.devs>1?'<button type="button" class="s vWb" data-k="d:'+esc(k)+'" style="margin:0 6px 0 0;padding:1px 9px;font-size:12px">'+(OPENW["d:"+k]?"\u25be":"\u25b8")+" 💻 "+o.devs+" devices"+(o.act>1?" \xb7 "+o.act+" on now":"")+"</button>":"")+(o.inapp?"📲 in-app ":"")+((o.where||[]).length?'<button type="button" class="s vWb" data-k="'+esc(k)+'" style="margin:0;padding:1px 9px;font-size:12px">'+(OPENW[k]?"▾":"▸")+' 📍 Where</button>':"")+"</td></tr>"+devRows(o,k)+(OPENW[k]&&(o.where||[]).length?'<tr><td colspan="6" style="padding:2px 8px 10px 28px;font-size:13px">'+o.where.map(function(x){return esc(x[0])+" — <b>"+fmtT(x[1])+"</b>"}).join("<br>")+"</td></tr>":"")}).join("");
  $("vLiveNone").textContent=a.length?"":"Nobody has been seen yet today.";
  window.scrollTo(0,y0)}
 async function loadLive(){var pin=ss("pin");if(!pin)return;try{var r=await (await fetch(SCRIPT_URL+"?"+new URLSearchParams({live:1,pin:pin,day:LIVEBACK}))).json();if(r&&r.ok){LIVE=r;renderLive()}}catch(e){}}
