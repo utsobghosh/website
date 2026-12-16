@@ -147,12 +147,12 @@ async function pagePicture() {
 }
 function captureShot(q) {   // null when the 🖥️ toggle is off (nothing about the page is sent). On: the visible text (instant) + a small JPEG of the page (promise); in the PDF viewer the picture is instant because the pages are pictures
   var inViewer = false; try { var c = window.__notesOpen && window.__notesOpen(); inViewer = !!(c && c.viewer); } catch (e) {}
-  if (!S.shot && !(S.ctx && inViewer && VIEWQ.test(String(q || "")))) return null;   // the PDF viewer is open and the student says "this question / explain this": the page picture goes along without the toggle
+  if (!S.shot && !(S.ctx && inViewer && window.__aiCtx && window.__aiCtx.relevant(q))) return null;   // the PDF viewer is open and the student says "this question / explain this": the page picture goes along without the toggle
   return { text: inViewer ? "" : visibleText(), img: pagePicture() };
 }
 
 // ---------- Gemini: the SAME kind of request the bear's messages and quiz already use (one user turn; the text comes from the transcript) ----------
-var SYS = "You are Teddy, a friendly teddy bear assistant on a student's notes website (2nd-year CSE class). Answer short and friendly, as plain text (no tables or headings), and end with an emoji. LANGUAGE RULE: reply in the language of the student's LAST message. If that message is English, reply in English, even if earlier messages or the website use Bangla. Use Bangla (or Banglish) only when the last message is written in Bangla or Banglish. Never switch language on your own. If an image or page contains a table, calendar or schedule, read it carefully row by row and quote the exact dates or values you find; only say you cannot find something after checking it properly, and never invent a date. Today is " + new Date().toDateString() + ".";
+var SYS = "You are Teddy, a friendly teddy bear assistant on a student's notes website (2nd-year CSE class). Be warm and natural, write plain text (no tables or headings) and end with an emoji. Use as much length as the question deserves: a few words for a simple one, a full explanation when the student wants to learn. You cannot attach or send files yourself unless a NOTES MODE section below tells you how, so never claim to send anything otherwise. If an image or page contains a table, calendar or schedule, read it carefully row by row and quote the exact dates or values you find; only say you cannot find something after checking it properly, and never invent a date. Today is " + new Date().toDateString() + ".";
 function buildPrompt(hist, text, note, img, pageText, mine, extra) {
   var t = SYS + (extra ? "\n" + extra : "");
   if (mine) t += "\nThe student attached " + (mine > 1 ? mine + " files (photos or PDF documents; the first " + mine + " attachments)." : "a file (a photo or a PDF document; the first attachment).") + " Read them carefully and quote exact values.";
@@ -358,6 +358,10 @@ window.__bear = {
     o = o || {}; var g = (window.__gem && window.__gem()) || {}, key = g.k; if (!key && g.u) key = (await (await fetch(g.u)).text()).trim(); if (!key) throw new Error("no Gemini key");
     await qLoad(); await resolveModels(key);
     var sel = o.model || "auto", m = BM.filter(function (x) { return x.id === sel; })[0], list = [];
+    if (o.notes && o.q && window.__aiCtx && window.__aiCtx.relevant(o.qText || "")) {   // Check Files is on: the AI may read and send the website's files (even @bear uses the normal models then, the live one cannot read files)
+      var cl = []; if (m && canPick(m)) cl.push(m); BM.forEach(function (x) { if (cl.indexOf(x) < 0 && usable(x)) cl.push(x); });
+      if (cl.length) { var nres = await ctxCore({ text: o.qText || "", imgs: o.images || [], key: key, cands: cl, mk: function (extra) { return (o.pre || "") + "\n\n" + extra + "\n\n" + o.q; } }); if (nres) return { text: nres, model: (lastUsed && lastUsed.n) || "Gemini" }; }
+    }
     if (sel !== "live" || (o.images || []).length) { if (m && canPick(m)) list.push(m);   // a file is attached: the live (voice) model cannot read pictures well, so even @bear uses the normal Gemini models first
       BM.forEach(function (x) { if (list.indexOf(x) < 0 && usable(x)) list.push(x); }); }
     var firstErr = null, errs = [];
@@ -381,34 +385,31 @@ window.__bear = {
    "search more" from the student starts a fresh try on other files. Greetings / thanks / roleplay skip all of this. ---------- */
 var CTX_LAST = [];   // the files looked at in the last notes-mode answer (so "search more" picks other ones)
 var FTOK = /\u27E6file\|([a-z])\|([\w~-]{3,120})\|([^\u27E7|]{0,100})(?:\|(\d{1,4}))?\u27E7/g;   // a sent file inside a saved message: ⟦file|kind|id|name|page⟧ (n = Notes, p = photo, v = video / send only, c = AiContext; the page is optional)
-var VIEWQ = /\b(this|here|above|below|these|current|page|question|figure|diagram|table|explain|solve|answer|meaning|translate)\b|এই|এটা|এটি|এখানে|ব্যাখ্যা|সমাধান/i;   // in the PDF viewer a question like this means: look at the page I am on
 function nvNorm(x) { return String(x || "").toLowerCase().replace(/\s+/g, " ").trim(); }
 function ctxLocal() { var o; try { o = JSON.parse(ls("askCtxQ") || "{}"); } catch (e) { o = {}; } if (o.d !== pacDay() || !o.n) o = { d: pacDay(), n: {} }; return o; }
 function ctxUsed(m) { return Math.max((QS.d === pacDay() && QS.n["ctx-" + m.id]) || 0, ctxLocal().n[m.id] || 0); }
 function ctxCount(m) { var l = ctxLocal(); l.n[m.id] = (l.n[m.id] || 0) + 1; ls("askCtxQ", JSON.stringify(l)); qUse("ctx-" + m.id, false); }   // "ctx-..." passes the name check of Code-chat.gs, so the count is shared by everyone
 function ctxModels() { return BM.filter(function (m) { return m.cmax && canPick(m) && ctxUsed(m) < m.cmax; }); }
 function ctxExtra(cat, st) {
-  var t = "NOTES MODE. This website has class files (list below) and notes written by the admin.\n" +
-    "You can do three different things:\n" +
-    "A) Just answer: greetings, chat, roleplay, general knowledge, ordinary coding or maths help. Then do not mention files or this mode.\n" +
-    "B) READ files to answer: reply with ONLY one line, NEED_FILES: F3, F7 (1-2 ids). Use it only when the answer needs facts that only this website's documents have (dates, exam schedule, results, routine, fees, rules). Never read files just to improve a general, explanation or coding answer: answer those yourself.\n" +
-    "C) SEND files to the student: when they want a file, question paper, notes, photo, calendar or class video, answer in one or two short sentences and put a last line SEND: F3, F7 (up to 4 ids). The website shows them as buttons. You do not have to read a file to send it, and files marked {send only} (videos) can only be sent. You cannot send anything any other way: never say you sent or attached something unless you used SEND. If you point to a page, write it as p<number> after the id (SEND: F3 p10) and the button opens the viewer at that page.\n" +
-    "Choosing:\n" +
-    "- Ids come ONLY from the list. Never invent one. The admin notes are true: use them.\n" +
-    "- If the student names no semester, use the CURRENT semester (the admin notes say which; if they do not, the highest semester number). If the file exists only in an older semester, send that one and say which semester it is from. If the student names a semester (2.1, 1.2 ...), use that one.\n" +
-    "- File names mix subject, topic and date (for example \"dsa khata before mid\", \"dsa khata 12-3-26\"): choose the best match, or the newest date when several are alike.\n" +
-    "- If the question does not say which exam or event, take the nearest upcoming one (or the one that just ended) from today's date, say in a few words which one you assumed, and mention another one if it matters.\n" +
-    "- Dates and values must come from a file or an admin note you were given, never from memory. If you do not have them, say so. When you use a file or an admin note for a fact, say so in a few words (\"according to the academic calendar\", \"the admin's note says\").\n" +
-    "- When you take something from a PDF, give its PAGE number, and when you point to a question or passage, quote its first lines exactly instead of only describing it (the student must be able to recognise it).\n" +
-    "- Only say a file, photo or video exists if it is in the list (types are shown as {photo}, {video}; names without a tag are documents). If what the student wants is not in the list, say it is not there. Never write text like [sent file: ...] yourself: only the SEND line sends files.";
-  if (st.open.length) t += "\nThe student has " + st.open.join(" or ") + " open in the PDF viewer right now (the page is in the note above, and a picture of the page on screen may be attached). This is only a hint: if the question is about that file (\"this\", \"the question\", \"any X in it?\"), use it: answer from the picture if it is enough, otherwise reply NEED_FILES: " + st.open[0] + ". If the question is about something else, ignore it: you can still read or send ANY file from the list, whatever is open.";
+  var t = "NOTES MODE. This website has class files (list below) and notes the admin wrote. The student cannot see the list: you decide how to use it, whatever the topic or language of the question. If the question has nothing to do with the website, just answer normally and do not mention this mode.\n" +
+    "Control lines go alone on their own line (the student never sees them):\n" +
+    (st.final ? "" : "- NEED_FILES: F3, F7  reads those files (1-2) before you answer. Use your judgement: read whenever it would make your answer more correct, complete or helpful, for example for facts only this website has (dates, schedules, fees, results, rules), to check that a file really is the one the student wants before you send it, or when the student asks you to look into, research or use the class files. When you use it, write only that line.\n") +
+    "- SEND: F3, F7 p10  shows files to the student as buttons (up to 4; p10 opens page 10). Use it when the student wants a file, photo or class video, and also whenever your answer relies on a file, so the student can check it themselves. It is the only way to send anything: never say you sent or attached something without it.\n" +
+    "Good practice:\n" +
+    "- Ids come only from the list; never invent one. Tags: {photo}, {video}; files marked {send only} cannot be read. Only say a file exists if it is in the list.\n" +
+    "- Dates, numbers and rules come from a file or admin note you really have in this turn, never from memory. " + (st.final ? "" : "If it is not here yet, read the file first. ") + "If the file does not have it, say so honestly.\n" +
+    "- Answer what was asked first (if the student only asks whether you can read or do something, say yes and offer). When you are unsure which file is meant, pick the most likely one and say which you chose, or ask.\n" +
+    "- Use the CURRENT semester unless the student names another (the admin notes say which; otherwise the highest semester number); say which semester an older file is from. File names mix subject, topic and date: pick the best match, or the newest date when several are alike.\n" +
+    "- If the question does not say which exam or event, take the nearest upcoming one (or the one that just ended) from today's date, and say which one you assumed.\n" +
+    "- When you take something from a PDF or picture, give the page number if there is one, and quote the first lines of the question or passage exactly instead of only describing it.";
+  if (st.open.length) t += "\nThe student has " + st.open.join(" or ") + " open in the PDF viewer right now (the page is in the note above, and a picture of the page on screen may be attached). It is only a hint: use it if the question is about that file, otherwise ignore it; you can still read or send ANY file from the list, whatever is open.";
   if (st.noFiles) t += "\nNo file is available for this answer. Answer with what you know and the notes below, and say honestly if you are not sure.";
   else if (!st.sent.length) {
-    if (st.more) t += "\nThe student asked you to look further. Already checked: " + (CTX_LAST.join(", ") || "nothing") + ". Ask for OTHER files now with NEED_FILES (or SEND other ones), unless nothing else on the list is relevant (then answer).";
+    if (CTX_LAST.length) t += "\nFiles used for your previous answer: " + CTX_LAST.join(", ") + ". If the student wants you to look further or says it was the wrong file, check other ones.";
   } else {
-    if (st.files.length) t += "\nThe files you asked for are attached (in this order: " + st.names.join(" | ") + "; a screenshot, if there is one, is the LAST image). Read them carefully, row by row for tables and calendars, and answer from them with the exact dates or values.";
+    if (st.files.length) t += "\nThe files you asked for are attached (in this order: " + st.names.join(" | ") + "; the student\'s own attachment (a screenshot or a replied-to file), if there is one, comes LAST). Read them carefully, row by row for tables and calendars, and answer from them with the exact dates or values.";
     else t += "\nThe notes you asked for are given below. Answer from them.";
-    if (st.final) t += "\nYou cannot ask for more files now: answer with what you have. If it is not enough, say honestly what is missing and that the student can say \u201csearch more\u201d so you look again.";
+    if (st.final) t += "\nThis is your last step, so reply to the student now in your own words. Give what you found. If something is missing or this looks like the wrong file, say that and offer to look further.";
     else t += "\nIf something important is still missing you may ask ONCE more: reply with ONLY NEED_FILES: and 1-2 ids that were not sent yet. Do it only if really needed.";
   }
   if (st.texts.length) t += "\nNote texts you asked for:\n" + st.texts.map(function (x) { return "[" + x.n + "]\n" + x.text; }).join("\n\n");
@@ -419,16 +420,21 @@ function ctxExtra(cat, st) {
 function ctxClean(s) {   // the control lines are never shown
   return String(s || "").replace(/\[sent file:[^\]]*\]|\(file buttons shown:[^)]*\)/gi, "").replace(/(^|\n)[ \t]*(SEND|NEED_FILES)[ \t]*:[^\n]*/gi, "").replace(/(^|\n)[ \t]*(S|SE|SEN|SEND)[ \t]*$/i, "").replace(/^\s+|\s+$/g, "");
 }
-async function ctxFlow(hist, text, note, shotP, pageText, ui, key, cands, onText) {
+async function ctxFlow(hist, text, note, shotP, pageText, ui, key, cands, onText) {   // the Ask AI window
   var A = window.__aiCtx;
   if (!S.ctx || !A || (ui && ui.length) || !cands.length) return null;   // off, not loaded, or the student attached files himself
-  if (!A.relevant(text)) return null;                                      // greeting / thanks / roleplay: the normal way, no extra work at all
+  if (!A.relevant(text)) return null;                                      // greeting / thanks: the normal way, no extra work at all
+  var shotImgs = await imgList([], shotP);
+  return ctxCore({ text: text, imgs: shotImgs, key: key, cands: cands, onText: onText, mk: function (extra) { return buildPrompt(hist, text, note, shotImgs.length > 0, pageText, 0, extra); } });
+}
+async function ctxCore(c) {   // Notes mode for any caller (the window and the group chat): c.text = the question, c.imgs = the student's own pictures, c.mk(extra) = the whole prompt
+  var A = window.__aiCtx, text = c.text, key = c.key, cands = c.cands, onText = c.onText, shotImgs = c.imgs || [];
   var T0 = Date.now(), tr = [];
   function lap(n) { tr.push(n + " " + (Date.now() - T0) + "ms"); }
   function done() { try { console.log("[Ask AI notes] " + tr.join(" | ")); } catch (e) {} }
   var cat; try { cat = await A.catalog(text); } catch (e) { return null; }
   lap("list"); if (!cat || (!cat.items.length && !cat.inline)) { done(); return null; }
-  var shotImgs = await imgList([], shotP), more = A.wantsMore(text), MAXR = 3, round = 0, res = null, forceSend = [];
+  var MAXR = 3, round = 0, res = null, forceSend = [], retried = false;
   var st = { files: [], names: [], texts: [], sent: [], final: false, noFiles: false, more: false, open: [] };
   try { var oc = window.__notesOpen && window.__notesOpen(); if (oc && oc.viewer && oc.label) { var lb = nvNorm(oc.label); st.open = cat.items.filter(function (x) { return x.k === "n" && nvNorm(x.n) === lb; }).slice(0, 3).map(function (x) { return x.r; }); } } catch (e) {}   // the PDF open in the viewer, found in the list by its title
   function guard(tx) {   // "NEED_FILES: ..." / "SEND: ..." are not words for the student
@@ -438,7 +444,7 @@ async function ctxFlow(hist, text, note, shotP, pageText, ui, key, cands, onText
     var c = ctxClean(s); if (c) onText(c);
   }
   async function call(list, withCtx) {
-    var prompt = buildPrompt(hist, text, note, shotImgs.length > 0, pageText, 0, ctxExtra(cat, st)), imgs = st.noFiles ? shotImgs : st.files.concat(shotImgs);
+    var prompt = c.mk(ctxExtra(cat, st)), imgs = st.noFiles ? shotImgs : st.files.concat(shotImgs);
     for (var i = 0; i < list.length; i++) {
       try {
         var r = await geminiRest(list[i], key, prompt, imgs, guard);
@@ -448,14 +454,18 @@ async function ctxFlow(hist, text, note, shotP, pageText, ui, key, cands, onText
     return null;
   }
   while (round < MAXR) {
-    round++; st.final = round === MAXR; st.more = more && round === 1;
+    round++; st.final = round === MAXR;
     var list = round === 1 ? cands : (st.noFiles ? candidates() : ctxModels());
     if (round > 1 && !st.noFiles && !list.length) { st.noFiles = true; st.final = true; list = candidates(); }   // the many-use models are used up: answer without the files
     res = await call(list, round > 1 && !st.noFiles);
     if (!res && round > 1 && !st.noFiles) { st.noFiles = true; st.final = true; round = MAXR; res = await call(candidates(), false); }
     if (!res) { done(); return null; }   // nothing worked: the normal way (below) tries again
     if (!/NEED_FILES/i.test(res.t)) break;
-    if (st.final) { res.t = "I could not find that in the files I can see \uD83E\uDD72 Say \u201csearch more\u201d and I will look again \uD83D\uDD0E"; break; }
+    if (st.final) {
+      if (ctxClean(res.t) || A.parseSend(res.t, cat, 4).length) break;   // it replied; a stray control line is removed later
+      if (!retried) { retried = true; var again = await call(candidates(), false); if (again && (ctxClean(again.t) || A.parseSend(again.t, cat, 4).length)) { res = again; break; } }
+      done(); return null;   // still nothing to show: the normal way below lets Gemini write the reply
+    }
     var ask = A.parseRefs(res.t, cat, st.sent, Math.min(2, 4 - st.sent.length));
     var ro = ask.filter(function (x) { return x.rd !== false; });
     ask.forEach(function (x) { if (x.rd === false) forceSend.push(x); });   // a video cannot be read, only sent
@@ -471,7 +481,7 @@ async function ctxFlow(hist, text, note, shotP, pageText, ui, key, cands, onText
   var src = st.noFiles ? [] : cat.items.filter(function (x) { return x.k !== "t" && st.sent.indexOf(x.r) >= 0 && !sends.some(function (o) { return o.r === x.r; }); });   // the files the answer came from: shown as buttons too, so the student can check
   var pgm = /(?:\bpage|\bp\.|পৃষ্ঠা|পেজ)\s*(\d{1,4})/i.exec(body);   // "page 10" in the answer: the source button opens the viewer there
   if (src.length === 1 && pgm) src[0] = Object.assign({}, src[0], { pg: +pgm[1] });
-  var cards = sends.concat(src).slice(0, 6).map(function (x) { return "\u27E6file|" + (x.k === "c" ? "c" : x.kd === "video" ? "v" : x.kd === "photo" ? "p" : "n") + "|" + String(x.id).replace(/[^\w~-]/g, "") + "|" + String(x.n).replace(/[|\u27E6\u27E7\n]/g, " ").slice(0, 80) + (x.pg && x.k !== "c" ? "|" + x.pg : "") + "\u27E7"; }).join("");
+  var cards = sends.concat(src).slice(0, 6).map(function (x) { return "\u27E6file|" + (x.k === "c" ? (x.kd === "photo" ? "i" : "c") : x.kd === "video" ? "v" : x.kd === "photo" ? "p" : "n") + "|" + String(x.id).replace(/[^\w~-]/g, "") + "|" + String(x.n).replace(/[|\u27E6\u27E7\n]/g, " ").slice(0, 80) + (x.pg && x.k !== "c" ? "|" + x.pg : "") + "\u27E7"; }).join("");
   var out = (cards ? cards + "\n" : "") + body;
   if (src.length) out += "\n\n\uD83D\uDCC2 Source (tap to check) \uD83D\uDC47";
   CTX_LAST = st.sent.concat(sends.map(function (x) { return x.r; }));
@@ -487,11 +497,25 @@ function fitViewer() {
   var nv = viewerEl(); if (!nv || !G) return;
   var open = !nv.classList.contains("hidden"), m = winVisible() ? G.m : "float", v = vp(), l = 0, r = 0, b = 0;
   if (open && !document.fullscreenElement) {
-    if (v.w >= 700 && m === "right") r = rectFor("right").w + 10 + (window.kChatDockW || 0);
+    var ck = window.kChatDockW || 0;
+    if (v.w >= 700 && (m === "right" || ck)) r = (m === "right" ? rectFor("right").w + 10 : 0) + ck;
     else if (v.w >= 700 && m === "left") l = rectFor("left").w + 10;
     else if (m === "bottom") b = rectFor("bottom").h + 8;
   }
   nv.style.left = l ? l + "px" : ""; nv.style.right = r ? r + "px" : ""; nv.style.bottom = b ? b + "px" : "";
+}
+function openCtxFile(id, name, img) {   // an AiContext file (not in the Notes tree) in the website's own viewer, with the chat helpers of notes.js; Drive's page is only the fallback
+  var drive = "https://drive.google.com/file/d/" + encodeURIComponent(id) + "/view";
+  if (typeof SCRIPT_URL === "undefined" || !(img ? window.__nvImage : window.__nvPdf)) { window.open(drive, "_blank"); return; }
+  var b64 = fetch(SCRIPT_URL + "?dfile=" + encodeURIComponent(id)).then(function (r) { return r.text(); }).then(function (t) { t = String(t || "").trim(); if (t.length < 60 || t.charAt(0) === "{") throw new Error("denied"); return t; });
+  b64.catch(function () { try { window.open(drive, "_blank"); } catch (e) {} });
+  if (img) window.__nvImage(b64.then(function (t) { return "data:image/" + (t.indexOf("iVBOR") === 0 ? "png" : t.indexOf("UklGR") === 0 ? "webp" : t.indexOf("R0lGO") === 0 ? "gif" : "jpeg") + ";base64," + t; }), name);
+  else window.__nvPdf(b64.then(function (t) { var bin = atob(t), u = new Uint8Array(bin.length); for (var i = 0; i < bin.length; i++) u[i] = bin.charCodeAt(i); return u.buffer; }), name);
+}
+function openFileCard(k, id, name, pg) {   // k: n = Notes file, p = photo, v = video, c / i = AiContext PDF / picture
+  try { if (G && vp().w >= 900 && (!G.m || G.m === "float") && winVisible()) setMode("right"); } catch (er) {}   // wide screen: chat and viewer side by side
+  if (k === "c" || k === "i") openCtxFile(id, name || "", k === "i");
+  else if (window.__lib && window.__lib.goTo) { window.__lib.goTo(id); if (pg) nvJump(name, pg); }
 }
 function nvJump(name, pg) {   // after the viewer has opened this file, scroll to the page (the pages are .nvp blocks in #nvI)
   var t0 = Date.now(), want = nvNorm(name);
@@ -506,7 +530,7 @@ function fmt(s) {
   s = String(s == null ? "" : s); var cards = [];
   s = s.replace(FTOK, function (m, k, id, n, pg) { cards.push({ k: k, id: id, n: n, pg: pg }); return ""; });
   var h = fmt0(s.replace(/^\s+/, ""));
-  if (cards.length) h += '<div class="ak-files">' + cards.map(function (c) { return '<button type="button" class="ak-file" data-k="' + esc(c.k) + '" data-id="' + esc(c.id) + '" data-n="' + esc(c.n) + '" data-p="' + esc(c.pg || "") + '">' + (c.k === "v" ? "\uD83C\uDFAC" : c.k === "p" ? "\uD83D\uDDBC\uFE0F" : c.k === "c" ? "\uD83D\uDCC5" : "\uD83D\uDCC4") + " " + esc(c.n) + " <b>Open" + (c.pg ? " p." + esc(c.pg) : "") + "</b></button>"; }).join("") + "</div>";
+  if (cards.length) h += '<div class="ak-files">' + cards.map(function (c) { return '<button type="button" class="ak-file" data-k="' + esc(c.k) + '" data-id="' + esc(c.id) + '" data-n="' + esc(c.n) + '" data-p="' + esc(c.pg || "") + '">' + (c.k === "v" ? "\uD83C\uDFAC" : c.k === "p" ? "\uD83D\uDDBC\uFE0F" : (c.k === "c" || c.k === "i") ? "\uD83D\uDCC5" : "\uD83D\uDCC4") + " " + esc(c.n) + " <b>Open" + (c.pg ? " p." + esc(c.pg) : "") + "</b></button>"; }).join("") + "</div>";
   return h;
 }
 (function () {
@@ -522,11 +546,11 @@ function fmt(s) {
   var seenNv = null;
   new MutationObserver(function () { var nv = viewerEl(); if (nv && nv !== seenNv) { seenNv = nv; new MutationObserver(function () { try { fitViewer(); } catch (e) {} }).observe(nv, { attributes: true, attributeFilter: ["class"] }); } try { fitViewer(); } catch (e) {} }).observe(document.body, { childList: true });
   setInterval(function () { var nv = viewerEl(); if (nv && !nv.classList.contains("hidden")) { try { fitViewer(); } catch (e) {} } }, 1200);   // the docked group chat may change the free width
+  window.__bear.openFile = openFileCard;   // the group chat draws its own buttons and calls this
+  window.__bear.sys = function () { return SYS; };   // the group chat uses the same base prompt
   document.addEventListener("click", function (e) {
     var b = e.target.closest && e.target.closest(".ak-file"); if (!b) return;
-    e.preventDefault(); var id = b.getAttribute("data-id"), k = b.getAttribute("data-k");
-    if (k === "c") window.open("https://drive.google.com/file/d/" + encodeURIComponent(id) + "/view", "_blank");
-    else if (window.__lib && window.__lib.goTo) { try { if (G && vp().w >= 900 && (!G.m || G.m === "float") && winVisible()) setMode("right"); } catch (er) {} window.__lib.goTo(id); var pg = parseInt(b.getAttribute("data-p"), 10); if (pg) nvJump(b.getAttribute("data-n"), pg); }
+    e.preventDefault(); openFileCard(b.getAttribute("data-k"), b.getAttribute("data-id"), b.getAttribute("data-n") || "", parseInt(b.getAttribute("data-p"), 10) || 0);
   });
 })();
 
@@ -578,7 +602,7 @@ var EMO = ["🧸", "✨", "😊", "💜", "🌟", "🍀", "🌸"];
 function tidy(r) {   // every answer ends with an emoji; the very first answer of a visit also gets one tiny tip
   r = String(r).trim();
   if (!/[\u{1F300}-\u{1FAFF}\u2600-\u27BF\u2B50\u2764]\uFE0F?\s*$/u.test(r)) r += " " + EMO[Math.floor(Math.random() * EMO.length)];
-  if (!S.tip && !S.shot) { S.tip = true; r += "\n\n👀 Tip: tap 🖥️ if you want me to see the page you are looking at!"; }
+  if (!S.tip && !S.shot) { S.tip = true; r += "\n\n" + (/[\u0980-\u09FF]/.test(r) ? "👀 টিপ: তুমি যে পেজ দেখছ সেটা আমি দেখতে চাইলে 🖥️ চাপো!" : "👀 Tip: tap 🖥️ if you want me to see the page you are looking at!"); }
   return r;
 }
 
@@ -870,7 +894,7 @@ function unz(e) { if (e) { e.style.transform = ""; e.style.transformOrigin = "";
 function vpRaw() { var v = window.visualViewport; return { w: v ? v.width : innerWidth, h: v ? v.height : innerHeight, x: v ? v.offsetLeft : 0, y: v ? v.offsetTop : 0 }; }
 function vp() { return zoomed() ? { w: VW(), h: VH(), x: 0, y: 0 } : vpRaw(); }   // zoomed: the window is laid out as on an unzoomed screen
 function defGeo() { var v = vp(), w = Math.min(330, v.w - 16), h = Math.min(430, Math.round(v.h * .7)); return { x: v.w - w - 8, y: v.h - h - 8, w: w, h: h }; }
-function loadGeo() { try { G = JSON.parse(ls("askGeo") || "null"); } catch (e) { G = null; } if (!G || !(G.w > 0) || !(G.h > 0)) G = defGeo(); if (!G.m) G.m = vp().w >= 1000 ? "right" : "float"; }   // first time on a wide screen: docked in the empty area on the right
+function loadGeo() { try { G = JSON.parse(ls("askGeo2") || "null"); } catch (e) { G = null; } if (!G || !(G.w > 0) || !(G.h > 0)) G = defGeo(); if (!G.m) G.m = vp().w >= 900 ? "right" : "bottom"; }   // first time on a wide screen: docked in the empty area on the right
 function rectFor(m) {   // where each snap place is; docks start below the corner buttons (profile top-right, themes top-left) so those stay visible
   var v = vp(), g = 8, t = g, W, el, r;
   if (m === "max") return { x: v.x + g, y: v.y + g, w: v.w - 2 * g, h: v.h - 2 * g };
@@ -972,7 +996,7 @@ function applyGeo0() {   // the saved geometry is clamped to what is visible now
   var x = Math.max(v.x + 4, Math.min(G.x, v.x + v.w - w - 4)), y = Math.max(v.y + 4, Math.min(G.y, v.y + v.h - h - 4));
   win.style.left = Math.round(x) + "px"; win.style.top = Math.round(y) + "px"; win.style.width = Math.round(w) + "px"; win.style.height = Math.round(h) + "px"; reserve();
 }
-function saveGeo() { ls("askGeo", JSON.stringify(G)); }
+function saveGeo() { ls("askGeo2", JSON.stringify(G)); }   // askGeo2: everybody starts again with the new default once
 function gesture(el, onStart, onMove, onEnd) {
   el.addEventListener("pointerdown", function (e) {
     if (e.button > 0 || (el.className.indexOf("ak-h") > -1 && e.target.closest && e.target.closest("button"))) return;
@@ -1265,7 +1289,7 @@ function paintHeader() {
   paintStat();
 }
 // bear button / viewer pill -> the compact bar (tap again to close it); profile "Chat history" or the 💬 in the bar -> the full window
-window.__askOpen = function (o) { if (o && o.hist) openWindow(o); else if (barOpen) closeBar(); else openBar(); };
+window.__askOpen = function (o) { if (o && o.hist) openWindow(o); else if (winVisible()) closeAsk(); else openWindow({}); };   // bear button / viewer pill: open the docked window (tap again to close it)
 window.__askFull = function () { openWindow({}); setMode("max"); };   // sidebar menu "AI": the chat window, maximized
 function openWindow(o) {
   build(); if (!conv) newConv(); if (win.parentNode !== host()) host().appendChild(win); closeBar();

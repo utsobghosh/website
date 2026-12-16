@@ -11,6 +11,7 @@ var CHAT_SRC = (document.currentScript && document.currentScript.src) || "";   /
 var K = window.__askCore; if (!K) return;
 var api = K.api, post = K.post, getId = K.getId, tokOf = K.tokOf;
 function LS(k, v) { try { if (v === undefined) return localStorage.getItem(k); if (v === null) localStorage.removeItem(k); else localStorage.setItem(k, v); } catch (e) {} return null; }
+var FTOKC = /\u27E6file\|([a-z])\|([\w~-]{3,120})\|([^\u27E7|]{0,100})(?:\|(\d{1,4}))?\u27E7/g;   // a file sent by the AI inside its answer: ⟦file|kind|id|name|page⟧ (the same token ask-bear.js writes)
 
 /*PURE-START*/
 /* ---------- code colouring (no libraries) ---------- */
@@ -223,6 +224,25 @@ var ta = el("textarea", "", foot); ta.rows = 1; ta.maxLength = 4000; ta.placehol
 var sendB = el("button", "gcSend", foot, "➤"); sendB.type = "button"; sendB.setAttribute("aria-label", "Send");
 var view = "list", showMedia = false, newOpen = false, dmErr = "";
 
+/* ---------- Check Files: a switch under the message box while an AI is being asked (@gemini, @bear ...): the AI may read and send the website's files. On by default. ---------- */
+var ckRow = el("div", "gcCk hidden", thr), ckSw = el("button", "gcSw", ckRow); ckSw.type = "button"; ckSw.setAttribute("role", "switch"); ckSw.title = "Check Files on / off"; el("i", "", ckSw);
+var ckLb = el("span", "gcCl", ckRow, "Check Files"), ckI = el("button", "gcCi", ckRow, "i"); ckI.type = "button"; ckI.title = "What is this?"; ckI.setAttribute("aria-label", "What is Check Files?");
+el("div", "gcCx", ckRow, "When this is on, the AI looks for files on this website (academic calendar, class notes, question papers) to answer, and can send them in the chat as buttons that everyone can open. Turn it off for a normal AI answer.");
+function ckOn() { return LS("gcCk") !== "0"; }
+function ckPaint() { ckSw.classList.toggle("on", ckOn()); ckSw.setAttribute("aria-checked", ckOn() ? "true" : "false"); }
+function ckToggle() { LS("gcCk", ckOn() ? "0" : "1"); ckPaint(); }
+function ckShow() {   // only while the message is for an AI: an @tag in the text, or a reply to an AI answer that you asked for
+  var yes = !!detectAi(ta.value.replace(/^\s+/, ""));
+  if (!yes && replyTo && replyTo.cur === cur) { var rh = parseHdr(replyTo.m.text).ai; yes = !!(rh && rh.asker === myAsker()); }
+  ckRow.classList.toggle("hidden", !yes); if (yes) ckPaint();
+}
+ckSw.onclick = ckToggle; ckLb.onclick = ckToggle; ckI.onclick = function () { ckRow.classList.toggle("open"); };
+(function () { var st = document.createElement("style"); st.textContent =
+  "#gcPanel .gcCk{display:flex;flex-wrap:wrap;align-items:center;gap:8px;padding:2px 12px 8px;font-size:12.5px;color:var(--text,#333)}#gcPanel .gcCk.hidden{display:none}#gcPanel .gcCl{font-weight:700;cursor:pointer}" +
+  "#gcPanel button.gcSw{flex:none;position:relative;width:34px;height:19px;padding:0;border:0;border-radius:999px;background:var(--line,#ccc)}#gcPanel .gcSw i{position:absolute;top:2px;left:2px;width:15px;height:15px;border-radius:50%;background:#fff;box-shadow:0 1px 2px rgba(0,0,0,.35);transition:left .15s}#gcPanel button.gcSw.on{background:var(--accent,#ff7ab8)}#gcPanel .gcSw.on i{left:17px}" +
+  "#gcPanel button.gcCi{flex:none;width:18px;height:18px;padding:0;border:1px solid var(--muted,#999);border-radius:50%;background:transparent;color:var(--muted,#777);font:italic 700 11px/1 Georgia,serif}" +
+  "#gcPanel .gcCx{display:none;flex-basis:100%;font-size:12px;line-height:1.4;color:var(--muted,#666)}#gcPanel .gcCk.open .gcCx{display:block}";
+  document.head.appendChild(st); })();
 /* ---------- composer buttons like Messenger: file, microphone, photo ---------- */
 var IC = {
   clip: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M16.5 6v11.5a4 4 0 0 1-8 0V5a2.5 2.5 0 0 1 5 0v10.5a1 1 0 0 1-2 0V6H10v9.5a2.5 2.5 0 0 0 5 0V5a4 4 0 0 0-8 0v12.5a5.5 5.5 0 0 0 11 0V6h-1.5z"/></svg>',
@@ -963,11 +983,13 @@ function clean1(s, n) { return String(s || "").replace(/[\[\]|\n\r]+/g, " ").rep
 function parseHdr(text) {
   var re = null, ai = null, fw = false, b = String(text || ""), x;
   while ((x = /^\[\[(re|ai|fw):([^\]]*)\]\]\n?/.exec(b))) { var p = x[2].split("|"); if (x[1] === "re") re = { mid: p[0], name: p[1] || "", snip: p.slice(2).join("|") }; else if (x[1] === "ai") ai = { model: p[0], asker: p[1] || "" }; else fw = true; b = b.slice(x[0].length); }
-  return { re: re, ai: ai, fw: fw, body: b };
+  var cards = []; if (ai) b = b.replace(FTOKC, function (m0, k, id, n, pg) { cards.push({ k: k, id: id, n: n, pg: pg }); return ""; }).replace(/^\s+/, "");   // only AI answers can carry file buttons
+  return { re: re, ai: ai, fw: fw, body: b, cards: cards };
 }
 function snipOf(m) { if (m.f) return "\uD83D\uDCCE " + fLbl(m.f); var b = parseHdr(m.text).body, nr = noteRef(b); var gr = gifRef(b); return nr ? "\uD83D\uDCDA " + nr.name : gr ? (gr.st ? "Sticker" : "GIF") : b; }
 var replyTo = null, replyBar = document.createElement("div"); replyBar.className = "gcRp hidden"; thr.insertBefore(replyBar, foot);
 function paintReply() {
+  try { ckShow(); } catch (e) {}
   replyBar.classList.toggle("hidden", !replyTo); replyBar.innerHTML = ""; if (!replyTo) return;
   el("span", "", replyBar, "\u21A9 Replying to "); el("b", "", replyBar, replyTo.name); el("span", "sn", replyBar, " \u00B7 " + replyTo.snip + ((replyTo.more || []).length ? "  (+" + replyTo.more.length + " more)" : ""));
   var x = el("button", "", replyBar, "\u2715"); x.type = "button"; x.onclick = function () { replyTo = null; paintReply(); };
@@ -1025,13 +1047,13 @@ function ctxItems(ctx) {   // the replied-to message(s) + the messages THEY repl
   return out;
 }
 function myAsker() { var id = myId(); return clean1((typeof STUDENTS !== "undefined" && STUDENTS[id]) || (id ? "ID " + id : guestName()), 30); }
-var aiBusy = 0;
+var aiBusy = 0, aiLastQ = "";
 async function askAi(ai, ctx) {
   if (!window.__bear) { err("The AI is not ready yet."); return; }
-  if (Date.now() - aiBusy < 5000) { err("One AI question at a time \uD83E\uDDF8"); return; } aiBusy = Date.now();
+  var qKey = String(ai.label) + "|" + String(ai.q || "").replace(/\s+/g, " ").trim().toLowerCase(); if (qKey === aiLastQ && Date.now() - aiBusy < 15000) { err("That question was just sent \uD83E\uDDF8"); return; } aiLastQ = qKey; aiBusy = Date.now();
   var id = myId(), asker = clean1((typeof STUDENTS !== "undefined" && STUDENTS[id]) || (id ? "ID " + id : guestName()), 30), ph = rowFor({ name: "", text: "[[ai:" + clean1(ai.label, 40) + "|" + asker + "]]\n\uD83E\uDDF8 thinking\u2026" }, true); list.appendChild(ph); list.scrollTop = list.scrollHeight;
   try {
-    var parts = ["You are Teddy, a friendly teddy bear study buddy answering inside a class group chat (2nd-year CSE). Answer clearly and not too long, as plain text (code in ``` blocks is fine, no headings or tables). LANGUAGE RULE: reply in the language of the student's LAST message; English message = English reply; use Bangla or Banglish only when the last message is Bangla or Banglish. Never switch language on your own. If an attached image or file contains a table, calendar or schedule, read it carefully row by row and quote the exact dates or values you find; only say you cannot find something after checking properly, and never invent a date. Today is " + new Date().toDateString() + "."];
+    var parts = [window.__bear && window.__bear.sys ? window.__bear.sys() + " You are answering inside a class group chat, so everybody can read your answer: write it for everyone (code in ``` blocks is fine)." : "You are Teddy, a friendly teddy bear study buddy answering inside a class group chat (2nd-year CSE). Answer clearly and not too long, as plain text (code in ``` blocks is fine, no headings or tables). LANGUAGE RULE: reply in the language of the student's LAST message; English message = English reply; use Bangla or Banglish only when the last message is Bangla or Banglish. Never switch language on your own. If an attached image or file contains a table, calendar or schedule, read it carefully row by row and quote the exact dates or values you find; only say you cannot find something after checking properly, and never invent a date. Today is " + new Date().toDateString() + "."];
     var recent = curMsgs().slice(-AI_RECENT).map(function (m) { var b = parseHdr(m.text).body; return (m.out || isMine(m) ? "Student" : (m.name || "Guest")) + ": " + (m.f ? "[file " + m.f.fn + "] " : "") + (noteRef(b) ? "[Notes file]" : gifRef(b) ? "[GIF]" : b.slice(0, 300)); }).join("\n");
     if (recent) parts.push("Recent chat:\n" + recent);
     var images = [];
@@ -1048,7 +1070,7 @@ async function askAi(ai, ctx) {
     }
     parts.push("Student: " + ai.q + "\nAnswer:");
     try { console.info("Ask AI files:", images.map(function (i) { return (i.mime || "?") + " " + Math.round(String(i.data || "").length * 0.75 / 1024) + " KB"; })); } catch (e0) {}
-    var res = await window.__bear.ask(parts.join("\n\n"), { model: ai.model, images: images });
+    var res = await window.__bear.ask(parts.join("\n\n"), { model: ai.model, images: images, notes: !!ai.notes, pre: parts.slice(0, -1).join("\n\n"), q: parts[parts.length - 1], qText: ai.q });
     ph.remove(); aiPost = true; var keep = ta.value; ta.value = "[[ai:" + clean1(res.model, 40) + "|" + asker + "]]\n" + String(res.text).slice(0, 3500); send(); ta.value = keep; grow(); aiPost = false;
   } catch (e) { ph.remove(); aiPost = false; err("The AI could not answer: " + String((e && e.message) || "error").slice(0, 420)); }
 }
@@ -1165,6 +1187,14 @@ function rowFor(m, pending) {
   }
   if (m.f) { t.classList.add("mdia"); t.appendChild(fileEl(m)); }
   var nref = body && noteRef(body), gref = !nref && body && gifRef(body); if (nref) { noteCard(nref, t); t.classList.remove("mdia"); } else if (gref) { gifImg(gref, t); } else if (body) { if (m.f) t.classList.remove("mdia"); if (renderText(body, t)) { t.classList.add("blk"); box.classList.add("wide"); } }
+  if (hd.cards && hd.cards.length) {   // the files the AI sent or read: buttons under its answer (they open in the website's own viewer)
+    var cf = el("div", "ak-files", t);
+    hd.cards.forEach(function (c) {
+      var cb = el("button", "ak-file", cf); cb.type = "button";
+      cb.textContent = (c.k === "v" ? "\uD83C\uDFAC" : c.k === "p" ? "\uD83D\uDDBC\uFE0F" : (c.k === "c" || c.k === "i") ? "\uD83D\uDCC5" : "\uD83D\uDCC4") + " " + c.n + " "; el("b", "", cb, "Open" + (c.pg ? " p." + c.pg : ""));
+      cb.onclick = function (e) { e.stopPropagation(); if (window.__bear && window.__bear.openFile) window.__bear.openFile(c.k, c.id, c.n, parseInt(c.pg, 10) || 0); else toastMsg("The AI is not ready yet."); };
+    });
+  }
   var s = el("div", "gcS", box, pending ? "Sending…" : when(m.t));
   if (!pending && m.mid) {
     fillRx(el("div", "gcRx", t), m.mid);   // the reactions under the message
@@ -1516,7 +1546,7 @@ function send() {
     if (ai) {
       var ctx2 = rp;
       if (st && st.length) { var ex = st.map(function (s) { return { m: { text: noteTxt(s) }, name: "yourself" }; }); ctx2 = rp ? { m: rp.m, name: rp.name, more: (rp.more || []).concat(ex) } : { m: ex[0].m, name: ex[0].name, more: ex.slice(1) }; }
-      if (!ai.q && ctx2) ai.q = "Explain this."; if (!ai.q) ai.q = "Hi!"; setTimeout(function () { askAi(ai, ctx2); }, 0);
+      if (!ai.q && ctx2) ai.q = "Explain this."; if (!ai.q) ai.q = "Hi!"; ai.notes = ckOn(); setTimeout(function () { askAi(ai, ctx2); }, 0);
     }
   }
   if (cur !== "g") { sendDm(text); return; }
@@ -1772,7 +1802,7 @@ function voiceEl(m) {
 ta.addEventListener("paste", function (e) { var fl = e.clipboardData && e.clipboardData.files; if (fl && fl.length) { e.preventDefault(); sendFiles(fl); } });
 panel.addEventListener("dragover", function (e) { if (e.dataTransfer && e.dataTransfer.types && Array.prototype.indexOf.call(e.dataTransfer.types, "Files") >= 0) e.preventDefault(); });
 panel.addEventListener("drop", function (e) { if (e.dataTransfer && e.dataTransfer.files && e.dataTransfer.files.length) { e.preventDefault(); sendFiles(e.dataTransfer.files); } });
-function grow() { ta.style.height = "auto"; ta.style.height = Math.min(ta.scrollHeight, 120) + "px"; }
+function grow() { ta.style.height = "auto"; ta.style.height = Math.min(ta.scrollHeight, 120) + "px"; try { ckShow(); } catch (e) {} }
 ta.addEventListener("input", grow);
 ta.addEventListener("keydown", function (e) { if (e.key === "Enter" && !e.shiftKey) { e.preventDefault(); send(); } });
 sendB.onclick = send;

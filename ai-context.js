@@ -60,7 +60,7 @@ function hint(id, n) { var tb = CAT.tx[real(id)]; return tb && tb[0] ? ((tb[0].t
 function reloadAll() {
   var L = window.__lib, jobs = [refresh("fresh")];
   if (L && L.reload) jobs.push(Promise.resolve().then(function () { return L.reload(); }).catch(function () {}));
-  return Promise.all(jobs).then(function () { VC.t = 0; return { c: CAT.ctx.length, n: (L && L.on && L.files) ? L.files().length : 0 }; });
+  return Promise.all(jobs).then(function () { return { c: CAT.ctx.length, n: (L && L.on && L.files) ? L.files().length : 0 }; });
 }
 
 // what the AI is told: { items:[{r,k,id,n,d,rd,...}], lines:"[folder] — about\nF1 name ; F2 name ...", inline:"- admin note\n..." }
@@ -117,35 +117,11 @@ function parseRefs(s, cat, sent, max) {
 // "search more", "look again", "check other files" ... (also a few Bangla words)
 function wantsMore(t) { return /\b(search|look|check|find|dekh|khoj)\w*\b.{0,24}\b(more|again|deeper|other|another|further)\b|\b(more|other|another) (files?|notes?)\b|আরও খুঁজ|আরো খুঁজ|আবার খুঁজ|আরো দেখ|আরও দেখ/i.test(String(t || "")); }
 
-// does this message deserve Notes mode at all? Greetings, thanks, roleplay and the like skip it completely (no list, no waiting, nothing extra)
-var TRIG = /\b(files?|pdfs?|notes?|khata|questions?|que|solved?|solution|suggestions?|syllabus|routine|schedule|academic|cal[ae]nd[ae]r|exam|final|mid|result|class|lecture|records?|recordings?|video|semester|assignment|slides?|send|share|download|deadline|payment|fee|tuition|holiday|eid|break|vacation|registration|scholarship|when|dates?|photos?|images?|pictures?|pics?|folders?|uploads?|tasks?|cse|ct|dsa|eee|oop|math|law|chem|lab)\b|খাতা|প্রশ্ন|নোট|রুটিন|পরীক্ষা|রেজাল্ট|ক্লাস|সিলেবাস|ফাইল|পাঠাও|পাঠান|দাও|কবে|তারিখ|ছুটি/i;
-// words from the real file and folder names (and the admin note titles): a question that uses one of them, even with ONE typo ("calander" for "calendar"), starts Notes mode
-var BASEV = ["academic", "calendar", "schedule", "routine", "results", "exam", "syllabus", "semester", "holiday", "registration", "question", "suggestion", "lecture", "recording", "assignment", "download", "notes"];
-var VC = { t: 0, a: BASEV };
-function vocab() {
-  if (Date.now() - VC.t < 60000) return VC.a;
-  var seen = {}, out = [];
-  function add(x) { words(x).forEach(function (w) { if (w.length >= 5 && !seen[w]) { seen[w] = 1; out.push(w); } }); }
-  BASEV.forEach(function (w) { seen[w] = 1; out.push(w); });
-  CAT.ctx.forEach(function (f) { add(leaf(f.p || f.t)); });
-  var L = window.__lib; if (L && L.on && L.files) L.files().forEach(function (f) { add(f.n); add(f.d); });
-  tabs().forEach(function (x) { add(noteTitle(x.t)); });
-  VC.a = out; VC.t = Date.now(); return out;
-}
-function lev1(a, b) {   // true when the two words differ by at most one letter
-  if (a === b) return true; var la = a.length, lb = b.length; if (Math.abs(la - lb) > 1) return false;
-  var i = 0, j = 0, d = 0;
-  while (i < la && j < lb) { if (a.charAt(i) === b.charAt(j)) { i++; j++; continue; } if (++d > 1) return false; if (la > lb) i++; else if (lb > la) j++; else { i++; j++; } }
-  return d + (la - i) + (lb - j) <= 1;
-}
-function relevant(q) {   // only file / exam / date words (or a word from a real file name) start Notes mode: chat, coding and general questions never do (no list, no waiting)
-  var t = String(q || "").trim(); if (!t) return false;
-  if (wantsMore(t) || TRIG.test(t)) return true;
-  try { var oc = window.__notesOpen && window.__notesOpen(); if (oc && oc.viewer && !/^(hi+|hello+|hey+|thanks?|thank you|ok(ay)?|bye)\b[\s!?.]*$/i.test(t)) return true; } catch (e) {}   // a PDF is open in the viewer: the student is studying it, so any real question may be about it
-  var vs = vocab(), ws = words(t);
-  for (var i = 0; i < ws.length; i++) { var w = ws[i]; if (w.length < 5) continue; for (var j = 0; j < vs.length; j++) if (lev1(w, vs[j])) return true; }
-  return false;
-}
+// Notes mode runs for every message and the AI decides, in any language and on any topic. Only greetings, thanks, a bare emoji or a couple of letters skip it (nothing to decide there).
+var SMALL = /^(hi+|hello+|hey+|yo|sup|thanks?|thank you|thx|ok(ay)?|okk+|cool|nice|great|bye|lol|haha+|hmm+|good (morning|night|evening|afternoon)|how are you|how r u|who are you|what'?s up|হাই|হ্যালো|ধন্যবাদ|ঠিক আছে|আচ্ছা|ওকে|কেমন আছ[োি]?স?|ki khobor|kemon acho|kemon achis|dhonnobad|thik ache|acha)[\s!?.,।]*$/i;
+var HASLETTER; try { HASLETTER = new RegExp("[\\p{L}\\p{N}]", "u"); } catch (e) { HASLETTER = /[A-Za-z0-9\u0980-\u09FF]/; }
+function relevant(q) { var t = String(q || "").trim(); return t.length >= 3 && HASLETTER.test(t) && !SMALL.test(t); }
+
 // "SEND: F3, F7 p10" -> the items to show as buttons (any file, also videos; at most max). An optional "p10" after an id = open the viewer at that page
 function parseSend(s, cat, max) {
   var m = /(?:^|\n)\s*SEND\s*:?\s*([^\n]*)/i.exec(String(s || "")); if (!m) return [];
