@@ -156,7 +156,8 @@ function openAI() { leaveAll(); if (window.__askFull) window.__askFull(); }   //
      { icon: "🤖", label: "AI",   act: "ai" }                                -> built-in: AI full screen
      { icon: "📑", label: "Group", sub: [ { icon:"📄", label:"Item", url:"x.html" }, ... ] }   -> a folder that opens inside the menu */
 var MENU_ITEMS = [
-  { icon: "🤖", label: "AI", desc: "Ask the AI, full screen", act: "ai" },
+  { icon: "🤖", label: "AI", desc: "Ask the AI", act: "ai" },
+  { icon: "📁", label: "Other files", desc: "Calendar, routine and more", act: "files" },
   { icon: "📑", label: "PDF editors", desc: "Make, merge and arrange PDFs", sub: [
       { icon: "🖼️", label: "Photos → PDF", tool: "ppOpen" },
       { icon: "📄", label: "Merge & arrange PDF", tool: "peOpen" } ] }
@@ -175,7 +176,7 @@ var mb = d.createElement("button"); mb.type = "button"; mb.id = "nMenuBtn"; mb.s
 function closeDrawer(now) { var w = d.querySelector(".sdw"), k = d.querySelector(".sdb"); if (!w) return false; if (now) { w.remove(); if (k) k.remove(); return true; } w.classList.remove("on"); if (k) k.classList.remove("on"); setTimeout(function () { w.remove(); if (k) k.remove(); }, 230); return true; }
 function runItem(it) {
   closeDrawer(true);
-  if (it.act === "ai") openAI(); else if (it.url) openUrl(it);
+  if (it.act === "ai") openAI(); else if (it.act === "files") { if (window.__aiCtx) window.__aiCtx.browse(); } else if (it.url) openUrl(it);
   else if (it.tool) { go("tools"); setTimeout(function () { click($(it.tool)); }, 30); }
   else if (it.go) click(bar.querySelector('button[data-g="' + it.go + '"]'));
 }

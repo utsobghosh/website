@@ -91,7 +91,18 @@ function activate() {
   var _s = window.show; window.show = function (ids) { _s(ids); document.body.classList.toggle("lbNotes", ids.indexOf("sn") >= 0); };
 }
 function visible() { var sn = $("sn"); return L.on && sn && !sn.classList.contains("hidden"); }
+// "Other files" (the AiContext folder) drawn as a page like any Notes folder
+function paintOther(el) {
+  el.innerHTML = '<div id="lbHead"><div class="lbcrumb"><button type="button" class="lbc" data-a="crumb" data-k="-1">🏠 Notes</button><span class="lbsep" aria-hidden="true">›</span><button type="button" class="lbc now">📁 Other files</button></div></div><div id="lbBody">Loading…</div>';
+  window.__aiCtx.list().then(function (files) {
+    var b = $("lbBody"); if (!S.other || !b) return;
+    b.innerHTML = files.length ? '<div class="nflist">' + files.map(function (f) { return '<div class="nfw lbr"><a class="nf" href="#" data-other="' + esc(f.id) + '" data-n="' + esc(f.n) + '" data-img="' + (f.img ? 1 : "") + '"><b>' + (f.img ? "🖼️ " : "📄 ") + esc(f.n) + "</b><small>" + esc(f.dir) + "</small></a></div>"; }).join("") + "</div>" : "No files to show right now.";
+  });
+}
+L.showOther = function () { S.other = true; S.path = []; S.q = ""; S.selMode = false; S.sel = {}; window.show(["sn"]); paint(); };
+L.reveal = function (id) { var n = IDX[id]; if (!T || !n) return; window.show(["sn"]); go(n.f ? id : n.p); };   // shows the folder of a file without opening the file
 L.open = function () {
+  S.other = false;
   S.path = []; S.tab = "files"; S.q = ""; S.selMode = false; S.sel = {}; autoSel();
   window.show(["sn"]); paint();
   var done = ""; try { done = sessionStorage.getItem("libFresh") || ""; } catch (e) {}
@@ -100,6 +111,7 @@ L.open = function () {
 
 L.back = function () {   // one step up inside Notes; false = already at the top (the caller then leaves Notes)
   if (!visible()) return false;
+  if (S.other) { S.other = false; paint(); return true; }
   if (S.selMode) { S.selMode = false; S.sel = {}; paint(); return true; }
   if (S.q) { S.q = ""; paint(); return true; }
   if (!S.path.length) return false;   // already at the top (Notes): the caller leaves Notes
@@ -121,6 +133,7 @@ function view(x, plain) {
 function prOf(n) { var f = C.fileOf ? C.fileOf(pOf(n)) : null; return f && f.pr != null ? f.pr : 1e9; }
 function shown() { var v = view(cur()); return S.tab !== "files" && v.tabs.some(function (t) { return t.i === S.tab; }) ? S.tab : cur(); }   // the folder whose files you see now (the selected tab, or this folder)
 function go(id) {
+  S.other = false;
   var a = [], k = id, g = 0; while (k && k !== root && g++ < 30) { a.unshift(k); var n = IDX[k]; k = n ? n.p : null; }
   S.tab = "files"; S.q = "";
   if (a.length > 1 && role(id) === "tab" && role(a[a.length - 2]) === "subject") { S.tab = id; a.pop(); }
@@ -136,6 +149,7 @@ var SIDEOFF = false; try { SIDEOFF = localStorage.getItem("notesSide") === "0"; 
 var VMODE = "cmp"; try { if (localStorage.getItem("notesView") === "det") VMODE = "det"; } catch (e) {}
 function paint() {
   if (!visible()) return; var el = $("lib");
+  if (S.other) { paintOther(el); return; }
   el.innerHTML = '<div id="lbHead">' + headHtml() + '</div>' + groupsHtml() + togHtml() + '<div class="lbtwo' + (twoCol() ? "" : " lbone") + (SIDEOFF ? " lbcol" : "") + '"><div class="lbcats" id="lbCats">' + catsHtml() + '</div><div id="lbBody">' + bodyHtml() + '</div></div><div class="lbft">Google Drive link of this folder: <button type="button" data-a="dcopy">Copy link</button> · <button type="button" data-a="dopen">Open in Drive</button></div><div id="lbBar"></div>'; barHtml(); lbPeek();
 }
 function lbPhone() { try { return window.matchMedia("(max-width:760px),(orientation:portrait)").matches || document.documentElement.classList.contains("kn"); } catch (e) { return false; } }   // "kn" = docked Chat / Ask AI squeezed the page to phone width
@@ -251,6 +265,12 @@ function searchHtml() {
 function onInput(e) { if (e.target.id === "lbQ") { S.q = e.target.value.trim(); renderBody(); } }
 function onClick(e) {
   var t = e.target, it = t.closest("[data-id]");
+  if (S.other) {
+    var f = t.closest("[data-other]"); e.preventDefault();
+    if (f) window.__openCtxFile(f.getAttribute("data-other"), f.getAttribute("data-n"), !!f.getAttribute("data-img"));
+    else if (t.closest('[data-a="crumb"]')) { S.other = false; paint(); }
+    return;
+  }
   if (S.selMode && it && !t.closest(".lbm,.nfs")) { e.preventDefault(); e.stopPropagation(); var id = it.getAttribute("data-id"); S.sel[id] = !S.sel[id]; renderBody(); return; }
   var vw = t.closest("[data-view]"); if (vw) { VMODE = vw.getAttribute("data-view"); try { localStorage.setItem("notesView", VMODE); } catch (x) {} var y = window.pageYOffset; renderBody(); window.scrollTo(0, y); return; }
   var mo = t.closest("[data-more]"); if (mo) { var w = mo.closest(".nfw"); if (w) { var on = w.classList.toggle("open"); mo.textContent = on ? "▴" : "⋯"; } return; }
@@ -471,6 +491,11 @@ L.folders = function () {   // { "folder/path": folder id } (the AI shows the te
   var out = {}; if (!T) return out;
   T.nodes.forEach(function (n) { if (!n.f || n.sc || n.i === root) return; var a = [n], p = IDX[n.p], g = 0, bad = false; while (p && p.i !== root && g++ < 20) { a.unshift(p); p = IDX[p.p]; } a.forEach(function (x) { if (/^bin$/i.test(String(x.n).trim())) bad = true; }); if (!bad) out[a.map(function (x) { return disp(x.n); }).join("/")] = n.i; });
   return out;
+};
+L.openFile = function (id) {   // like goTo, but with the viewer already open the page behind stays where it is
+  var n = IDX[id];
+  if (!n || n.f || !(window.__nvOpen && window.__nvOpen()) || !viewable(pOf(n))) { L.goTo(id); return; }
+  var a = document.createElement("a"); a.className = "nfv"; a.href = "#"; a.style.display = "none"; a.setAttribute("data-p", pOf(n)); a.setAttribute("data-n", disp(n.n)); document.body.appendChild(a); a.click(); a.remove();
 };
 L.goTo = function (id) {   // a folder opens in Notes; a file opens in the viewer (or in Drive when it cannot be shown here)
   var n = IDX[id]; if (!T || !n) { note("That folder or file is not in Notes (any more).", 1); return; }

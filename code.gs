@@ -55,7 +55,7 @@ function doGet(e) {
   if (p.dthread) return json_(dmThread_(p));   // private chat: one conversation, newest first (Code-chat.gs)
   if (p.gchat)   return json_(gcGet_(p));   // group chat: new messages (fast: no lock; see Code-chat.gs)
   if (p.nm)      return json_(getName_(String(p.nm)));
-  if (p.folder)  return json_(listFolder_(String(p.folder)));
+  if (p.folder)  return json_(listFolder_(String(p.folder), !!(p.fresh && String(p.pin || "") === ADMIN_PIN)));
   if (p.tree)    return json_(fmPublic_(p));   // the notes folder tree from Drive (everybody may read it; ?tree=1&fresh=1&pin=ADMINPIN rebuilds it now)
   if (p.libtext) return json_(ltPublic_());   // own tabs / texts of folders (typed on the website) keyed by Drive id
   if (p.lib)     return json_(libPublic_());   // library settings (Show as, order, icons, colours...) keyed by Drive id
@@ -851,10 +851,10 @@ function walkFolder_(folder, path, out, depth) {
   while (fs.hasNext() && out.length < FOLDER_MAX_FILES) { var sub = fs.next(); walkFolder_(sub, path + "/" + safe_(sub.getName()), out, depth + 1); }
 }
 // GET ?folder=ID  ->  { ok, name, files:[{p:"Root/Sub/file.pdf", id, t, s, m}] }   (ID can also be a single file)
-function listFolder_(id) {
+function listFolder_(id, fresh) {   // fresh (admin only): skip the 10-minute cache, so a new upload shows at once
   try {
     if (!/^[\w-]{10,}$/.test(id)) return { ok: false, error: "id" };
-    var cache = CacheService.getScriptCache(), hit = cache.get("fo2" + id);
+    var cache = CacheService.getScriptCache(), hit = fresh ? null : cache.get("fo2" + id);
     if (hit) return JSON.parse(hit);
     var out = [], name = "", root = null;
     try { root = DriveApp.getFolderById(id); } catch (e) { root = null; }

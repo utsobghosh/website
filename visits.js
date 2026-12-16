@@ -29,7 +29,8 @@ function devOS(){var u=UA0;return/Windows Phone/i.test(u)?"Windows Phone":/Windo
 function devBrowser(){var u=UA0;
  if(/FBAN|FBAV|FB_IAB/i.test(u))return"Facebook app";if(/Messenger/i.test(u))return"Messenger app";if(/Instagram/i.test(u))return"Instagram app";if(/Snapchat|TikTok|WhatsApp|Telegram|Line\//i.test(u))return"In-app browser";
  return/Edg\//.test(u)?"Edge":/OPR\/|Opera/.test(u)?"Opera":/SamsungBrowser/.test(u)?"Samsung Internet":/Firefox|FxiOS/.test(u)?"Firefox":/CriOS|Chrome\//.test(u)?"Chrome":/Safari\//.test(u)?"Safari":"Other"}
-function sendDevInfo(){var o={action:"dev_info",dev:DEV,id:myId(),ty:devKind(),os:devOS(),br:devBrowser(),sw:Math.round(screen.width)+"x"+Math.round(screen.height)},sig=[o.id,o.ty,o.os,o.br,o.sw].join("|");
+function sendDevInfo(){var o={action:"dev_info",dev:DEV,id:myId(),ty:devKind(),os:devOS(),br:devBrowser(),sw:Math.round(screen.width)+"x"+Math.round(screen.height)},sig=[o.id,o.ty,o.os,o.br,o.sw,new Date().toISOString().slice(0,10)].join("|");   // re-sent once a day, so a device that was seen before Code.gs could store it gets recorded too
+ 
  if(ls("visitDevSig")===sig)return;ls("visitDevSig",sig);try{fetch(SCRIPT_URL,{method:"POST",body:JSON.stringify(o),keepalive:true}).catch(function(){})}catch(e){}}   // only when something changed
 // ----- page errors: a short report reaches the Admin (and Telegram) so a broken screen is known before anybody complains -----
 var errN=0;
@@ -81,7 +82,7 @@ box.innerHTML='<h2 class="h2">👀 Visitors</h2><div class="card" style="overflo
  '<button class="s" id="vRef" style="margin:0 0 10px">🔄 Refresh visitors</button>'+
  '<button class="s" id="vTd" style="margin:0 0 10px">📅 Only IDs that visited today: off</button>'+
  '<div class="tiny" style="margin:2px 0 4px;font-weight:600">🟢 Active now · ⏱ time used today <span id="vLiveN"></span> <button class="s" id="vLiveDay" style="margin:0 0 0 6px;padding:2px 10px">📅 Today</button></div><div style="overflow-x:auto;margin-bottom:12px"><table><thead><tr><th>Status</th><th>ID</th><th>Name</th><th>Time today</th><th>First seen</th><th>Note</th></tr></thead><tbody id="vLive"></tbody></table><p class="note" id="vLiveNone"></p></div>'+
- '<table><thead id="vHead"><tr><th data-k="id">ID</th><th data-k="name">Name</th><th data-k="visits">Visits</th><th data-k="devices">Devices</th><th data-k="ts">Last visit</th><th data-k="today">Today</th><th data-k="ai">🤖 AI</th><th data-k="aiToday">🤖 Today</th></tr></thead><tbody id="vRows"></tbody></table>'+
+ '<table><thead id="vHead"><tr><th data-k="id">ID</th><th data-k="name">Name</th><th data-k="">Used</th><th data-k="visits">Visits</th><th data-k="devices">Devices</th><th data-k="ts">Last visit</th><th data-k="today">Today</th><th data-k="ai">🤖 AI</th><th data-k="aiToday">🤖 Today</th></tr></thead><tbody id="vRows"></tbody></table>'+
  '<p class="note" id="vNone"></p>'+
  '<details id="vMulti" style="display:none;margin:8px 0"><summary class="tiny" style="cursor:pointer;font-weight:600"></summary><div style="overflow-x:auto"><table><thead><tr><th>Device</th><th>IDs used (in order)</th><th>Visits</th><th>Last visit</th></tr></thead><tbody id="vMultiRows"></tbody></table><div class="tiny">Only switches seen after this update are listed. All of a device’s visits are counted under the last ID it used.</div></div></details>'+
  '<div class="tiny" style="margin:12px 0 4px;font-weight:600">Last days</div>'+
@@ -102,6 +103,11 @@ function shared(id){var o={};((R&&R.multi)||[]).forEach(function(m){if(m.ids.ind
 function fmtT(s){s=Math.round(s||0);if(s<60)return s+" s";var m=Math.floor(s/60);return m<60?m+" min":Math.floor(m/60)+" h "+("0"+m%60).slice(-2)+" min"}
 function hm(ts){try{return new Date(ts).toLocaleTimeString("en-US",{hour:"numeric",minute:"2-digit",timeZone:"Asia/Dhaka"})}catch(e){return""}}
 var DK={phone:["📱","Phone"],tablet:["🗒","Tablet"],laptop:["💻","Laptop"]};
+var DEVBY={};
+function devCell(id){var a=DEVBY[id]||[];if(!a.length)return"";   // what each ID used: icon, system and browser (same device twice = x2)
+ if(!id){var c={};a.forEach(function(d){c[d.ty]=(c[d.ty]||0)+1});return"<small>"+Object.keys(c).map(function(k){return(DK[k]||DK.laptop)[0]+" "+c[k]}).join(" \u00b7 ")+"</small>"}
+ var m={},o=[];a.slice().sort(function(x,y){return y.t-x.t}).forEach(function(d){var k=d.ty+"|"+d.os+"|"+d.br;if(m[k])m[k].n++;else{m[k]={d:d,n:1};o.push(m[k])}});
+ return"<small>"+o.slice(0,3).map(function(x){return(DK[x.d.ty]||DK.laptop)[0]+" "+esc(x.d.os)+" \u00b7 "+esc(x.d.br)+(x.n>1?" \u00d7"+x.n:"")}).join("<br>")+(o.length>3?"<br>+"+(o.length-3)+" more":"")+"</small>"}
 function kindTxt(d){return d.ty?(DK[d.ty]||DK.laptop).join(" ")+" \u00b7 "+esc(d.os)+" \u00b7 "+esc(d.br):""}
 function devLine(d){var ago=Math.max(0,Math.round((LIVE.now-d.last)/60000));
  return(kindTxt(d)||"\u2754 Unknown device ("+esc(String(d.dev).slice(0,4))+")")+" \u2014 <b>"+fmtT(d.secs)+"</b> \u00b7 "+(d.active?"🟢 now":ago<1?"just now":ago<60?ago+" min ago":Math.floor(ago/60)+" h ago")+(d.top?" \u00b7 mostly "+esc(d.top):"")}
@@ -132,8 +138,8 @@ function renderRows(){
  var a=R.ids.filter(function(o){return!only||o.today>0});
  a.sort(function(x,y){var p,q;if(SK==="name"){p=nameOf(x.id).toLowerCase();q=nameOf(y.id).toLowerCase()}else{p=x[SK];q=y[SK]}
   return(p<q?-1:p>q?1:(x.id<y.id?-1:1))*SD});
- var h=a.map(function(o){return'<tr data-id="'+esc(o.id)+'" style="cursor:pointer"><td>'+esc(o.id)+"</td><td>"+esc(nameOf(o.id))+"</td><td><b>"+o.visits+"</b></td><td>"+o.devices+"</td><td>"+esc(o.last)+"</td><td>"+(o.today?"<b>"+o.today+"</b>":"")+"</td><td>"+(o.ai||"")+"</td><td>"+(o.aiToday?"<b>"+o.aiToday+"</b>":"")+"</td></tr>"}).join("");
- if(!only||td.g>0)h+='<tr><td>👤 Guest</td><td>no ID</td><td><b>'+R.guest.visits+"</b></td><td>"+R.guest.devices+"</td><td>"+esc(R.guest.last)+"</td><td>"+(td.g?"<b>"+td.g+"</b>":"")+"</td><td>"+(R.guest.ai||"")+"</td><td>"+(R.guest.aiToday?"<b>"+R.guest.aiToday+"</b>":"")+"</td></tr>";
+ var h=a.map(function(o){return'<tr data-id="'+esc(o.id)+'" style="cursor:pointer"><td>'+esc(o.id)+"</td><td>"+esc(nameOf(o.id))+"</td><td>"+devCell(o.id)+"</td><td><b>"+o.visits+"</b></td><td>"+o.devices+"</td><td>"+esc(o.last)+"</td><td>"+(o.today?"<b>"+o.today+"</b>":"")+"</td><td>"+(o.ai||"")+"</td><td>"+(o.aiToday?"<b>"+o.aiToday+"</b>":"")+"</td></tr>"}).join("");
+ if(!only||td.g>0)h+='<tr><td>👤 Guest</td><td>no ID</td><td>'+devCell("")+'</td><td><b>'+R.guest.visits+"</b></td><td>"+R.guest.devices+"</td><td>"+esc(R.guest.last)+"</td><td>"+(td.g?"<b>"+td.g+"</b>":"")+"</td><td>"+(R.guest.ai||"")+"</td><td>"+(R.guest.aiToday?"<b>"+R.guest.aiToday+"</b>":"")+"</td></tr>";
  $("vRows").innerHTML=h;$("vNone").textContent=a.length?"":(only?"No student ID has visited today.":"No student ID has visited yet.");
  Array.from($("vHead").querySelectorAll("th")).forEach(function(t){var k=t.getAttribute("data-k");t.style.cursor="pointer";t.textContent=t.textContent.replace(/ [▲▼]$/,"")+(k===SK?(SD>0?" ▲":" ▼"):"")});
  window.scrollTo(0,y0)}
@@ -143,6 +149,7 @@ function renderHours(hs){var mx=Math.max.apply(null,hs.concat([1])),b="",l="";
 async function loadDev(pin){
  try{var r=await (await fetch(SCRIPT_URL+"?"+new URLSearchParams({devstats:1,pin:pin}))).json();
   if(!r||!r.ok){$("vDev").textContent="Update Code.gs (Deploy > New version) to see devices and errors.";return}
+  DEVBY=r.byId||{};if(R)renderRows();
   var T=r.types||{},tot=r.total||0,pc=function(n){return tot?Math.round(n/tot*100)+"%":"0%"};
   function top(m,n){return Object.keys(m||{}).sort(function(a,b){return m[b]-m[a]}).slice(0,n).map(function(k){return esc(k)+" "+m[k]}).join(" \u00b7 ")}
   $("vDev").innerHTML=tot?"\U0001F4F1 Phone <b>"+(T.phone||0)+"</b> ("+pc(T.phone||0)+") \u00b7 \U0001F4BB Laptop <b>"+(T.laptop||0)+"</b> ("+pc(T.laptop||0)+") \u00b7 \U0001F5D2 Tablet <b>"+(T.tablet||0)+"</b> ("+pc(T.tablet||0)+")<br>System: "+top(r.os,5)+"<br>Browser: "+top(r.br,6)+'<br><span style="opacity:.7">'+tot+" device"+(tot===1?"":"s")+" recorded since this update.</span>":"No device recorded yet (it fills in as people visit).";
@@ -163,7 +170,7 @@ var y1=hold();msg("⏳ Loading…");window.scrollTo(0,y1);
   $("vDays").innerHTML=(r.days||[]).map(function(d){return"<tr><td>"+esc(d.d)+"</td><td>"+d.v+"</td><td><b>"+(d.v-d.g)+"</b></td><td>"+d.g+"</td></tr>"}).join("")||'<tr><td colspan="4">No visits yet.</td></tr>';ntfBtn()
  }catch(e){msg("Could not load visitors: "+(e.message||e))}}
 $("vTd").onclick=function(){TDONLY=!TDONLY;this.textContent="📅 Only IDs that visited today: "+(TDONLY?"✅ on":"off");renderRows()};
-$("vHead").onclick=function(e){var t=e.target.closest("th");if(!t)return;var k=t.getAttribute("data-k");if(k===SK)SD=-SD;else{SK=k;SD=(k==="id"||k==="name")?1:-1}renderRows()};
+$("vHead").onclick=function(e){var t=e.target.closest("th");if(!t)return;var k=t.getAttribute("data-k");if(!k)return;if(k===SK)SD=-SD;else{SK=k;SD=(k==="id"||k==="name")?1:-1}renderRows()};
 $("vRows").onclick=async function(e){var tr=e.target.closest("tr[data-id]");if(!tr)return;var nx=tr.nextElementSibling;
  if(nx&&nx.className==="vD"){nx.remove();return}
  var id=tr.getAttribute("data-id"),d=document.createElement("tr");d.className="vD";d.innerHTML='<td colspan="8" class="tiny">⏳ Loading…</td>';tr.after(d);

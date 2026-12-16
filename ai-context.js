@@ -72,7 +72,7 @@ function catalog(q) {
 }
 function build(q) {
   var items = [], L = window.__lib, fl = (L && L.on && L.files) ? L.files() : [], fo = (L && L.on && L.folders) ? L.folders() : {}, rest = [], fh = {};
-  CAT.ctx.forEach(function (f) { items.push({ k: "c", id: f.id, n: leaf(f.p || f.t), d: "AiContext (official documents)", m: f.m, rd: true, kd: kindOf(f.p, f.m), h: "" }); });
+  CAT.ctx.forEach(function (f) { items.push({ k: "c", id: f.id, n: leaf(f.p || f.t), d: "AiContext (calendar, routine and other files)", m: f.m, rd: true, kd: kindOf(f.p, f.m), h: "" }); });
   fl.forEach(function (f) { rest.push({ k: "n", id: f.id, n: f.n, d: f.d, p: f.p, rd: !!f.v, kd: kindOf(f.p), h: hint(f.id, 100) }); });
   Object.keys(fo).forEach(function (path) { var h = hint(fo[path], 160); if (h) fh[path] = h; });
   var qw = words(q);
@@ -100,7 +100,10 @@ function build(q) {
   });
   var tl = items.filter(function (x) { return x.k === "t"; });
   if (tl.length) lines.push("[long admin notes]\n" + tl.map(function (x) { return x.r + " " + x.n; }).join(" ; "));
-  return { items: items, lines: lines.join("\n"), inline: inline };
+  var dirs = [{ k: "d", id: "aicontext", n: "Other files" }].concat(Object.keys(fo).slice(0, 150).map(function (p) { return { k: "d", id: fo[p], n: p }; }));
+  dirs.forEach(function (x, i) { x.r = "D" + (i + 1); });
+  lines.push("[folders: a D id on the SEND line gives the student a button that opens that folder. Add one only when the student asks for a folder. A file you send already shows its folder by itself]\n" + dirs.map(function (x) { return x.r + " " + x.n; }).join(" ; "));
+  return { items: items, dirs: dirs, lines: lines.join("\n"), inline: inline };
 }
 
 // the ids the AI asked for ("NEED_FILES: F3, F7") -> the matching items (valid, not sent yet, at most max)
@@ -125,10 +128,10 @@ function relevant(q) { var t = String(q || "").trim(); return t.length >= 3 && H
 // "SEND: F3, F7 p10" -> the items to show as buttons (any file, also videos; at most max). An optional "p10" after an id = open the viewer at that page
 function parseSend(s, cat, max) {
   var m = /(?:^|\n)\s*SEND\s*:?\s*([^\n]*)/i.exec(String(s || "")); if (!m) return [];
-  var out = [], re = /F(\d+)(?:\s*(?:p|page|:)\s*(\d{1,4}))?/gi, g;
+  var out = [], re = /([FD])(\d+)(?:\s*(?:p|page|:)\s*(\d{1,4}))?/gi, g;
   while ((g = re.exec(m[1]))) {
-    var r = "F" + g[1], it = cat.items.filter(function (x) { return x.r === r; })[0];
-    if (it && it.k !== "t" && !out.some(function (o) { return o.r === r; }) && out.length < max) out.push(g[2] ? Object.assign({}, it, { pg: +g[2] }) : it);
+    var r = g[1].toUpperCase() + g[2], it = cat.items.concat(cat.dirs || []).filter(function (x) { return x.r === r; })[0];
+    if (it && it.k !== "t" && !out.some(function (o) { return o.r === r; }) && out.length < max) out.push(g[3] ? Object.assign({}, it, { pg: +g[3] }) : it);
   }
   return out;
 }
@@ -217,6 +220,35 @@ function edit() {
   });
 }
 
-window.__aiCtx = { relevant: relevant, catalog: catalog, get: get, parseRefs: parseRefs, parseSend: parseSend, wantsMore: wantsMore, reloadAll: reloadAll, isAdmin: isAdmin, edit: edit, refresh: refresh };
+// ---------- the backend files (AiContext) as a folder anyone can open ----------
+function browse() {
+  if (window.__lib && window.__lib.on && window.__lib.showOther) { window.__lib.showOther(); return; }   // a normal page, like Notes
+  if (document.getElementById("aicDir")) return;
+  css();
+  var o = document.createElement("div"); o.id = "aicDir"; o.className = "aic-ov";
+  o.innerHTML = '<div class="aic-bx"><div class="aic-h">📁 Other files</div><div class="aic-l">Loading…</div><div class="aic-f"><span></span><button type="button" data-k="x">Close</button></div></div>';
+  document.body.appendChild(o);
+  o.addEventListener("click", function (e) { if (e.target === o || e.target.getAttribute("data-k") === "x") o.remove(); });
+  refresh().then(function () {
+    var list = o.querySelector(".aic-l"), last = "";
+    list.textContent = CAT.ctx.length ? "" : "No files to show right now.";
+    CAT.ctx.slice().sort(function (a, b) { return String(a.p || a.t).localeCompare(String(b.p || b.t)); }).forEach(function (f) {
+      var path = String(f.p || f.t || ""), dir = path.split("/").slice(0, -1).join(" / ");
+      if (dir !== last) { last = dir; var h = document.createElement("div"); h.className = "aic-s"; h.textContent = "📁 " + dir; list.appendChild(h); }
+      var b = document.createElement("button"); b.type = "button"; b.className = "aic-r"; b.style.cssText = "width:100%;border:0;color:inherit;font:inherit;text-align:left;cursor:pointer;display:block";
+      var img = kindOf(path, f.m) === "photo"; b.textContent = (img ? "🖼️ " : "📄 ") + leaf(path);
+      b.onclick = function () { o.remove(); if (window.__openCtxFile) window.__openCtxFile(f.id, leaf(path), img); else window.open("https://drive.google.com/file/d/" + encodeURIComponent(f.id) + "/view", "_blank"); };
+      list.appendChild(b);
+    });
+  });
+}
+function list() {
+  return refresh().then(function () {
+    return CAT.ctx.map(function (f) { var p = String(f.p || f.t || ""); return { id: f.id, n: leaf(p), dir: p.split("/").slice(0, -1).join(" / "), img: kindOf(p, f.m) === "photo" }; })
+      .sort(function (a, b) { return (a.dir + "/" + a.n).localeCompare(b.dir + "/" + b.n); });
+  });
+}
+
+window.__aiCtx = { list: list, browse: browse, relevant: relevant, catalog: catalog, get: get, parseRefs: parseRefs, parseSend: parseSend, wantsMore: wantsMore, reloadAll: reloadAll, isAdmin: isAdmin, edit: edit, refresh: refresh };
 setTimeout(function () { refresh(); }, 2500);   // warm up, so the first question does not wait
 })();
