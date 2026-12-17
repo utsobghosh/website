@@ -425,15 +425,45 @@ function renderPic(){$("stage").innerHTML='<div class="tabs" style="margin:0 0 1
  Array.prototype.forEach.call($("stage").querySelectorAll("[data-t]"),function(bt){bt.onclick=function(){cur.tab=cur.opt.tabs[+bt.getAttribute("data-t")];renderPic()}})}
 function fileWord(o){return o&&o.img?"photo":"docs file"}
 function show(ids){["s1","su","sp","s2","s3","c1"].forEach(function(i){$(i).classList.toggle("hidden",ids.indexOf(i)<0)})}
-function fit(){var w=$("stage").querySelector(".docx-wrapper");if(!w)return;w.style.zoom=1;var sec=w.querySelector("section.docx");if(!sec)return;w.style.zoom=Math.min(1,($("stage").clientWidth-4)/(sec.offsetWidth+4))}
-window.addEventListener("resize",fit);
+// ----- Preview zoom: the whole page fits on the screen, and 🔍− / 🔍+ / Fit page buttons let you change it -----
+var pvBase=1,pvMul=1;
+function pvBar(){var b=$("pvZoom");if(b)return b;b=document.createElement("div");b.id="pvZoom";b.className="hidden";
+ b.innerHTML='<button type="button" class="s" data-z="out" aria-label="Zoom out">🔍−</button><span id="pvPct">100%</span><button type="button" class="s" data-z="in" aria-label="Zoom in">🔍+</button><button type="button" class="s" data-z="fit">⤢ Fit page</button>';
+ var st=$("stage");st.parentNode.insertBefore(b,st);
+ b.addEventListener("click",function(e){var t=e.target.closest("[data-z]");if(!t)return;var z=t.getAttribute("data-z");
+  if(z==="fit")pvMul=1;else if(z==="in")pvMul=Math.min(4,pvMul*1.2);else pvMul=Math.max(.25,pvMul/1.2);
+  applyZoom()});
+ st.addEventListener("wheel",function(e){if(!e.ctrlKey)return;e.preventDefault();pvMul=Math.max(.25,Math.min(4,pvMul*(e.deltaY<0?1.1:0.9)));applyZoom()},{passive:false});   // Ctrl + mouse wheel = zoom the page
+ return b}
+function applyZoom(){var st=$("stage"),w=st.querySelector(".docx-wrapper");if(!w)return;var z=Math.max(.1,pvBase*pvMul);w.style.zoom=z;
+ var p=$("pvPct");if(p)p.textContent=Math.round(z*100)+"%";
+ st.style.overflowX=pvMul>1.001?"auto":"hidden";st.style.overflowY="hidden"}
+function fit(reset){
+ var st=$("stage"),w=st.querySelector(".docx-wrapper"),bar=pvBar();
+ if(!w){bar.classList.add("hidden");return}
+ if(reset)pvMul=1;
+ w.style.zoom=1;
+ var sec=w.querySelector("section.docx");if(!sec)return;
+ var pages=w.querySelectorAll("section.docx").length;
+ var availW=Math.max(160,st.clientWidth-4);
+ var r=st.getBoundingClientRect(),top=Math.max(0,Math.min(r.top,window.innerHeight*.45));
+ var availH=Math.max(200,window.innerHeight-top-(window.innerWidth<=760?72:24));   // room for the bar above + the bottom menu
+ var z=Math.min(1,availW/(sec.offsetWidth+4));
+ if(pages<=1)z=Math.min(z,availH/(sec.offsetHeight+4));   // one page (cover page): fit the whole page on the screen
+ pvBase=Math.max(.1,z);
+ bar.classList.remove("hidden");applyZoom();
+ if(pages<=1){var pg=w.querySelector("section.docx"),b=pg.getBoundingClientRect(),lim=window.innerHeight-(window.innerWidth<=760?72:24);
+  if(b.height>0&&b.bottom>lim){pvBase=Math.max(.1,pvBase*(b.height-(b.bottom-lim))/b.height);applyZoom()}}   // reflow / scroll can move the page after zooming: shrink once more so the bottom is really on screen
+}
+window.addEventListener("resize",function(){fit(false)});
 
 function renderOpts(){$("opts").innerHTML="";var optN=0;OPTIONS.forEach(function(o){if(o.upload||o.hid)return;var n=optN++,b=document.createElement("button");b.className="opt";b.setAttribute("data-oid",o.id);b.innerHTML='<img class="thumb" data-t="'+esc(o.id)+'" alt="" hidden><span class="tx"><b class="n">'+(n+1)+'.</b> '+esc(o.title)+'<small>'+esc(o.desc)+'</small></span>';
  b.onclick=function(){if(o.kind==="file"){window.__frontDl&&window.__frontDl(o,b);return}cur.opt=o;if(window.__frontFields)window.__frontFields(o);if(o.kind==="cover"&&window.__frontTpl)window.__frontTpl(o).catch(function(){});cur.tab=o.tabs?o.tabs[0]:null;cur.file=null;cur.pages=1;$("note").value="";cur.late=false;
   if(o.img){cur.skip=true;cur.late=true;proceed("-","-");return}   // photo (exam routine): no personal info up front; the ID is asked only when "send to print" is pressed (and not at all when logged in)
   cur.skip=false;
-  if(o.kind!=="cover"){var kw=knownWho();if(kw&&kw.name&&kw.sec){$("sid").value=kw.id;$("sname").value=kw.name;$("ssec").value=kw.sec;proceed(kw.id,kw.name);return}}   // logged in: the cover page uses the logged-in ID and name, nothing to type
-  show(["s2"]);$("sid").focus()};$("opts").appendChild(b)});if(window.__frontAdmin)window.__frontAdmin($("opts"))}renderOpts();
+  /* Cover page: ALWAYS show the "About you" card first, so the person can check / change the details (e.g. downloading it for a friend). If the boxes are empty and someone is logged in, fill them with the logged-in details. */
+  if(!$("sid").value.trim()){var kw=knownWho();if(kw&&kw.id){$("sid").value=kw.id;$("sname").value=kw.name||"";$("ssec").value=kw.sec||"";autoName=STUDENTS[kw.id]||"";autoSec=SECTION_OF[kw.id]||"";nameTouched=secTouched=false;sidDone=true}}
+  show(["s2"]);$("sid").focus()};$("opts").appendChild(b)});if(window.__frontAdmin)window.__frontAdmin($("opts"));if(typeof fillThumbs==="function")fillThumbs()}renderOpts();
 $("back1").onclick=function(){show([cur.opt&&cur.opt.upload?"su":"s1"])};
 $("suBack").onclick=function(){show(["s1"])};
 $("suNext").onclick=function(){if(!cur.file){say("errSu","Please choose your file first.");return}say("errSu","");needWho(openWarn)};$("back2").onclick=function(){show([cur.skip?"s1":"s2"])};
@@ -465,11 +495,11 @@ $("sname").addEventListener("keydown",function(e){if(e.key==="Enter"){e.preventD
 async function proceed(id,name){
   $("mism").classList.add("hidden");cur.id=id;cur.name=name;cur.vals=(cur.opt&&cur.opt.kind==="cover"&&window.__frontCollect)?window.__frontCollect(cur.opt):null;if(window.__frontSaveName&&!cur.skip)window.__frontSaveName(id,name);cur.section=cur.skip?"-":$("ssec").value.trim().toUpperCase();if(!cur.skip){try{localStorage.setItem("me",JSON.stringify({id:id,name:name,sec:cur.section}))}catch(e){}}
   /* Download only on a photo: nothing is saved about the person */
-  show(["s3"]);$("stage").innerHTML='<p class="note" style="padding:16px">Loading preview…</p>';
+  show(["s3"]);$("stage").innerHTML='<p class="note" style="padding:16px">Loading preview…</p>';pvBar().classList.add("hidden");
   $("dlMain").textContent="📥 Download "+fileWord(cur.opt);$("dlPrev").textContent="📥 Download "+fileWord(cur.opt);$("warnDl").textContent="📥 No, just download the "+fileWord(cur.opt);
   if(cur.opt.img){renderPic();return}
   try{if(cur.opt.kind==="cover"&&window.__frontTpl)await window.__frontTpl(cur.opt);var blob=await buildDocx([curRec(1)]);$("stage").innerHTML="";
-   await docx.renderAsync(blob,$("stage"),null,{className:"docx",inWrapper:true,ignoreLastRenderedPageBreak:true});fit()}
+   await docx.renderAsync(blob,$("stage"),null,{className:"docx",inWrapper:true,ignoreLastRenderedPageBreak:true});fit(true)}
   catch(e){$("stage").innerHTML='<p class="note" style="padding:16px">Preview could not load ('+esc(e.message||e)+'). You can still send it to print.</p>'}}
 function warn(msg,a,b){choices={a:a,b:b};var m=$("mism");m.className="banner err";
   m.innerHTML="<div>⚠️ "+esc(msg)+'</div><div style="margin-top:8px"><button class="p" style="margin:0 6px 6px 0" data-k="a">'+esc(a.label)+'</button><button class="s" style="margin:0 0 6px 0" data-k="b">'+esc(b.label)+"</button></div>";
@@ -536,11 +566,14 @@ function pgOf(t){var m=/\((\d+) pages?\)/.exec(baseOpt(t));return m?+m[1]:1}
 function priceTxt(o){if(isUp(o.option)&&!/\(\d+ pages?\)/.test(baseOpt(o.option)))return "—";return money(optOf(o.option),+o.copies||1,pgOf(o.option))+" "+CURRENCY}   // admin: no price when an uploaded file's page count is unknown
 function optCell(t){var u=linkOf(t),pm=/\((\d+) pages?\)/.exec(baseOpt(t));return esc(dispOpt(t))+(pm&&+pm[1]>1?' <small>· '+pm[1]+' pages</small>':"")+(u?' <a href="'+esc(u)+'" target="_blank" rel="noopener">🔗 open</a>':"")+(noteOf(t)?'<br><small>📝 '+esc(noteOf(t))+'</small>':"")}
 var H2C="https://cdn.jsdelivr.net/npm/html2canvas@1.4.1/dist/html2canvas.min.js";   // turns the first page of a Word file into a small picture for Print status
-var pdfDoc=null,pdfPg=1,upUrl=null,PDFJS="https://cdn.jsdelivr.net/npm/pdfjs-dist@3.11.174/build/";
+var pdfDoc=null,pdfPg=1,pdfZm=1,upUrl=null,PDFJS="https://cdn.jsdelivr.net/npm/pdfjs-dist@3.11.174/build/";
+function pxLen(s){var m=/([\d.]+)\s*(pt|px|cm|mm|in)?/.exec(s||"");if(!m)return 0;return parseFloat(m[1])*({px:1,pt:96/72,cm:96/2.54,mm:96/25.4,"in":96}[m[2]||"px"]||1)}   // "841.95pt" -> 1122.6 px (docx-preview writes page height in pt)
 // ----- small pictures so a file can be recognised without reading its name -----
 function thumbSrc(o){var F=(typeof ASSET_FILES!=="undefined"&&ASSET_FILES)||{},v=(typeof ASSET_VERSION!=="undefined"&&ASSET_VERSION)?"?v="+encodeURIComponent(ASSET_VERSION):"";
- return(typeof THUMBS!=="undefined"&&THUMBS[o.id])||(o.tabs&&typeof IMAGES!=="undefined"&&IMAGES[o.tabs[0].key])||(F.thumbs&&F.thumbs[o.id]&&F.thumbs[o.id]+v)||(o.tabs&&F.images&&F.images[o.tabs[0].key]&&F.images[o.tabs[0].key]+v)||""}   // if the downloaded copy is missing (opened from a computer folder, slow phone...), the picture file is simply used as a normal <img>
-function fillThumbs(){var im=document.querySelectorAll("img.thumb[data-t]");for(var i=0;i<im.length;i++){var o=null;for(var k=0;k<OPTIONS.length;k++)if(OPTIONS[k].id===im[i].getAttribute("data-t"))o=OPTIONS[k];var u=o?thumbSrc(o):"";if(u){im[i].onerror=function(){this.hidden=true};im[i].src=u;im[i].hidden=false}}}
+ return(o.thumbId?("https://drive.google.com/thumbnail?id="+encodeURIComponent(o.thumbId)+"&sz=w400"):o.thumb)||(typeof THUMBS!=="undefined"&&THUMBS[o.id])||(o.tabs&&typeof IMAGES!=="undefined"&&IMAGES[o.tabs[0].key])||(F.thumbs&&F.thumbs[o.id]&&F.thumbs[o.id]+v)||(o.tabs&&F.images&&F.images[o.tabs[0].key]&&F.images[o.tabs[0].key]+v)||""}   // if the downloaded copy is missing (opened from a computer folder, slow phone...), the picture file is simply used as a normal <img>
+function fillThumbs(){var im=document.querySelectorAll("img.thumb[data-t]");Array.prototype.forEach.call(im,function(el){var o=null;for(var k=0;k<OPTIONS.length;k++)if(OPTIONS[k].id===el.getAttribute("data-t"))o=OPTIONS[k];var u=o?thumbSrc(o):"";if(!u)return;
+ el.onerror=function(){var id=o&&o.thumbId;if(id&&!/googleusercontent\.com/.test(this.src)){this.src="https://lh3.googleusercontent.com/d/"+encodeURIComponent(id)+"=w400";return}this.hidden=true};
+ el.src=u;el.hidden=false})}
 if(document.readyState==="complete")fillThumbs();else window.addEventListener("load",fillThumbs);
 function driveIdOf(t){var m=/\/d\/([\w-]+)/.exec(linkOf(t));return m?m[1]:""}
 function thumbOf(t){var m=baseOpt(t).split("|")[2];m=m&&m.trim();return /^[\w-]{10,}$/.test(m||"")?m:driveIdOf(t)}   // Drive id of the small preview picture; if there is none (PowerPoint, old Word...) Google Drive makes the picture of the original file
@@ -574,10 +607,12 @@ function addScript(u){return new Promise(function(res,rej){var s=document.create
 async function openPdf(buf){var lib=await loadPdfJs();return await lib.getDocument({data:buf.slice()}).promise}
 async function renderPdfPage(n){
  if(!pdfDoc)return;pdfPg=Math.max(1,Math.min(pdfDoc.numPages,n));
- var pg=await pdfDoc.getPage(pdfPg),host=$("upThumb"),dpr=Math.min(window.devicePixelRatio||1,2),w=Math.min(host.clientWidth||300,560),v0=pg.getViewport({scale:1}),vp=pg.getViewport({scale:w/v0.width*dpr}),cv=document.createElement("canvas");
- cv.width=vp.width;cv.height=vp.height;cv.style.width=(vp.width/dpr)+"px";
+ var pg=await pdfDoc.getPage(pdfPg),host=$("upThumb"),dpr=Math.min(window.devicePixelRatio||1,2),w=Math.min(host.clientWidth||300,560),v0=pg.getViewport({scale:1}),fitS=Math.min(w/v0.width,340/v0.height),vp=pg.getViewport({scale:fitS*pdfZm*dpr}),cv=document.createElement("canvas");   // fit the whole PDF page inside the preview box, times the zoom
+ cv.width=Math.round(vp.width);cv.height=Math.round(vp.height);cv.style.width=(vp.width/dpr)+"px";
  await pg.render({canvasContext:cv.getContext("2d"),viewport:vp}).promise;
- host.innerHTML="";host.appendChild(cv);$("upPgLbl").textContent="Page "+pdfPg+" of "+pdfDoc.numPages;$("upPrevB").disabled=pdfPg<=1;$("upNextB").disabled=pdfPg>=pdfDoc.numPages}
+ host.innerHTML="";host.appendChild(cv);host.style.maxHeight=pdfZm>1.001?"72vh":"";host.style.justifyContent=pdfZm>1.001?"flex-start":"center";host.scrollTop=0;host.scrollLeft=0;
+ var zw=$("upZoomW");if(zw)zw.classList.remove("hidden");var zp=$("upZoomPct");if(zp)zp.textContent=Math.round(fitS*pdfZm*100)+"%";
+ $("upPgLbl").textContent="Page "+pdfPg+" of "+pdfDoc.numPages;$("upPrevB").disabled=pdfPg<=1;$("upNextB").disabled=pdfPg>=pdfDoc.numPages}
 // Word / PowerPoint files: the page (or slide) count is written inside the file
 async function guessOfficePages(f){
  try{if(typeof JSZip==="undefined"||!/\.(docx|pptx)$/i.test(f.name))return 0;
@@ -652,15 +687,26 @@ async function buildPptSlide(P,i){
   var tree=px1(doc,"p:spTree");if(tree)await walk(tree);return d}
 // shows `count` pages one at a time inside `host` (`wrap` holds them); getEl(i) gives page i; natW = width of one page in px
 function pagedView(host,wrap,count,getEl,natW,unit,pre){
-  var all=pre||[],pg=0,zm=1,Z=[1,1.8,2.8];
+  var all=pre||[],pg=0,zm=1;                      // zm = zoom relative to "whole page fits" (1 = fit page, >1 = zoomed in, <1 = smaller than fit)
   async function go(k){pg=Math.max(0,Math.min(count-1,k));if(!all[pg]){all[pg]=await getEl(pg);wrap.appendChild(all[pg])}
    all.forEach(function(e,i){if(e)e.style.display=i===pg?"":"none"});
-   wrap.style.zoom=Math.min(1,host.clientWidth/natW)*zm;host.style.maxHeight=zm>1?"72vh":"";host.style.justifyContent=zm>1?"flex-start":"center";host.scrollTop=0;host.scrollLeft=0;
+   await new Promise(function(r){requestAnimationFrame(r)});   // let the browser lay the page out before measuring it
+   var el=all[pg];wrap.style.zoom=1;
+   var fitZ=Math.min(1,Math.max(.05,(host.clientWidth-4)/natW));
+   var eh=el?(el.offsetHeight||el.scrollHeight||0):0;
+   if(eh)fitZ=Math.min(fitZ,340/eh);   // fit the whole page / slide inside the preview box (not just the width)
+   var z=Math.max(.05,fitZ*zm);wrap.style.zoom=z;
+   host.style.maxHeight=zm>1.001?"72vh":"";host.style.justifyContent=zm>1.001?"flex-start":"center";host.scrollTop=0;host.scrollLeft=0;
+   var zp=$("upZoomPct");if(zp)zp.textContent=Math.round(z*100)+"%";
    $("upPgLbl").textContent=count>1?unit+" "+(pg+1)+" of "+count:"";$("upPrevB").disabled=pg<=0;$("upNextB").disabled=pg>=count-1}
-  $("upNav").classList.remove("hidden");$("upZoomB").classList.remove("hidden");
+  $("upNav").classList.remove("hidden");$("upZoomW").classList.remove("hidden");
   [$("upPrevB"),$("upNextB"),$("upPgLbl")].forEach(function(e){e.classList.toggle("hidden",count<2)});
   $("upPrevB").onclick=function(){go(pg-1)};$("upNextB").onclick=function(){go(pg+1)};
-  $("upZoomB").onclick=function(){zm=Z[(Z.indexOf(zm)+1)%Z.length];go(pg)};
+  $("upZoomOut").onclick=function(){zm=Math.max(.4,zm/1.25);go(pg)};
+  $("upZoomIn").onclick=function(){zm=Math.min(4,zm*1.25);go(pg)};
+  $("upZoomB").onclick=function(){zm=1;go(pg)};   // Fit page
+  function onRz(){if(!document.body.contains(host)){window.removeEventListener("resize",onRz);return}go(pg)}
+  if(window.__upRz)window.removeEventListener("resize",window.__upRz);window.__upRz=onRz;window.addEventListener("resize",onRz);
   return go(0)}
 // ----- Tap a picture to see it bigger (tap again to zoom more, tap outside or ✕ to close) -----
 var lb=document.createElement("div");lb.className="imgview hidden";lb.innerHTML='<button class="lbx" type="button" aria-label="Close">✕</button><img alt=""><div class="lbh">Tap the picture to zoom in or out · tap outside to close</div>';document.body.appendChild(lb);
@@ -673,7 +719,7 @@ function stepper(m,p,inp,min,max){
  $(m).onclick=function(){var i=$(inp);i.value=Math.max(min,(+i.value||min)-1);i.dispatchEvent(new Event("input"))};
  $(p).onclick=function(){var i=$(inp);i.value=Math.min(max,(+i.value||min)+1);i.dispatchEvent(new Event("input"))}}
 function renderUpload(){
- cur.photos=null;cur.file=null;cur.pages=1;cur.exact=false;pdfDoc=null;if(upUrl){URL.revokeObjectURL(upUrl);upUrl=null}
+ cur.photos=null;cur.file=null;cur.pages=1;cur.exact=false;pdfDoc=null;pdfZm=1;if(upUrl){URL.revokeObjectURL(upUrl);upUrl=null}
  $("suBody").innerHTML=
   '<div id="upPickRow" class="pickrow"><label class="bigpick pk1" for="upf">📂 Choose a file<small>PDF, Word, PowerPoint or photos (several photos = one PDF)'+(MAX_UPLOAD_MB>0?' · up to '+MAX_UPLOAD_MB+' MB':'')+'</small></label>'+
   '<label class="bigpick pk2" for="upCam">📷 Take a photo<small>of a page or your notes</small></label></div>'+
@@ -699,7 +745,7 @@ function renderUpload(){
  say("errSu","");updPrice()}
 function toB64(f){return new Promise(function(res,rej){var r=new FileReader();r.onload=function(){res(String(r.result).split(",")[1]||"")};r.onerror=function(){rej(r.error||new Error("could not read the file"))};r.readAsDataURL(f)})}
 async function readUpload(f,photos){
- cur.file=null;say("errSu","");pdfDoc=null;$("upOpts").classList.add("hidden");$("upPrev").innerHTML="";$("upPickRow").classList.remove("hidden");
+ cur.file=null;say("errSu","");pdfDoc=null;pdfZm=1;$("upOpts").classList.add("hidden");$("upPrev").innerHTML="";$("upPickRow").classList.remove("hidden");
  if(!f){$("upInfo").textContent="";return}
  var nm=f.name||"file";
  if(MAX_UPLOAD_MB>0&&f.size>MAX_UPLOAD_MB*1048576){$("upInfo").textContent="";say("errSu","That file is too big. Please choose a file under "+MAX_UPLOAD_MB+" MB.");return}
@@ -721,14 +767,14 @@ async function readUpload(f,photos){
   cur.file={name:f.name,mime:f.type||"application/octet-stream",b64:b64,size:f.size,thumb:sm};cur.pages=n;
   $("upPickRow").classList.add("hidden");$("upInfo").textContent="";
   $("upPrev").innerHTML='<div class="upprev"><div class="upthumb" id="upThumb">'+thumb+'</div>'+
-   '<div id="upNav" class="upnav'+(pdfDoc&&n>1?'':' hidden')+'"><button type="button" class="s" id="upPrevB">◀</button><span id="upPgLbl"></span><button type="button" class="s" id="upNextB">▶</button><button type="button" class="s hidden" id="upZoomB">🔍</button></div>'+
+   '<div id="upNav" class="upnav'+(pdfDoc?'':' hidden')+'"><button type="button" class="s" id="upPrevB">◀</button><span id="upPgLbl"></span><button type="button" class="s" id="upNextB">▶</button><span class="upzoom hidden" id="upZoomW"><button type="button" class="s" id="upZoomOut" aria-label="Zoom out">🔍−</button><span id="upZoomPct">100%</span><button type="button" class="s" id="upZoomIn" aria-label="Zoom in">🔍+</button><button type="button" class="s" id="upZoomB">⤢ Fit page</button></span></div>'+
    '<div class="upmeta"><b>'+esc(f.name)+'</b><div class="tiny">'+sizeTxt(f.size)+(cur.photos&&cur.photos.length>1?' · '+cur.photos.length+' photos made into one PDF':'')+'</div></div>'+
    '<div><button type="button" class="s" id="upChange">🔄 Change file</button> <button type="button" class="s danger" id="upClear">✕ Remove</button></div>'+
    (cur.photos?'<div class="tiny" style="margin-top:8px">More pages? Add more photos and they all go into one PDF.</div><div><button type="button" class="s" id="upAdd">➕ Add photos</button> <button type="button" class="s" id="upAddCam">📷 Take another</button></div>':'')+'</div>';
   $("upChange").onclick=function(){$("upf").click()};if($("upAdd")){$("upAdd").onclick=function(){$("upMore").click()};$("upAddCam").onclick=function(){$("upMoreCam").click()}};$("upClear").onclick=function(){renderUpload()};
   if(kind==="word"&&/\.docx$/i.test(f.name)){var hh=$("upThumb");try{hh.innerHTML="";await docx.renderAsync(f,hh,null,{className:"docx",inWrapper:true,ignoreLastRenderedPageBreak:true});
-    var ww=hh.querySelector(".docx-wrapper"),sc=ww&&ww.querySelector("section.docx");if(!sc)throw 0;try{cur.file.thumb=await docSmall(sc,parseFloat(sc.style.minHeight)||sc.offsetWidth*1.4142)}catch(x){}   /* picture of page 1 for Print status (taken before shrinking the view) */
-    var secs=Array.prototype.slice.call(ww.querySelectorAll("section.docx")),PW=sc.offsetWidth,PH=parseFloat(sc.style.minHeight)||PW*1.4142,vp=[];
+     var ww=hh.querySelector(".docx-wrapper"),sc=ww&&ww.querySelector("section.docx");if(!sc)throw 0;try{cur.file.thumb=await docSmall(sc,pxLen(sc.style.minHeight)||sc.offsetWidth*1.4142)}catch(x){}   /* picture of page 1 for Print status (taken before shrinking the view) */
+     var secs=Array.prototype.slice.call(ww.querySelectorAll("section.docx")),PW=sc.offsetWidth,PH=pxLen(sc.style.minHeight)||PW*1.4142,vp=[];
      /* a Word file without page breaks comes out as ONE very long page: cut it into real page-sized pieces */
      secs.forEach(function(x){var np=Math.max(1,Math.ceil((x.scrollHeight-6)/PH));for(var j=0;j<np;j++)vp.push({s:x,j:j,np:np})});
      secs.forEach(function(x){if(x.parentNode)x.parentNode.removeChild(x)});ww.style.padding="0";ww.style.background="transparent";
@@ -740,7 +786,8 @@ async function readUpload(f,photos){
      try{cur.file.thumb=P.thumb||await docSmall(first)}catch(x){}   /* small picture of slide 1 for Print status */
      n=P.slides.length;exact=true;cur.pages=n;
      await pagedView(ph,pw,n,function(i){return buildPptSlide(P,i)},P.W/PEMU,"Slide",[first])}catch(e){ph.innerHTML=thumb}}
-  if(pdfDoc){$("upPrevB").onclick=function(){renderPdfPage(pdfPg-1)};$("upNextB").onclick=function(){renderPdfPage(pdfPg+1)};
+  if(pdfDoc){pdfZm=1;$("upPrevB").onclick=function(){renderPdfPage(pdfPg-1)};$("upNextB").onclick=function(){renderPdfPage(pdfPg+1)};
+   $("upZoomOut").onclick=function(){pdfZm=Math.max(.4,pdfZm/1.25);renderPdfPage(pdfPg)};$("upZoomIn").onclick=function(){pdfZm=Math.min(4,pdfZm*1.25);renderPdfPage(pdfPg)};$("upZoomB").onclick=function(){pdfZm=1;renderPdfPage(pdfPg)};
    await renderPdfPage(1).catch(function(){$("upThumb").innerHTML='<div class="nopv">📕<br>PDF</div>'})}
   $("upPages").value=n;cur.exact=exact;   // pages are only used (silently) when the file tells us the exact number
   $("suDl").textContent="📥 Download "+upWord();$("upOpts").classList.remove("hidden");updPrice()}

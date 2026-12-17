@@ -64,6 +64,7 @@ function doGet(e) {
   if (p.gmfile)  return ContentService.createTextOutput(spFileB64_(String(p.gmfile), String(p.n || "0")));   // seat plan from Gmail: the PDF as base64
   if (p.topics)  return json_(getTopics_());
   if (p.visits)  return json_(getVisits_(String(p.pin || ""), String(p.dev || "")));
+  if (p.devstats) return json_(devStats_(String(p.pin || "")));   // Admin > Visitors: device kinds per ID, totals and page errors
   if (p.visitdays) return json_(getVisitDays_(String(p.pin || ""), String(p.id || "")));
   if (p.notify)  return json_(getNotify_(String(p.pin || "")));
   if (p.logins)  return json_(getLogins_(String(p.pin || "")));
@@ -95,6 +96,9 @@ function doPost(e) {
   if (b.action === "lib") return json_(libSet_(b));
   if (b.action === "libclean") return json_(libClean_(b));
   if (b.action === "libtext") return json_(ltSet_(b));
+  if (b.action === "coverUpload") return json_(coverUpload_(b));   // admin: upload a custom cover page (.docx) into COVER_FOLDER_ID
+  if (b.action === "coverThumb")  return json_(coverThumb_(b));    // admin: save the preview picture of a cover page (in the Previews sub-folder)
+  if (b.action === "coverDelete") return json_(coverDelete_(b));   // admin: delete a custom cover page from the list AND its Drive file + preview
 
   var lock = LockService.getScriptLock();
   lock.waitLock(20000);
@@ -105,6 +109,8 @@ function doPost(e) {
     if (b.action === "home")   return json_(setHome_(b));   // admin: save the Home screen buttons
     if (b.action === "tfold")  return json_(setTfold_(b));   // admin: save the folders of the Tools list
     if (b.action === "visit")  return json_(logVisit_(b));
+    if (b.action === "dev_info")    return json_(devInfo_(b));    // phone / laptop info of a device (sent by visits.js)
+    if (b.action === "client_err")  return json_(clientErr_(b));  // a page error report (sent by visits.js)
     if (b.action === "ai")     return json_(logAi_(b));
     if (b.action === "login")  return json_(logLogin_(b));
     if (b.action === "notify") return json_(setNotify_(b));
@@ -714,6 +720,7 @@ function setTopics_(b) {
 // =====================================================================================================
 //  Front list ("Which file do you want?") and student names.  Tabs "FrontItems" and "Names".
 // =====================================================================================================
+var COVER_FOLDER_ID = "17UsztoO1QtThje7NK-OXXvJ0X206YEdx";   // Drive folder of custom cover pages ("Add to list" lists it and uploads into it)
 function frontSheet_() {
   var ss = SpreadsheetApp.getActiveSpreadsheet(), sh = ss.getSheetByName("FrontItems");
   if (!sh) { sh = ss.insertSheet("FrontItems"); sh.getRange("A:C").setNumberFormat("@"); sh.getRange(1, 1, 1, 4).setValues([["Id", "Order", "Json", "Updated"]]); sh.setFrozenRows(1); }
@@ -739,8 +746,10 @@ function getFront_() {
 function cleanFront_(it) {
   if (!it || !/^[A-Za-z0-9]{3,24}$/.test(String(it.id || "")) || !/^[-\w]{10,80}$/.test(String(it.did || ""))) return null;
   var f = []; (it.fields || []).slice(0, 30).forEach(function (k) { k = String(k).slice(0, 60); if (k) f.push(k); });
+  var th = String(it.thumb || ""); if (!/^data:image\/(jpeg|png);base64,[A-Za-z0-9+/=]+$/.test(th) || th.length > 40000) th = "";   // old style: small picture kept in the cell
+  var tid = String(it.thumbId || ""); if (!/^[-\w]{10,}$/.test(tid)) tid = "";   // new style: Drive id of the preview picture (stored in the Previews sub-folder)
   return { id: String(it.id), title: String(it.title || "").slice(0, 80), desc: String(it.desc || "").slice(0, 120), kind: it.kind === "cover" ? "cover" : "file",
-    did: String(it.did), fname: String(it.fname || "").slice(0, 120), mime: String(it.mime || "").slice(0, 100), fields: f };
+    did: String(it.did), fname: String(it.fname || "").slice(0, 120), mime: String(it.mime || "").slice(0, 100), fields: f, thumb: th, thumbId: tid };
 }
 // admin only. b = {pin, op:"set"|"del"|"up", item | id}
 function setFront_(b) {
@@ -762,6 +771,73 @@ function setFront_(b) {
   } else return { ok: false, error: "op" };
   CacheService.getScriptCache().remove("front");
   return { ok: true };
+}
+
+// admin only. b = {pin, name, data(base64)}: saves a cover-page .docx into COVER_FOLDER_ID and makes it "anyone with the link" readable
+function coverUpload_(b) {
+  if (String(b.pin || "") !== ADMIN_PIN) return { ok: false, error: "pin" };
+  try {
+    var name = String(b.name || "cover.docx").replace(/[\\\/|\r\n]/g, " ").trim().slice(0, 120);
+    if (!/\.docx$/i.test(name)) return { ok: false, error: "Only a Word .docx file can be a cover page." };
+    var bytes = Utilities.base64Decode(String(b.data || ""));
+    if (!bytes.length) return { ok: false, error: "The file is empty." };
+    if (bytes.length > 15 * 1024 * 1024) return { ok: false, error: "The file is too big (max 15 MB)." };
+    var folder = DriveApp.getFolderById(COVER_FOLDER_ID);
+    var f = folder.createFile(Utilities.newBlob(bytes, "application/vnd.openxmlformats-officedocument.wordprocessingml.document", name));
+    try { f.setSharing(DriveApp.Access.ANYONE_WITH_LINK, DriveApp.Permission.VIEW); } catch (e) {}
+    try { CacheService.getScriptCache().remove("fo2" + COVER_FOLDER_ID); } catch (e) {}   // so the folder list shows the new file at once on every device
+    return { ok: true, id: f.getId(), name: f.getName() };
+  } catch (e) { return { ok: false, error: String(e && e.message || e) }; }
+}
+
+// the "Previews" sub-folder inside COVER_FOLDER_ID (created on first use) — keeps preview pictures out of the cover-page list
+function coverPreviews_() {
+  var root = DriveApp.getFolderById(COVER_FOLDER_ID), it = root.getFoldersByName("Previews");
+  return it.hasNext() ? it.next() : root.createFolder("Previews");
+}
+// true when the file/folder is inside COVER_FOLDER_ID (up to 4 levels deep: Previews, etc.)
+function inCoverFolder_(item) {
+  var q = [item];
+  for (var d = 0; d < 4 && q.length; d++) {
+    var nq = [];
+    for (var i = 0; i < q.length; i++) {
+      var ps = q[i].getParents();
+      while (ps.hasNext()) { var p = ps.next(); if (p.getId() === COVER_FOLDER_ID) return true; nq.push(p); }
+    }
+    q = nq;
+  }
+  return false;
+}
+// admin only. b = {pin, name, data(base64 JPEG), old(optional preview id to replace)} -> {ok, id}
+function coverThumb_(b) {
+  if (String(b.pin || "") !== ADMIN_PIN) return { ok: false, error: "pin" };
+  try {
+    var bytes = Utilities.base64Decode(String(b.data || ""));
+    if (!bytes.length) return { ok: false, error: "The preview picture is empty." };
+    if (bytes.length > 500 * 1024) return { ok: false, error: "The preview picture is too big." };
+    var nm = String(b.name || "preview.jpg").replace(/[\\\/|\r\n]/g, " ").replace(/\.(png|jpe?g)$/i, "") + ".jpg";
+    var f = coverPreviews_().createFile(Utilities.newBlob(bytes, "image/jpeg", nm.slice(0, 140)));
+    try { f.setSharing(DriveApp.Access.ANYONE_WITH_LINK, DriveApp.Permission.VIEW); } catch (e) {}
+    if (b.old) { try { var of = DriveApp.getFileById(String(b.old)); if (inCoverFolder_(of)) of.setTrashed(true); } catch (e) {} }   // old preview: move to trash
+    return { ok: true, id: f.getId() };
+  } catch (e) { return { ok: false, error: String(e && e.message || e) }; }
+}
+// admin only. b = {pin, id (front-list item id), did (Word file id), thumbId (preview id)}: removes the item from the list AND moves its Drive file + preview to Drive trash
+function coverDelete_(b) {
+  if (String(b.pin || "") !== ADMIN_PIN) return { ok: false, error: "pin" };
+  try {
+    var id = String(b.id || "");
+    if (!/^[A-Za-z0-9]{3,24}$/.test(id)) return { ok: false, error: "Unknown item." };
+    var del = setFront_({ pin: b.pin, op: "del", id: id });
+    if (!del || !del.ok) return { ok: false, error: (del && del.error) || "Could not remove it from the list." };
+    var trashed = [];
+    [b.did, b.thumbId].forEach(function (x) {
+      x = String(x || ""); if (!/^[-\w]{10,}$/.test(x)) return;
+      try { var f = DriveApp.getFileById(x); if (inCoverFolder_(f)) { f.setTrashed(true); trashed.push(x); } } catch (e) {}
+    });
+    try { CacheService.getScriptCache().remove("fo2" + COVER_FOLDER_ID); } catch (e) {}
+    return { ok: true, trashed: trashed };
+  } catch (e) { return { ok: false, error: String(e && e.message || e) }; }
 }
 
 function nameSheet_() {
@@ -1267,17 +1343,18 @@ function getLive_(pin, back) {
     }
   });
   function wl(m) { return Object.keys(m || {}).map(function (k) { return [k, Math.round(m[k])]; }).filter(function (x) { return x[1] > 0; }).sort(function (a, b) { return b[1] - a[1]; }).slice(0, 10); }
-  var people = [], guests = [], byId = {};
+  var people = [], guests = [], byId = {}, info = devInfoMap_();   // info: device -> {ty, os, br} (VisitDevInfo tab)
   Object.keys(dv).forEach(function (k) {
     var o = dv[k], act = now - o.l < LIVE_ACTIVE_MS;
-    if (!o.id) { guests.push({ dev: k, secs: Math.round(o.s), first: o.f, last: o.l, inapp: !!o.a, active: act, where: wl(o.m) }); return; }
+    if (!o.id) { var gi = info[k] || {}; guests.push({ dev: k, secs: Math.round(o.s), first: o.f, last: o.l, inapp: !!o.a, active: act, where: wl(o.m), ty: gi.ty, os: gi.os, br: gi.br }); return; }
     var b = byId[o.id] = byId[o.id] || { devs: 0, act: 0, s: 0, f: 0, l: 0, a: 0, m: {} };
+    var di = info[k] || {}, wo = wl(o.m); (b.dl = b.dl || []).push({ dev: k, secs: Math.round(o.s), last: o.l, active: act, top: wo.length ? wo[0][0] : "", ty: di.ty, os: di.os, br: di.br });
     b.devs++; if (act) b.act++; b.s += o.s; b.l = Math.max(b.l, o.l); if (o.a) b.a = 1; if (o.f && (!b.f || o.f < b.f)) b.f = o.f; addMap_(b.m, o.m);
   });
   Object.keys(iv).forEach(function (k) { byId[k] = byId[k] || { devs: 0, act: 0, s: 0, f: 0, l: 0, a: 0, m: {} }; });
   Object.keys(byId).forEach(function (k) {
     var b = byId[k], u = iv[k], secs = u ? u.s : b.s, lastT = Math.max(b.l, u ? u.l : 0), first = u && u.f ? u.f : b.f;   // per-ID (union) time; older rows without it fall back to the device total
-    people.push({ id: k, secs: Math.round(secs), first: first, last: lastT, inapp: !!(b.a || (u && u.a)), devs: b.devs, act: b.act, active: now - lastT < LIVE_ACTIVE_MS, where: wl(u && Object.keys(u.m).length ? u.m : b.m) });
+    people.push({ id: k, secs: Math.round(secs), first: first, last: lastT, inapp: !!(b.a || (u && u.a)), devs: b.devs, act: b.act, active: now - lastT < LIVE_ACTIVE_MS, where: wl(u && Object.keys(u.m).length ? u.m : b.m), dl: (b.dl || []).sort(function (x, y) { return y.last - x.last; }) });
   });
   return { ok: true, now: now, today: day, people: people, guests: guests };
 }
@@ -1869,9 +1946,15 @@ function tfoldSheet_() {
 function getTfold_() {
   var cache = CacheService.getScriptCache(), hit = cache.get("tfold");
   if (hit) return JSON.parse(hit);
-  var sh = SpreadsheetApp.getActiveSpreadsheet().getSheetByName("ToolFolders"), items = null;
-  if (sh && sh.getLastRow() >= 2) { try { var j = JSON.parse(String(sh.getRange(2, 1).getValue())); if (Array.isArray(j)) items = j; } catch (e) {} }
-  var out = { ok: true, items: items };
+  var sh = SpreadsheetApp.getActiveSpreadsheet().getSheetByName("ToolFolders"), items = null, sizes = {};
+  if (sh && sh.getLastRow() >= 2) {
+    try {
+      var j = JSON.parse(String(sh.getRange(2, 1).getValue()));
+      if (Array.isArray(j)) items = j;
+      else if (j && Array.isArray(j.items)) { items = j.items; sizes = (j.sizes && typeof j.sizes === "object") ? j.sizes : {}; }
+    } catch (e) {}
+  }
+  var out = { ok: true, items: items, sizes: sizes };
   try { cache.put("tfold", JSON.stringify(out), 60); } catch (e) {}
   return out;
 }
@@ -1888,10 +1971,62 @@ function cleanTfold_(a) {
   return out;
 }
 // admin only. b = {pin, items:[...]}  (the whole list of folders; the order of the list is the order on the screen)
+function cleanSizes_(o) {   // per-button size overrides: {itemId: "big" | "small"} (missing = Auto, follows the Size switch)
+  var out = {}; if (!o || typeof o !== "object") return out;
+  Object.keys(o).slice(0, 200).forEach(function (k) { if (/^[-\w]{1,60}$/.test(k) && (o[k] === "big" || o[k] === "small")) out[k] = o[k]; });
+  return out;
+}
 function setTfold_(b) {
   if (b.pin !== ADMIN_PIN) return { ok: false, error: "pin" };
-  var items = cleanTfold_(b.items), sh = tfoldSheet_(), rg = sh.getRange(2, 1, 1, 2);
-  rg.setNumberFormat("@"); rg.setValues([[JSON.stringify(items), Utilities.formatDate(new Date(), "Asia/Dhaka", "d MMM yyyy, h:mm a")]]);
+  var items = cleanTfold_(b.items), sizes = cleanSizes_(b.sizes), sh = tfoldSheet_(), rg = sh.getRange(2, 1, 1, 2);
+  rg.setNumberFormat("@"); rg.setValues([[JSON.stringify({ items: items, sizes: sizes }), Utilities.formatDate(new Date(), "Asia/Dhaka", "d MMM yyyy, h:mm a")]]);
   CacheService.getScriptCache().remove("tfold");
-  return { ok: true, items: items };
+  return { ok: true, items: items, sizes: sizes };
+}
+
+// ---------- DEVICE KIND (phone / tablet / laptop) + PAGE ERRORS, shown in Admin > Visitors ----------
+function devInfoSheet_() { return tabText_("VisitDevInfo", ["Device", "ID", "Type", "OS", "Browser", "Screen", "LastTs"]); }
+function devInfoMap_() {   // device -> its newest {ty, os, br}
+  var sh = devInfoSheet_(), last = sh.getLastRow(), m = {};
+  if (last > 1) sh.getRange(2, 1, last - 1, 7).getValues().forEach(function (r) { var d = String(r[0]), t = Number(r[6]) || 0; if (!m[d] || t >= m[d].t) m[d] = { ty: String(r[2]), os: String(r[3]), br: String(r[4]), t: t }; });
+  return m;
+}
+function errSheet_() { return tabText_("VisitErrors", ["Day", "Device", "Message", "File", "Page", "Device info", "LastTs"]); }
+// b = {dev, id, ty, os, br, sw}: one row per device + ID, updated in place
+function devInfo_(b) {
+  var dev = String(b.dev || ""); if (!/^[a-z0-9]{10,24}$/i.test(dev)) return { ok: false };
+  var id = String(b.id || "").slice(0, 20), ty = String(b.ty || ""); if (ty !== "phone" && ty !== "tablet") ty = "laptop";
+  var vals = [[dev, id, ty, String(b.os || "").slice(0, 30), String(b.br || "").slice(0, 30), String(b.sw || "").slice(0, 12), Date.now()]];
+  var sh = devInfoSheet_(), last = sh.getLastRow(), row = 0;
+  if (last > 1) { var v = sh.getRange(2, 1, last - 1, 2).getValues(); for (var i = 0; i < v.length; i++) if (String(v[i][0]) === dev && String(v[i][1]) === id) { row = i + 2; break; } }
+  sh.getRange(row || last + 1, 1, 1, 7).setValues(vals);
+  return { ok: true };
+}
+// b = {dev, msg, src, page, ua}: the same error on the same device is stored once a day
+function clientErr_(b) {
+  var dev = String(b.dev || ""); if (!/^[a-z0-9]{10,24}$/i.test(dev)) return { ok: false };
+  var msg = String(b.msg || "").slice(0, 200), src = String(b.src || "").slice(0, 80); if (!msg) return { ok: false };
+  var sh = errSheet_(), last = sh.getLastRow(), day = Utilities.formatDate(new Date(), "Asia/Dhaka", "yyyy-MM-dd"), from = Math.max(2, last - 199);
+  if (last > 1) { var v = sh.getRange(from, 1, last - from + 1, 4).getValues(); for (var i = 0; i < v.length; i++) if (String(v[i][0]) === day && String(v[i][1]) === dev && String(v[i][2]) === msg && String(v[i][3]) === src) return { ok: true, dup: true }; }
+  sh.getRange(last + 1, 1, 1, 7).setValues([[day, dev, msg, src, String(b.page || "").slice(0, 60), String(b.ua || "").slice(0, 80), Date.now()]]);
+  if (last > 1500) sh.deleteRows(2, 500);
+  return { ok: true };
+}
+function devStats_(pin) {
+  if (!canView_(pin)) return { ok: false, error: "pin" };
+  var sh = devInfoSheet_(), last = sh.getLastRow(), types = {}, os = {}, br = {}, byId = {}, seen = {}, total = 0;
+  if (last > 1) sh.getRange(2, 1, last - 1, 7).getValues().forEach(function (r) {
+    var dev = String(r[0]), id = String(r[1]), ty = String(r[2]), o = String(r[3]), b = String(r[4]);
+    if (!seen[dev]) { seen[dev] = 1; total++; types[ty] = (types[ty] || 0) + 1; os[o] = (os[o] || 0) + 1; br[b] = (br[b] || 0) + 1; }
+    (byId[id] = byId[id] || []).push(id ? { ty: ty, os: o, br: b, t: Number(r[6]) || 0 } : { ty: ty, os: "", br: "", t: 0 });   // guests: only the kind (keeps the answer small)
+  });
+  var es = errSheet_(), el = es.getLastRow(), groups = {}, cut = Date.now() - 7 * 864e5, s0 = Math.max(2, el - 399);
+  if (el > 1) es.getRange(s0, 1, el - s0 + 1, 7).getValues().forEach(function (r) {
+    var ts = Number(r[6]) || 0; if (ts < cut) return;
+    var k = r[2] + "|" + r[3] + "|" + r[4], x = groups[k] = groups[k] || { msg: String(r[2]), src: String(r[3]), page: String(r[4]), d: {}, ts: 0 };
+    x.d[r[1]] = 1; if (ts > x.ts) x.ts = ts;
+  });
+  var errors = Object.keys(groups).map(function (k) { var x = groups[k]; return { msg: x.msg, src: x.src, page: x.page, devs: Object.keys(x.d).length, last: Utilities.formatDate(new Date(x.ts), "Asia/Dhaka", "d MMM, h:mm a"), ts: x.ts }; })
+    .sort(function (a, b) { return b.ts - a.ts; }).slice(0, 30);
+  return { ok: true, total: total, types: types, os: os, br: br, byId: byId, errors: errors };
 }

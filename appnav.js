@@ -84,6 +84,36 @@ function toolsHead() {
   c.insertBefore(h, c.firstChild); h.__g = 1;
   $("tlMore").onclick = function (e) { e.stopPropagation(); toolsMenu(this); };
 }
+/* ===== SIZE OF THE READY-MADE LIST: Big (full-width rows) or Small (compact tiles), like Notes' Compact / Detailed. Saved in the browser. ===== */
+function tvGet() { try { return localStorage.getItem("toolsView") === "cmp" ? "cmp" : "det"; } catch (e) { return "det"; } }
+function tvApply() {
+  var o = $("opts"); if (!o) return;
+  var g = tvGet() === "cmp" ? "small" : "big";
+  [].forEach.call(o.querySelectorAll("button.opt[data-oid]"), function (b) {
+    var id = b.getAttribute("data-oid"), ov = TFS[id] || "", sz = (ov === "big" || ov === "small") ? ov : g;
+    b.classList.toggle("tsz-b", sz === "big"); b.classList.toggle("tsz-s", sz === "small");
+  });
+  var bar = $("tvBar"); if (bar) [].forEach.call(bar.querySelectorAll("[data-tv]"), function (x) { x.classList.toggle("on", x.getAttribute("data-tv") === (g === "small" ? "cmp" : "det")); });
+}
+window.__tfGetSize = function (id) { return TFS[id] || ""; };   // "" = Auto (follows the Size switch), "big" or "small"
+window.__tfSetSize = function (id, val) {   // admin: size of ONE button
+  var prev = JSON.parse(JSON.stringify(TFS));
+  if (val === "big" || val === "small") TFS[id] = val; else delete TFS[id];
+  saveTFS(); tvApply();
+  tfSave(tfClone()).then(function (ok) { if (!ok) { TFS = prev; saveTFS(); tvApply(); } });   // saving failed: put the old size back
+};
+function toolsView() {
+  var c = s1(), o = $("opts"); if (!c || !o || $("tvBar")) return;
+  var b = d.createElement("div"); b.id = "tvBar"; b.className = "tvbar g-tp";
+  b.innerHTML = '<span style="margin:0;display:inline-flex;align-items:center;gap:4px">📏 Size of the list</span><span><button type="button" data-tv="det">☰ Big</button><button type="button" data-tv="cmp">▦ Small</button></span>';
+  c.insertBefore(b, o);
+  b.addEventListener("click", function (e) {
+    var t = e.target.closest ? e.target.closest("[data-tv]") : null; if (!t) return;
+    try { localStorage.setItem("toolsView", t.getAttribute("data-tv")); } catch (x) {}
+    tvApply();
+  });
+  tvApply();
+}
 function flash(el) { if (!el) return; el.scrollIntoView({ behavior: "smooth", block: "center" }); el.classList.remove("tflash"); void el.offsetWidth; el.classList.add("tflash"); }
 function toolsMenu(btn) {
   var old = d.querySelector(".tmenu"); if (old) { old.remove(); return; }
@@ -439,8 +469,10 @@ function hbEditor(idx) {
 var tfst = d.createElement("style");
 tfst.textContent = ".tfold{margin:0 0 8px}.tfold>.tfh{width:100%}.tfold .tfh small{display:block}.tfb{margin:6px 0 4px 10px;padding-left:10px;border-left:3px solid var(--accent,#c9a0ff)}.tfb.tfc{display:none}.tfe{display:flex;gap:6px;flex-wrap:wrap;justify-content:flex-end;margin:4px 0 0}.tfm button.tfr{display:block;width:100%;margin:4px 0;padding:10px;text-align:left}";
 d.head.appendChild(tfst);
-var TF = null, TFK = "toolFolders", TFOPEN = {}, TFTH = {}, TFSEQ = 0, tfMO = null;
+var TF = null, TFK = "toolFolders", TFS = {}, TFSK = "toolSizes", TFOPEN = {}, TFTH = {}, TFSEQ = 0, tfMO = null;
 try { TF = JSON.parse(localStorage.getItem(TFK) || "null"); } catch (e) {}
+try { TFS = JSON.parse(localStorage.getItem(TFSK) || "{}") || {}; } catch (e) {}
+function saveTFS() { try { localStorage.setItem(TFSK, JSON.stringify(TFS)); } catch (e) {} }
 var TF_DEFAULT = [{ id: "fdeleted", n: "Deleted", i: "🗑️", h: 1, items: ["exam-routine", "math-cover"] }];   // shown until the first time the admin changes the folders
 function tfList() { return Array.isArray(TF) ? TF : TF_DEFAULT; }
 function tfClone() { return JSON.parse(JSON.stringify(tfList())); }
@@ -449,17 +481,17 @@ function tfNewId() { return "f" + Date.now().toString(36) + Math.random().toStri
 function tfLoad() {
   if (typeof SCRIPT_URL === "undefined") return;
   fetch(SCRIPT_URL + "?tfold=1").then(function (r) { return r.json(); }).then(function (r) {
-    if (r && r.ok) { TF = r.items; try { localStorage.setItem(TFK, JSON.stringify(TF)); } catch (e) {} tfRender(); }
+    if (r && r.ok) { TF = r.items; if (r.sizes && typeof r.sizes === "object") { TFS = r.sizes; saveTFS(); } try { localStorage.setItem(TFK, JSON.stringify(TF)); } catch (e) {} tfRender(); }
   }).catch(function () {});
 }
 async function tfSave(list) {
   var p = adminPin(); if (!p) { alert("Open the admin page once in this tab (it asks the admin PIN), then try again."); return false; }
   var old = TF; TF = list; tfRender();
   try {
-    var r = await (await fetch(SCRIPT_URL, { method: "POST", headers: { "Content-Type": "text/plain;charset=utf-8" }, body: JSON.stringify({ action: "tfold", pin: p, items: list }) })).json();
+    var r = await (await fetch(SCRIPT_URL, { method: "POST", headers: { "Content-Type": "text/plain;charset=utf-8" }, body: JSON.stringify({ action: "tfold", pin: p, items: list, sizes: TFS }) })).json();
     if (r && r.error === "pin") { try { sessionStorage.removeItem("pin"); } catch (e) {} throw new Error("Wrong PIN"); }
     if (!r || !r.ok) throw new Error("The Google script does not have the Tools folders part yet (put the new code.gs in Apps Script and deploy a New version)");
-    TF = r.items || list; try { localStorage.setItem(TFK, JSON.stringify(TF)); } catch (e) {} tfRender(); return true;
+    TF = r.items || list; if (r.sizes && typeof r.sizes === "object") { TFS = r.sizes; saveTFS(); } try { localStorage.setItem(TFK, JSON.stringify(TF)); } catch (e) {} tfRender(); return true;
   } catch (e) { TF = old; tfRender(); alert("Could not save: " + (e && e.message || e)); return false; }
 }
 function tfAskFolder(cur) {
@@ -541,6 +573,7 @@ function tfDo(box) {
     box.insertBefore(u.b, bar); if (u.c) { mv(u.c, u.id); box.insertBefore(u.c, bar); }
   });
   folders.forEach(function (el) { box.insertBefore(el, bar); });
+  tvApply();
 }
 function tfInit() {
   var box = $("opts"); if (!box) return;
@@ -608,7 +641,7 @@ window.addEventListener("gc-unread", function (e) { var n = (e.detail && e.detai
 var _show = window.show;
 if (typeof _show === "function") window.show = function (a) { var r = _show.apply(this, arguments); try { if (a && a[0] === "c1") { PREV = "print"; setView("print"); } else { d.body.classList.toggle("s1on", s1on()); mark(); } } catch (x) {} return r; };
 
-tag(); toolsHead(); toolsUpload(); printHead(); tag(); hbRender(); hbLoad(); tfInit(); svInit();   /* homeQuick() (the 5 buttons in the middle of Home) is switched off: the Home buttons will become an editable list */
+tag(); toolsHead(); toolsView(); toolsUpload(); printHead(); tag(); hbRender(); hbLoad(); tfInit(); svInit();   /* homeQuick() (the 5 buttons in the middle of Home) is switched off: the Home buttons will become an editable list */
 PREV = "home"; d.body.setAttribute("data-v", "home");
 setInterval(function () { var am = !!adminPin(); if (!HD && (am !== lastAdm || (am && !$("hmBar")) || (hbList().length && !d.querySelector(".hmG")))) { lastAdm = am; hbRender(); } tag(); d.body.classList.toggle("s1on", s1on()); mark(); if (VIEW === "print" && s1on()) myPrints(); }, 1000);
 d.addEventListener("askid", function () { lastAuto = ""; if (VIEW === "print") myPrints(); });
