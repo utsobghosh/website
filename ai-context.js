@@ -12,7 +12,8 @@ var FOLDER = "11iXRbaeG_RKEXaotHpA6_6zPFToPo7gu";   // the public Drive folder "
 var KEY = "aicontext";                              // where the admin notes live (libtext key)
 var INLINE_MAX = 2500;                              // admin notes up to this many characters are always sent; longer ones are fetched on request
 var CAT_MAX = 450;                                  // at most this many files in the list the AI sees (the list is grouped by folder, about 8 tokens a file)
-var FILE_MB = 12;                                   // all files of one answer together
+var BIG_MB = 15;                                    // a file this big is loaded AFTER the others (the AI is told, and may still ask for it alone)
+var FILE_MB = 40;                                   // all files of one answer together
 var BIN = /(^|\/)bin\//i;                              // anything inside a folder named "bin" is ignored
 var OKMIME = /^image\/(jpeg|png|webp|gif)$|^application\/pdf$/;
 var CAT = { t: 0, ctx: [], tx: {}, busy: null };
@@ -73,7 +74,7 @@ function catalog(q) {
 function build(q) {
   var items = [], L = window.__lib, fl = (L && L.on && L.files) ? L.files() : [], fo = (L && L.on && L.folders) ? L.folders() : {}, rest = [], fh = {};
   CAT.ctx.forEach(function (f) { items.push({ k: "c", id: f.id, n: leaf(f.p || f.t), d: "AiContext (calendar, routine and other files)", m: f.m, rd: true, kd: kindOf(f.p, f.m), h: "" }); });
-  fl.forEach(function (f) { rest.push({ k: "n", id: f.id, n: f.n, d: f.d, p: f.p, rd: !!f.v, kd: kindOf(f.p), h: hint(f.id, 100) }); });
+  fl.forEach(function (f) { rest.push({ k: "n", id: f.id, n: f.n, d: f.d, p: f.p, rd: !!f.v, kd: kindOf(f.p), h: hint(f.id, 100), sz: f.sz || 0 }); });
   Object.keys(fo).forEach(function (path) { var h = hint(fo[path], 160); if (h) fh[path] = h; });
   var qw = words(q);
   if (items.length + rest.length > CAT_MAX) {   // a very big library: keep the files that share words with the question
@@ -96,7 +97,7 @@ function build(q) {
   var groups = {}, gl = [];
   items.forEach(function (x) { if (x.k === "t") return; var g = x.d || "Notes"; if (!groups[g]) { groups[g] = []; gl.push(g); } groups[g].push(x); });
   var lines = gl.map(function (g) {
-    return "[" + g + "]" + (fh[g] ? " \u2014 " + fh[g] : "") + "\n" + groups[g].map(function (x) { return x.r + " " + x.n + (x.kd === "photo" ? " {photo}" : x.kd === "video" ? " {video, send only}" : x.rd ? "" : " {send only}") + (x.h ? " (" + x.h + ")" : ""); }).join(" ; ");
+    return "[" + g + "]" + (fh[g] ? " \u2014 " + fh[g] : "") + "\n" + groups[g].map(function (x) { return x.r + " " + x.n + (x.kd === "photo" ? " {photo}" : x.kd === "video" ? " {video, send only}" : x.rd ? "" : " {send only}") + (x.sz >= 3145728 ? " {" + Math.round(x.sz / 1048576) + " MB" + (x.sz >= BIG_MB * 1048576 ? ", big" : "") + "}" : "") + (x.h ? " (" + x.h + ")" : ""); }).join(" ; ");
   });
   var tl = items.filter(function (x) { return x.k === "t"; });
   if (tl.length) lines.push("[long admin notes]\n" + tl.map(function (x) { return x.r + " " + x.n; }).join(" ; "));
@@ -137,13 +138,16 @@ function parseSend(s, cat, max) {
 }
 
 // fetch what the AI asked for -> { files:[{mime,data}], texts:[{n,text}], names:[...], skipped:[...] }
-async function get(items) {
-  var out = { files: [], texts: [], names: [], skipped: [] }, total = 0;
-  for (var i = 0; i < items.length; i++) {
-    var x = items[i];
+async function get(items, have) {   // have = MB already loaded for this answer in earlier steps
+  var out = { files: [], texts: [], names: [], skipped: [], later: [], mb: 0 }, total = have || 0;
+  function big(x) { return x.k !== "t" && (x.sz || 0) >= BIG_MB * 1048576; }
+  var order = items.filter(function (x) { return !big(x); }).concat(items.filter(big));   // big files last
+  for (var i = 0; i < order.length; i++) {
+    var x = order[i];
     try {
       if (x.k === "t") { out.texts.push({ n: x.n, text: x.text }); out.names.push(x.n); continue; }
       if (x.rd === false) { out.skipped.push(x.n); continue; }   // videos etc. can only be sent
+      if (big(x) && (out.files.length || out.texts.length)) { out.later.push(x); continue; }   // others were loaded in this step: the big one waits, the AI may ask for it alone
       var o;
       if (x.k === "c") {
         var t = (await (await fetch(URL_ + "?dfile=" + encodeURIComponent(x.id))).text()).trim();
@@ -157,8 +161,9 @@ async function get(items) {
       var d = o && typeof o.data === "string" ? o.data.replace(/^data:[^,]*,/, "") : "";
       if (!d) throw new Error("empty");
       var mb = d.length * 0.75 / 1048576;
+      if (!x.sz && mb >= BIG_MB && (out.files.length || out.texts.length)) { out.later.push(x); continue; }   // its size was not known before the download
       if (total + mb > FILE_MB) { out.skipped.push(x.n); continue; }
-      total += mb; out.files.push({ mime: o.mime || "application/pdf", data: d }); out.names.push(x.n);
+      total += mb; out.mb += mb; out.files.push({ mime: o.mime || "application/pdf", data: d }); out.names.push(x.n);
     } catch (e) { out.skipped.push(x.n); }
   }
   return out;

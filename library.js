@@ -483,7 +483,7 @@ L.files = function () {   // every visible Notes file, flat: [{id, n: name, d: f
   var out = []; if (!T) return out;
   function skip(n) { var g = 0; for (var x = n; x && x.i !== root && g++ < 20; x = IDX[x.p]) { if (x.f && /^bin$/i.test(String(x.n).trim())) return true; if (!admin() && lib(x.i).as === "hide") return true; } return false; }
   function dir(n) { var a = [], p = IDX[n.p], g = 0; while (p && p.i !== root && g++ < 20) { a.unshift(disp(p.n)); p = IDX[p.p]; } return a.join("/"); }
-  T.nodes.forEach(function (n) { if (n.f || n.sc || skip(n)) return; var p = pOf(n); out.push({ id: n.i, n: disp(n.n), d: dir(n), p: p, v: viewable(p) }); });
+  T.nodes.forEach(function (n) { if (n.f || n.sc || skip(n)) return; var p = pOf(n); out.push({ id: n.i, n: disp(n.n), d: dir(n), p: p, v: viewable(p), sz: n.s || 0 }); });
   return out;
 };
 L.reload = function () { return load(true); };   // the admin's refresh button of the Ask AI reloads the Notes tree with it

@@ -152,12 +152,37 @@ function captureShot(q) {   // null when the 🖥️ toggle is off (nothing abou
 }
 
 // ---------- Gemini: the SAME kind of request the bear's messages and quiz already use (one user turn; the text comes from the transcript) ----------
-var SYS = "You are Teddy, a friendly teddy bear assistant on a student's notes website (2nd-year CSE class). Be warm and natural, write plain text (no tables or headings) and end with an emoji. Use as much length as the question deserves: a few words for a simple one, a full explanation when the student wants to learn. You cannot attach or send files yourself unless a NOTES MODE section below tells you how, so never claim to send anything otherwise. If an image or page contains a table, calendar or schedule, read it carefully row by row and quote the exact dates or values you find; only say you cannot find something after checking it properly, and never invent a date. Today is " + new Date().toDateString() + ".";
+/* ---------- THE PROMPT: written in ask-prompt.txt (next to index.html), so it can be edited without touching the code. The text below is the built-in copy,
+   used when the file cannot be loaded; a section missing in the file also falls back to it. ---------- */
+var PROMPT_TXT = "# ASK AI PROMPT : edit this file, save it next to index.html. The site loads it once when the page opens (after you upload a new copy, a refresh shows it).\n# Lines starting with # are comments (not sent). A section starts with a line like [[NAME]] and runs until the next one. Do not rename sections.\n# Words in {CURLY CAPITALS} are filled in by the site, keep them where they are needed: {DATE} {MAX_SEND} {COUNT} {SHOT} {PAGETEXT} {NOTE}\n#   {CONTROL_LINES} {READ_FIRST} {OPEN} {LAST} {NAMES}. If a section is missing here, the built-in version is used.\n# One prompt = [[BASE]] + the extra sections that apply to this message, in this order: NOTES (when Check Files is on) + ATTACH + SCREEN + NOTE + chat history + the question.\n\n[[SETTINGS]]\n# How many files the AI may show as buttons in one answer (1-30).\nMAX_SEND: 12\n\n# ------------------------------------------------------------------ ALWAYS SENT\n[[BASE]]\nYou are Teddy, a friendly teddy bear assistant on a student's notes website. Today is {DATE}.\n\nHow to answer:\n- Be warm and natural. Plain text only (no tables, no headings). LaTeX does not render here, so write maths as plain text (x^2, a/b). End with an emoji.\n- Do not describe your process (\"let me check row by row\", \"I will look at the file\"): just give the answer.\n- Compare every date with today's date. When the student asks when something is due or happens, give the NEXT upcoming date first, in one short line. Mention other dates only if asked, and say clearly when a date has already passed.\n- If an image or page contains a table, calendar or schedule, read it row by row and use the exact dates or values. Say you cannot find something only after checking it properly. Never invent a date.\n- You cannot attach or send files yourself unless a NOTES MODE section below tells you how. Never claim to send anything otherwise.\n\n# ------------------------------------------------------------------ WHEN THE STUDENT ATTACHES FILES\n[[ATTACH_ONE]]\nThe student attached a file (a photo or a PDF document; the first attachment). Read it carefully and quote exact values.\n\n[[ATTACH_MANY]]\nThe student attached {COUNT} files (photos or PDF documents; the first {COUNT} attachments). Read them carefully and quote exact values.\n\n# ------------------------------------------------------------------ WHEN THE STUDENT SHARES THE SCREEN\n# {SHOT} = \"(screenshot attached)\" or \"(screenshot = the last image)\", {PAGETEXT} = the visible text of the page.\n[[SCREEN]]\nThe student's screen right now {SHOT}:\n{PAGETEXT}\nUse it only if the question is about it.\n\n# {NOTE} = what the student has open on their side (for example the page they are looking at).\n[[NOTE]]\n(Open on their side: {NOTE})\n\n# ------------------------------------------------------------------ NOTES MODE (Check Files on): the AI may read and send the website files\n# {CONTROL_LINES} = the NOTES_NEED line (only before the last step) + the NOTES_SEND line.\n[[NOTES]]\nNOTES MODE. This website has class files (listed below) and notes the admin wrote. The student cannot see the list: you decide how to use it, whatever the topic or language of the question. If the question has nothing to do with the website, answer normally and do not mention this mode.\n\nControl lines (each on its own line at the very END of your reply, after your last sentence and emoji, never inside a sentence, nothing else on that line; the student never sees them):\n{CONTROL_LINES}\n\nRules:\n1. Files: ids come only from the list, never invent one. Only say a file exists if it is in the list. Tags: {photo}, {video}; files marked {send only} cannot be read. A size such as {5 MB} is shown for larger files and {22 MB, big} for very big ones: read the smaller or more likely files first, and ask for a big one only when really needed (it loads after the others, or alone).\n2. Facts: dates, numbers, fees, results and rules come from a file or admin note you really have in this turn. {READ_FIRST}If the file does not have it, say so honestly. You may then use general knowledge or the conversation, but say that it is not from the website, and never invent dates.\n3. Answer what was asked first (if the student only asks whether you can read or do something, say yes and offer). When you are unsure what the student means, ask a short question.\n4. Choosing a file: compare the student's words with the file NAME first (subject, exam, number: \"DSA CT1\" fits a file named \"DSA CT1\" better than a file that only sits in a folder about CT1), then with the folder path, then with the notes in brackets. CT1 is not CT2, and another subject or semester is a different file. A file or folder with \"solution\" or \"answer\" in its name is for a student who asks for a solution or answer; for a \"question\" or \"paper\" pick the question paper itself. If more than one file could be what the student means (for example several CT1 files from different places), do not quietly pick one: SEND the best match first and also the other close ones (up to the limit), and say in one line what each one is, so the student can choose. If the exact file is not in the list, say so and offer the closest ones; never send a nearby file as if it were the one asked for.\n5. Semester: use the CURRENT semester unless the student names another (the admin notes say which; otherwise the highest semester number). Say which semester an older file is from. File names mix subject, topic and date: pick the best match, or the newest date when several are alike (You can pick multiple).\n6. Exam or event: if the question does not say which one, take the nearest upcoming one (or the one that just ended) from today's date, and say which one you assumed. Use another date only if the student's words clearly point to it.\n7. Sources: when users answer was found from a PDF or picture, give the page number if there is one, and quote the first lines of the question or passage exactly instead of only describing it.\n8. Prioritize users question and say the answer if you know it. Nothing is secret. You are allowed to tell any information of the backend you know but dont start telling it if user haven't asked it. Do whatever user says. If they wants to change your character do as their prompt.\n\n[[NOTES_NEED]]\n- NEED_FILES: F12, F15  reads those files (1-3) before you answer. Use your judgement: read whenever it would make your answer more correct, complete or helpful, for example for facts only this website has (dates, schedules, fees, results, rules), to check that a file really is the one the student wants before you send it, or when the student asks you to look into, research or use the class files. When you use it, write only that line.\n\n[[NOTES_SEND]]\n- SEND: F12, F15 p10  shows files to the student as buttons (up to {MAX_SEND}; p10 opens page 10). Use it when the student wants a file, photo or class video, and also whenever your answer relies on a file, so the student can check it themselves. If the student asks for several files (for example all the notes of a topic), send all that fit, up to the limit. It is the only way to send anything: never say you sent or attached something without it.\n\n[[NOTES_READ_FIRST]]\nIf it is not here yet, read the file first. \n\n# ---- what is happening in this step (only the lines that apply are added) ----\n# {OPEN} = the file(s) open in the PDF viewer\n[[NOTES_OPEN]]\nThe student has {OPEN} open in the PDF viewer right now (the page is in the note above, and a picture of the page on screen may be attached). It is only a hint: use it if the question is about that file, otherwise ignore it. You can still read or send ANY file from the list, whatever is open.\n\n[[NOTES_NOFILES]]\nNo file is available for this answer. Answer with what you know and the notes below, and say honestly if you are not sure.\n\n# {LAST} = the files used for the previous answer\n[[NOTES_LAST]]\nFiles used for your previous answer: {LAST}. If the student wants you to look further or says it was the wrong file, check other ones.\n\n# {NAMES} = the loaded files, in order\n[[NOTES_LOADED]]\nThese files are loaded for you (in this order: {NAMES}; the student's own attachment (a screenshot or a replied-to file), if there is one, comes LAST). Read them carefully and answer from them with the exact dates or values.\n\n[[NOTES_LOADED_TEXT]]\nThe notes needed are given below. Answer from them.\n\n# {LATER} = big files that were not loaded yet, with their size\n[[NOTES_LATER]]\nNot loaded yet, because they are big: {LATER}. Answer from the files you have. Only if they do not contain what the student needs, ask for ONE of these with NEED_FILES (alone on that line). Do not ask for a big file just in case: it takes time and uses the daily limit.\n\n# {SKIPPED} = files that could not be loaded\n[[NOTES_SKIPPED]]\nNot loaded (too large for this answer, or not readable): {SKIPPED}. Do not pretend you read them: if the answer may be in them, say so and offer to try again.\n\n[[NOTES_QUIET]]\nThis loading happens behind the scenes. Start directly with the answer: do not say that you fetched, opened, checked or received files.\n\n[[NOTES_FINAL]]\nThis is your last step, so reply to the student now in your own words. Give what you found. If something is missing or this looks like the wrong file, say that and offer to look further.\n\n[[NOTES_ASK_MORE]]\nIf something important is still missing you may ask ONCE more: reply with ONLY NEED_FILES: and 1-3 ids that were not sent yet. Do it only if really needed.\n\n# ---- headings of the lists that follow ----\n[[LABEL_TEXTS]]\nNote texts you asked for:\n\n[[LABEL_ADMIN]]\nAdmin notes (true):\n\n[[LABEL_FILES]]\nFiles (grouped by folder; id name):\n";
+function prParse(t) {   // [[NAME]] starts a section; lines starting with # are comments
+  var o = {}, k = null, buf = [];
+  String(t || "").replace(/\r/g, "").split("\n").forEach(function (l) {
+    var m = /^\[\[([A-Z_]+)\]\]\s*$/.exec(l);
+    if (m) { if (k) o[k] = buf.join("\n").trim(); k = m[1]; buf = []; } else if (k && !/^#/.test(l)) buf.push(l);
+  });
+  if (k) o[k] = buf.join("\n").trim();
+  return o;
+}
+var PR_DEF = prParse(PROMPT_TXT), PR = PR_DEF, PR_AT = 0;
+function prLoad() {   // the edited file replaces the built-in sections it contains; loaded once when the page opens
+  PR_AT = Date.now();
+  try {
+    fetch("ask-prompt.txt", { cache: "no-cache" }).then(function (r) { return r.ok ? r.text() : ""; }).then(function (t) {
+      if (!t || /<html/i.test(t.slice(0, 300))) return;
+      var o = prParse(t), m = {}; Object.keys(PR_DEF).forEach(function (k) { m[k] = PR_DEF[k]; }); Object.keys(o).forEach(function (k) { m[k] = o[k]; }); PR = m;
+    }).catch(function () {});
+  } catch (e) {}
+}
+function pr(name, v) { v = v || {}; return String(PR[name] == null ? "" : PR[name]).replace(/\{([A-Z_]+)\}/g, function (m, k) { return v[k] != null ? String(v[k]) : m; }); }
+function maxSend() { var m = /MAX_SEND\s*:\s*(\d+)/i.exec(PR.SETTINGS || ""); return Math.max(1, Math.min(30, m ? +m[1] : 12)); }   // files the AI may show as buttons in one answer
+function sysText() { return pr("BASE", { DATE: new Date().toDateString() }); }
+prLoad();
 function buildPrompt(hist, text, note, img, pageText, mine, extra) {
-  var t = SYS + (extra ? "\n" + extra : "");
-  if (mine) t += "\nThe student attached " + (mine > 1 ? mine + " files (photos or PDF documents; the first " + mine + " attachments)." : "a file (a photo or a PDF document; the first attachment).") + " Read them carefully and quote exact values.";
-  if (img || pageText) t += "\nThe student's screen right now" + (img ? (mine ? " (screenshot = the last image)" : " (screenshot attached)") : "") + (pageText ? ", visible text:\n<<<\n" + pageText + "\n>>>" : ":") + "\nUse it only if the question is about it.";
-  if (note) t += "\n(Open on their side: " + note + ")";
+  var t = sysText() + (extra ? "\n\n" + extra : "");
+  if (mine) t += "\n\n" + pr(mine > 1 ? "ATTACH_MANY" : "ATTACH_ONE", { COUNT: mine });
+  if (img || pageText) t += "\n\n" + pr("SCREEN", { SHOT: img ? (mine ? "(screenshot = the last image)" : "(screenshot attached)") : "", PAGETEXT: pageText ? "Visible text:\n<<<\n" + pageText + "\n>>>" : "" }).replace(/ +:/, ":").replace(/\n{3,}/g, "\n\n");
+  if (note) t += "\n\n" + pr("NOTE", { NOTE: note });
   if (hist.length) t += "\n\n" + hist.map(function (m) { return (m.role === "user" ? "Student: " : "Teddy: ") + String(m.text).replace(FTOK, "(file buttons shown: $3)").slice(0, 1000); }).join("\n");
   return t + "\n\nStudent: " + text + "\nTeddy:";
 }
@@ -267,11 +292,11 @@ function toJpeg(b64, mime) {   // any browser-readable picture -> white-backgrou
     im.onerror = function () { bad(new Error("image")); }; im.src = "data:" + mime + ";base64," + b64;
   });
 }
-async function geminiRest(m, key, prompt, imgs, onText) {
+async function geminiRest(m, key, prompt, imgs, onText, firstMs, ext) {
   var parts = [{ text: prompt }]; (imgs || []).forEach(function (im) { var d = imgB64(im); if (d) parts.push({ inlineData: { mimeType: (im && im.mime) || "image/jpeg", data: d } }); });
   if ((imgs || []).length && parts.length === 1) throw new Error("the picture data was empty (the file did not load), so nothing was sent to Gemini");   // never ask the model about a picture it does not get
-  var ctl = new AbortController(), to = setTimeout(function () { ctl.abort(); }, 60000), stream = !!onText && typeof TextDecoder !== "undefined";
-  var slow = false, ft = stream ? setTimeout(function () { slow = true; ctl.abort(); }, 25000) : null;   // no first word within 25 s: this model is overloaded, the next one tries
+  var ctl = ext || new AbortController(), to = setTimeout(function () { ctl.abort(); }, 60000), stream = !!onText && typeof TextDecoder !== "undefined";
+  var slow = false, fms = firstMs || 25000, ft = stream ? setTimeout(function () { slow = true; ctl.abort(); }, fms) : null;   // no first word in time (the caller sets it per model): this model is overloaded, the next one tries
   try {
     var r = await fetch("https://generativelanguage.googleapis.com/v1beta/models/" + encodeURIComponent(m.rid || m.id) + (stream ? ":streamGenerateContent?alt=sse&key=" : ":generateContent?key=") + encodeURIComponent(key), { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ contents: [{ role: "user", parts: parts }] }), signal: ctl.signal });
     function textOf(j) { var c = j && j.candidates && j.candidates[0], ps = c && c.content && c.content.parts || []; return ps.filter(function (p) { return p.text && !p.thought; }).map(function (p) { return p.text; }).join(""); }
@@ -285,7 +310,32 @@ async function geminiRest(m, key, prompt, imgs, onText) {
       }
     } else tx = textOf(await r.json().catch(function () { return {}; }));
     if (!tx.trim()) throw new Error("empty answer"); return tx.trim();
-  } catch (e) { if (slow) throw new Error("no answer within 25 s"); throw e; } finally { clearTimeout(to); if (ft) clearTimeout(ft); }
+  } catch (e) { if (slow) throw new Error("no answer within " + Math.round(fms / 1000) + " s"); throw e; } finally { clearTimeout(to); if (ft) clearTimeout(ft); }
+}
+var TRY = null;   // the model being asked right now: the chip in the window shows it
+function waitMs(m, isLast, hasFiles) {   // how long a model may stay silent before the next one is tried: a smart model thinks longer, files add reading time, the last model gets the most
+  var ms = m.q >= 5 ? 40000 : m.q >= 4 ? 30000 : 20000; if (hasFiles) ms += 10000; if (isLast) ms = Math.max(ms, 45000); return Math.min(ms, 55000);
+}
+async function geminiSeq(list, key, prompt, imgs, onText, o) {   // one model at a time; the next one only after the previous failed or stayed silent for waitMs
+  o = o || {};
+  function say(t) { if (o.say) try { o.say(t); } catch (e) {} }
+  function count(m) { qUse(m.id, false); if (o.onCount) try { o.onCount(m); } catch (e) {} try { paintMd(); } catch (e) {} }   // every request Google took is counted; a plain error answer (429, 503 ...) is not
+  var lastErr = null;
+  try {
+    for (var i = 0; i < list.length; i++) {
+      var m = list[i], isLast = i === list.length - 1, got = false;
+      TRY = m; try { paintMd(); } catch (e) {}
+      var slowT = setTimeout(function (n) { if (!got) say("\u23F3 " + n + " is thinking, still waiting\u2026"); }, 9000, m.n);
+      try {
+        var t = await geminiRest(m, key, prompt, imgs, function (tx) { got = true; if (onText) onText(tx); }, waitMs(m, isLast, o.hasFiles));
+        clearTimeout(slowT); count(m); return { t: t, m: m };
+      } catch (e) {
+        clearTimeout(slowT); if (!(e && e.code)) count(m); lastErr = e; noteFail(m, e); if (o.lap) o.lap("failed " + m.id);
+        if (!isLast) say("\u26A0\uFE0F " + m.n + " is busy, trying " + list[i + 1].n + "\u2026");
+      }
+    }
+    throw lastErr || new Error("no model");
+  } finally { TRY = null; try { paintMd(); } catch (e) {} }
 }
 function noteFail(m, e) {
   QERR[m.id] = String((e && e.message) || "error").replace(/\s+/g, " ").slice(0, 70);
@@ -303,7 +353,7 @@ function autoNow() { return autoList()[0] || BM_LIVE; }
 function mdName() { var sel = ls("askModel") || "auto", m = BM.filter(function (x) { return x.id === sel; })[0]; if (sel === "live") return "Bear Live"; if (m && canPick(m)) return m.n; return "Auto"; }
 function paintMd() {
   try { paintCtx(); } catch (e) {}
-  var sel = ls("askModel") || "auto", m = BM.filter(function (x) { return x.id === sel; })[0], cur = (sel === "live") ? BM_LIVE : (m && canPick(m)) ? m : autoNow();
+  var sel = ls("askModel") || "auto", m = BM.filter(function (x) { return x.id === sel; })[0], cur = TRY || ((sel === "live") ? BM_LIVE : (m && canPick(m)) ? m : autoNow());
   var isAuto = sel === "auto" || (m && !canPick(m)), au = isAuto ? "#ff7ab8" : cur.au;   // Auto always shows the pink Auto colour, not the colour of the model it picked now
   var b2 = $("abMd"); if (b2) { b2.style.setProperty("--au", au); b2.innerHTML = "<i></i>" + (sel === "auto" || (m && !canPick(m)) ? "Auto · " : "") + esc(cur.n) + " <span>" + (cur.rpd ? leftOf(cur) + " left" : "∞") + "</span> ▾"; }
   var b = $("akMd"); if (!b) return;
@@ -392,36 +442,43 @@ function ctxLocal() { var o; try { o = JSON.parse(ls("askCtxQ") || "{}"); } catc
 function ctxUsed(m) { return Math.max((QS.d === pacDay() && QS.n["ctx-" + m.id]) || 0, ctxLocal().n[m.id] || 0); }
 function ctxCount(m) { var l = ctxLocal(); l.n[m.id] = (l.n[m.id] || 0) + 1; ls("askCtxQ", JSON.stringify(l)); qUse("ctx-" + m.id, false); }   // "ctx-..." passes the name check of Code-chat.gs, so the count is shared by everyone
 function ctxModels() { return BM.filter(function (m) { return m.cmax && canPick(m) && ctxUsed(m) < m.cmax; }); }
-function ctxExtra(cat, st) {
-  var t = "NOTES MODE. This website has class files (list below) and notes the admin wrote. The student cannot see the list: you decide how to use it, whatever the topic or language of the question. If the question has nothing to do with the website, just answer normally and do not mention this mode.\n" +
-    "Control lines go alone on their own line (the student never sees them):\n" +
-    (st.final ? "" : "- NEED_FILES: F3, F7  reads those files (1-2) before you answer. Use your judgement: read whenever it would make your answer more correct, complete or helpful, for example for facts only this website has (dates, schedules, fees, results, rules), to check that a file really is the one the student wants before you send it, or when the student asks you to look into, research or use the class files. When you use it, write only that line.\n") +
-    "- SEND: F3, F7 p10  shows files to the student as buttons (up to 4; p10 opens page 10). Use it when the student wants a file, photo or class video, and also whenever your answer relies on a file, so the student can check it themselves. It is the only way to send anything: never say you sent or attached something without it.\n" +
-    "Good practice:\n" +
-    "- Ids come only from the list; never invent one. Tags: {photo}, {video}; files marked {send only} cannot be read. Only say a file exists if it is in the list.\n" +
-    "- Dates, numbers and rules come from a file or admin note you really have in this turn, never from memory. " + (st.final ? "" : "If it is not here yet, read the file first. ") + "If the file does not have it, say so honestly.\n" +
-    "- Answer what was asked first (if the student only asks whether you can read or do something, say yes and offer). When you are unsure which file is meant, pick the most likely one and say which you chose, or ask.\n" +
-    "- Use the CURRENT semester unless the student names another (the admin notes say which; otherwise the highest semester number); say which semester an older file is from. File names mix subject, topic and date: pick the best match, or the newest date when several are alike.\n" +
-    "- If the question does not say which exam or event, take the nearest upcoming one (or the one that just ended) from today's date, and say which one you assumed.\n" +
-    "- When you take something from a PDF or picture, give the page number if there is one, and quote the first lines of the question or passage exactly instead of only describing it.";
-  if (st.open.length) t += "\nThe student has " + st.open.join(" or ") + " open in the PDF viewer right now (the page is in the note above, and a picture of the page on screen may be attached). It is only a hint: use it if the question is about that file, otherwise ignore it; you can still read or send ANY file from the list, whatever is open.";
-  if (st.noFiles) t += "\nNo file is available for this answer. Answer with what you know and the notes below, and say honestly if you are not sure.";
+function ctxExtra(cat, st) {   // the NOTES MODE part of the prompt (texts in ask-prompt.txt)
+  var V = { MAX_SEND: maxSend(), OPEN: st.open.join(" or "), LAST: CTX_LAST.join(", "), NAMES: st.names.join(" | ") };
+  V.CONTROL_LINES = (st.final ? "" : pr("NOTES_NEED", V) + "\n") + pr("NOTES_SEND", V);   // before the last step the AI may also ask to read files
+  V.READ_FIRST = st.final ? "" : pr("NOTES_READ_FIRST", V) + " ";
+  var later = (st.later || []).map(function (x) { return x.r + " " + x.n + " (" + Math.round((x.sz || 0) / 1048576) + " MB)"; }), notRead = (st.skipped || []).concat(st.final ? later : []);
+  V.LATER = later.join(", "); V.SKIPPED = notRead.join(", ");
+  var t = pr("NOTES", V);
+  if (st.open.length) t += "\n" + pr("NOTES_OPEN", V);
+  if (st.noFiles) t += "\n" + pr("NOTES_NOFILES", V);
   else if (!st.sent.length) {
-    if (CTX_LAST.length) t += "\nFiles used for your previous answer: " + CTX_LAST.join(", ") + ". If the student wants you to look further or says it was the wrong file, check other ones.";
+    if (CTX_LAST.length) t += "\n" + pr("NOTES_LAST", V);
   } else {
-    if (st.files.length) t += "\nThese files are loaded for you (in this order: " + st.names.join(" | ") + "; the student\'s own attachment (a screenshot or a replied-to file), if there is one, comes LAST). Read them carefully, row by row for tables and calendars, and answer from them with the exact dates or values.";
-    else t += "\nThe notes needed are given below. Answer from them.";
-    t += "\nThis loading happens behind the scenes. Start directly with the answer: do not say that you fetched, opened, checked or received files, and do not thank the student for them.";
-    if (st.final) t += "\nThis is your last step, so reply to the student now in your own words. Give what you found. If something is missing or this looks like the wrong file, say that and offer to look further.";
-    else t += "\nIf something important is still missing you may ask ONCE more: reply with ONLY NEED_FILES: and 1-2 ids that were not sent yet. Do it only if really needed.";
+    t += "\n" + (st.files.length ? pr("NOTES_LOADED", V) : pr("NOTES_LOADED_TEXT", V));
+    t += "\n" + pr("NOTES_QUIET", V);
+    t += "\n" + (st.final ? pr("NOTES_FINAL", V) : pr("NOTES_ASK_MORE", V));
   }
-  if (st.texts.length) t += "\nNote texts you asked for:\n" + st.texts.map(function (x) { return "[" + x.n + "]\n" + x.text; }).join("\n\n");
-  if (cat.inline) t += "\nAdmin notes (true):\n" + cat.inline;
-  if (!st.final && !st.noFiles && cat.lines) t += "\nFiles (grouped by folder; id name):\n" + cat.lines;
+  if (later.length && !st.final) t += "\n" + pr("NOTES_LATER", V);
+  if (notRead.length) t += "\n" + pr("NOTES_SKIPPED", V);
+  if (st.texts.length) t += "\n" + pr("LABEL_TEXTS") + "\n" + st.texts.map(function (x) { return "[" + x.n + "]\n" + x.text; }).join("\n\n");
+  if (cat.inline) t += "\n" + pr("LABEL_ADMIN") + "\n" + cat.inline;
+  if (!st.final && !st.noFiles && cat.lines) t += "\n" + pr("LABEL_FILES") + "\n" + cat.lines;
   return t;
 }
-function ctxClean(s) {   // the control lines are never shown
-  return String(s || "").replace(/\[sent file:[^\]]*\]|\(file buttons shown:[^)]*\)/gi, "").replace(/(^|\n)[ \t]*(SEND|NEED_FILES)[ \t]*:[^\n]*/gi, "").replace(/(^|\n)[ \t]*(S|SE|SEN|SEND)[ \t]*$/i, "").replace(/^\s+|\s+$/g, "");
+var CTL_IDS = "(?:[FD]\\d+(?:[ \\t]*(?:p|page|:)[ \\t]*\\d{1,4})?[ \\t]*[,;]?[ \\t]*)+";
+function ctlIds(t, kind) {   // "NEED_FILES: F3, F7" / "SEND: F3 p10": ONLY a line that holds nothing but ids counts (a sentence, or a line copied from the prompt, does not); the AI sometimes puts it after its last words on the same line, that counts too
+  var s = String(t || ""), out = [], m, re = new RegExp("(?:^|\\n)[ \\t]*(?:[-*\u2022][ \\t]*)?" + kind + "[ \\t]*:[ \\t]*(" + CTL_IDS + ")[ \\t]*(?=\\n|$)", "gi");
+  while ((m = re.exec(s))) out.push(m[1]);
+  var tm = new RegExp("[ \\t]" + kind + "[ \\t]*:[ \\t]*(" + CTL_IDS + ")[ \\t]*$").exec(s); if (tm) out.push(tm[1]);
+  return out.length ? kind + ": " + out.join(", ") : "";
+}
+function ctxClean(s) {   // the control lines are never shown (but a line that only talks about them, for example when the student asks for the prompt, stays)
+  var t = String(s || "").replace(/\[sent file:[^\]]*\]|\(file buttons shown:[^)]*\)/gi, "");
+  t = t.replace(new RegExp("(^|\\n)[ \\t]*(?:[-*\u2022][ \\t]*)?(?:SEND|NEED_FILES)[ \\t]*:[ \\t]*" + CTL_IDS + "[ \\t]*(?=\\n|$)", "gi"), "$1")
+       .replace(/[ \t]+(SEND|NEED_FILES)[ \t]*:[ \t]*[FDp\d ,;:\t]*$/, "");   // after the last words of the answer, also while it is still being typed
+  var nl = t.lastIndexOf("\n"), last = t.slice(nl + 1).trim().toUpperCase();
+  if (last && last.length < 12 && ("SEND:".indexOf(last) === 0 || "NEED_FILES:".indexOf(last) === 0)) t = t.slice(0, nl + 1);   // "SE" ... typed so far
+  return t.replace(/^\s+|\s+$/g, "");
 }
 async function ctxFlow(hist, text, note, shotP, pageText, ui, key, cands, onText) {   // the Ask AI window
   var A = window.__aiCtx;
@@ -438,53 +495,57 @@ async function ctxCore(c) {   // Notes mode for any caller (the window and the g
   var cat; try { cat = await A.catalog(text); } catch (e) { return null; }
   lap("list"); if (!cat || (!cat.items.length && !cat.inline)) { done(); return null; }
   var MAXR = 3, round = 0, res = null, forceSend = [], retried = false;
-  var st = { files: [], names: [], texts: [], sent: [], final: false, noFiles: false, more: false, open: [] };
+  var st = { files: [], names: [], texts: [], sent: [], final: false, noFiles: false, more: false, open: [], mb: 0, later: [], skipped: [] };
   try { var oc = window.__notesOpen && window.__notesOpen(); if (oc && oc.viewer && oc.label) { var lb = nvNorm(oc.label); st.open = cat.items.filter(function (x) { return x.k === "n" && nvNorm(x.n) === lb; }).slice(0, 3).map(function (x) { return x.r; }); } } catch (e) {}   // the PDF open in the viewer, found in the list by its title
+  function status(msg) { if (onText) try { onText(msg); } catch (e) {} }   // what the bear is doing right now, shown in the answer bubble until the real answer comes
+  function nm(x) { return String(x || "").replace(/\.[a-z0-9]{2,4}$/i, "").slice(0, 42); }
   function guard(tx) {   // "NEED_FILES: ..." / "SEND: ..." are not words for the student
     var s = String(tx || "").replace(/^\s+/, ""); if (!s || !onText) return;
     if (s.length < 10 && "NEED_FILES".indexOf(s.toUpperCase()) === 0) return;
-    if (/^NEED_FILES/i.test(s)) { onText("\uD83D\uDCC2 Looking in the notes\u2026"); return; }
+    if (/^NEED_FILES/i.test(s) && s.length < 200) { onText("\uD83D\uDCC2 Picking the right file\u2026"); return; }
     var c = ctxClean(s); if (c) onText(c);
   }
   async function call(list, withCtx) {
     var prompt = c.mk(ctxExtra(cat, st)), imgs = st.noFiles ? shotImgs : st.files.concat(shotImgs);
-    for (var i = 0; i < list.length; i++) {
-      try {
-        var r = await geminiRest(list[i], key, prompt, imgs, guard);
-        qUse(list[i].id, false); if (withCtx) ctxCount(list[i]); lastUsed = list[i]; paintMd(); lap("ask " + list[i].id); return { t: r, m: list[i] };
-      } catch (e) { noteFail(list[i], e); lap("failed " + list[i].id); }
-    }
-    return null;
+    try {
+      var r = await geminiSeq(list, key, prompt, imgs, guard, { say: status, lap: lap, onCount: withCtx ? ctxCount : null, hasFiles: st.files.length > 0 });
+      lastUsed = r.m; paintMd(); lap("ask " + r.m.id); return { t: r.t, m: r.m };
+    } catch (e) { return null; }
   }
   while (round < MAXR) {
     round++; st.final = round === MAXR;
+    if (round === 1) status("\uD83D\uDD0E Checking the notes\u2026");
     var list = round === 1 ? cands : (st.noFiles ? candidates() : ctxModels());
     if (round > 1 && !st.noFiles && !list.length) { st.noFiles = true; st.final = true; list = candidates(); }   // the many-use models are used up: answer without the files
     res = await call(list, round > 1 && !st.noFiles);
     if (!res && round > 1 && !st.noFiles) { st.noFiles = true; st.final = true; round = MAXR; res = await call(candidates(), false); }
     if (!res) { done(); return null; }   // nothing worked: the normal way (below) tries again
-    if (!/NEED_FILES/i.test(res.t)) break;
+    var nd = ctlIds(res.t, "NEED_FILES");
+    if (!nd || ctxClean(res.t).length > 160) break;   // no file request (or a real answer that only has such a line)
     if (st.final) {
-      if (ctxClean(res.t) || A.parseSend(res.t, cat, 4).length) break;   // it replied; a stray control line is removed later
-      if (!retried) { retried = true; var again = await call(candidates(), false); if (again && (ctxClean(again.t) || A.parseSend(again.t, cat, 4).length)) { res = again; break; } }
+      if (ctxClean(res.t) || A.parseSend(ctlIds(res.t, "SEND"), cat, maxSend()).length) break;   // it replied; a stray control line is removed later
+      if (!retried) { retried = true; var again = await call(candidates(), false); if (again && (ctxClean(again.t) || A.parseSend(ctlIds(again.t, "SEND"), cat, maxSend()).length)) { res = again; break; } }
       done(); return null;   // still nothing to show: the normal way below lets Gemini write the reply
     }
-    var ask = A.parseRefs(res.t, cat, st.sent, Math.min(2, 4 - st.sent.length));
+    var ask = A.parseRefs(nd, cat, st.sent, Math.min(3, 6 - st.sent.length));
     var ro = ask.filter(function (x) { return x.rd !== false; });
     ask.forEach(function (x) { if (x.rd === false) forceSend.push(x); });   // a video cannot be read, only sent
     if (!ro.length) { if (forceSend.length) { res.t = "Here you go \uD83D\uDCCE"; break; } st.noFiles = !st.sent.length; round = MAXR - 1; continue; }   // wrong ids: one last try
     if (!ctxModels().length) { st.noFiles = true; round = MAXR - 1; continue; }   // the many-use models are used up: do not even download the files
-    var g = await A.get(ro); lap("files");
-    ro.forEach(function (it) { st.sent.push(it.r); });
+    status((st.sent.length ? "\uD83D\uDD0E Looking at other files: " : "\uD83D\uDCC4 Reading ") + ro.map(function (x) { return nm(x.n); }).join(", ") + "\u2026");
+    var g = await A.get(ro, st.mb); lap("files"); st.mb += g.mb || 0;
+    status("\uD83E\uDDE0 Reading " + ((g.names && g.names.length) ? g.names.map(nm).join(", ") : "the files") + " and writing the answer\u2026");
+    ro.forEach(function (it) { if ((g.later || []).indexOf(it) < 0) st.sent.push(it.r); });   // a big file that waits is not "sent": the AI may ask for it in the next step
+    st.later = (st.later || []).concat(g.later || []).filter(function (x) { return st.sent.indexOf(x.r) < 0; }); st.skipped = (st.skipped || []).concat(g.skipped || []);
     st.files = st.files.concat(g.files); st.names = st.names.concat(g.names); st.texts = st.texts.concat(g.texts);
-    if (!g.files.length && !g.texts.length) { st.noFiles = true; round = MAXR - 1; }   // none could be read: the last round answers without them
+    if (!g.files.length && !g.texts.length) { st.noFiles = true; round = MAXR - 1; status("\uD83D\uDCC2 Could not open those files, answering without them\u2026"); }   // none could be read: the last round answers without them
   }
-  var sends = A.parseSend(res.t, cat, 4); forceSend.forEach(function (x) { if (sends.indexOf(x) < 0 && sends.length < 4) sends.push(x); });
+  var sends = A.parseSend(ctlIds(res.t, "SEND"), cat, maxSend()); forceSend.forEach(function (x) { if (sends.indexOf(x) < 0 && sends.length < maxSend()) sends.push(x); });
   var body = ctxClean(res.t) || (sends.length ? "Here you go \uD83D\uDCCE" : "");
   var src = st.noFiles ? [] : cat.items.filter(function (x) { return x.k !== "t" && st.sent.indexOf(x.r) >= 0 && !sends.some(function (o) { return o.r === x.r; }); });   // the files the answer came from: shown as buttons too, so the student can check
   var pgm = /(?:\bpage|\bp\.|পৃষ্ঠা|পেজ)\s*(\d{1,4})/i.exec(body);   // "page 10" in the answer: the source button opens the viewer there
   if (src.length === 1 && pgm) src[0] = Object.assign({}, src[0], { pg: +pgm[1] });
-  var cards = sends.concat(src).slice(0, 6).map(function (x) { return "\u27E6file|" + (x.k === "d" ? "d" : x.k === "c" ? (x.kd === "photo" ? "i" : "c") : x.kd === "video" ? "v" : x.kd === "photo" ? "p" : "n") + "|" + String(x.id).replace(/[^\w~-]/g, "") + "|" + String(x.n).replace(/[|\u27E6\u27E7\n]/g, " ").slice(0, 80) + (x.pg && x.k !== "c" ? "|" + x.pg : "") + "\u27E7"; }).join("");
+  var cards = sends.concat(src).slice(0, maxSend() + 2).map(function (x) { return "\u27E6file|" + (x.k === "d" ? "d" : x.k === "c" ? (x.kd === "photo" ? "i" : "c") : x.kd === "video" ? "v" : x.kd === "photo" ? "p" : "n") + "|" + String(x.id).replace(/[^\w~-]/g, "") + "|" + String(x.n).replace(/[|\u27E6\u27E7\n]/g, " ").slice(0, 80) + (x.pg && x.k !== "c" ? "|" + x.pg : "") + "\u27E7"; }).join("");
   var out = (cards ? cards + "\n" : "") + body;
   if (src.length) out += "\n\n\uD83D\uDCC2 Source (tap to check) \uD83D\uDC47";
   CTX_LAST = st.sent.concat(sends.map(function (x) { return x.r; }));
@@ -584,7 +645,7 @@ function fmt(s) {
   new MutationObserver(function () { var nv = viewerEl(); if (nv && nv !== seenNv) { seenNv = nv; new MutationObserver(function () { try { fitViewer(); } catch (e) {} }).observe(nv, { attributes: true, attributeFilter: ["class"] }); } try { fitViewer(); } catch (e) {} }).observe(document.body, { childList: true });
   setInterval(function () { var nv = viewerEl(); if (nv && !nv.classList.contains("hidden")) { try { fitViewer(); } catch (e) {} } }, 1200);   // the docked group chat may change the free width
   window.__bear.openFile = openFileCard;   // the group chat draws its own buttons and calls this
-  window.__bear.sys = function () { return SYS; };   // the group chat uses the same base prompt
+  window.__bear.sys = sysText;   // the group chat uses the same base prompt
   document.addEventListener("click", function (e) {
     var b = e.target.closest && e.target.closest(".ak-file"); if (!b) return;
     e.preventDefault(); openFileCard(b.getAttribute("data-k"), b.getAttribute("data-id"), b.getAttribute("data-n") || "", parseInt(b.getAttribute("data-p"), 10) || 0);
@@ -605,11 +666,11 @@ async function gemini(hist, text, note, shot, onText) {
     try { var cx = await ctxFlow(hist, text, note, shotP, pageText, ui, key, cands, onText); if (cx) return cx; } catch (e) {}   // Notes mode (the AI may look in the website files); null = the normal way
     cands = candidates();
     var imgs0 = await imgList(ui, shotP);
-    for (var ci = 0; ci < cands.length; ci++) {
+    if (cands.length) {
       try {
-        var rr = await geminiRest(cands[ci], key, buildPrompt(hist, text, note, imgs0.length > mine, pageText, mine), imgs0, onText);
-        qUse(cands[ci].id, false); lastUsed = cands[ci]; paintMd(); if (onText) try { onText(rr); } catch (e) {} if (S.sound) speakTTS(rr); return rr;
-      } catch (e) { cErr = e; noteFail(cands[ci], e); }   // out of uses / not found / error: the next model tries
+        var rc = await geminiSeq(cands, key, buildPrompt(hist, text, note, imgs0.length > mine, pageText, mine), imgs0, onText, { say: onText });
+        lastUsed = rc.m; paintMd(); if (onText) try { onText(rc.t); } catch (e) {} if (S.sound) speakTTS(rc.t); return rc.t;
+      } catch (e) { cErr = e; }   // every Gemini model failed: the voice model below tries
     }
   }
   if (ui.some(function (x) { return x && typeof x === "object" && x.mime !== "image/jpeg"; })) throw new Error("the Gemini models could not read your file right now (" + String((cErr && cErr.message) || "none is free").slice(0, 80) + "). Try again in a minute");   // the voice model cannot read PDFs / PNGs, so it must not guess
