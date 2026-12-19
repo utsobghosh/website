@@ -129,7 +129,10 @@ function runGuide(){
  var t=bearTarget();clearGlow();
  if(t==="hide"){bear.style.display="none";return}
  bear.style.display="";
- if(window.__askBarOpen&&lastX!==null)return;   // AI bar is open: the bear stays where it is
+ if(window.__askBarOpen&&lastX!==null){   // AI bar is open: the bear stays where it is (but never off screen after a resize / rotation)
+  var cx=Math.max(2,Math.min(innerWidth-BW-2,lastX)),cy=Math.max(2,Math.min(innerHeight-BH-2,lastY));
+  if(Math.abs(cx-lastX)>1||Math.abs(cy-lastY)>1){bear.style.transitionDuration="0s";bear.classList.remove("moving");bear.style.left=cx+"px";bear.style.top=cy+"px";wx=lastX=cx;wy=lastY=cy}
+  return}
  var x,y,tx=null,ty=null;
  if(t&&t.el){if(t.point?!hintOn:!cheering)t=null;else{var q=t.el.getBoundingClientRect();if(q.bottom<0||q.top>innerHeight)t=null}}   // off screen: never scroll the page
  else t=null;
@@ -139,7 +142,7 @@ function runGuide(){
   x=r.right-BW+10;y=r.top-BH+8;if(y<6)y=r.bottom-8;           // stand on top of it (or under it if no room)
   x=Math.max(6,Math.min(innerWidth-BW-6,x));y=Math.max(6,Math.min(innerHeight-BH-6,y));
   if(t.point){t.el.classList.add("bear-target");lastTarget=t.el;tx=r.width<260?r.left+r.width/2:x+BW/2-80;ty=r.top+r.height/2}
- }else{x=wx;y=wy}                                              // playing around
+ }else{x=Math.max(2,Math.min(innerWidth-BW-2,wx));y=Math.max(2,Math.min(innerHeight-BH-2,wy));wx=x;wy=y}   // playing around (always kept inside the screen, also after a resize / rotation)
  if(lastX===null||Math.abs(x-lastX)>2||Math.abs(y-lastY)>2){if(!walkOn()){bear.style.transitionDuration="0s";bear.classList.remove("moving")}else{var wd=lastX===null?3.5:Math.max(1.6,Math.min(8,Math.hypot(x-lastX,y-lastY)/60));bear.style.transitionDuration=wd+"s";bear.classList.add("moving");clearTimeout(moveTimer);moveTimer=setTimeout(function(){bear.classList.remove("moving")},wd*1000+80)}}   // slow walk: ~60px/s
  bear.style.left=x+"px";bear.style.top=y+"px";lastX=x;lastY=y;
  var L=$("armL"),R=$("armR");bear.classList.remove("pointL","pointR");

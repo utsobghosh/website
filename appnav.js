@@ -247,6 +247,7 @@ hbst.textContent += ".hmG .hmc.z-m,.hmG .hmc.z-w,.hmG .hmc.z-f{display:flex;flex
   ".hmG .hmc .hb.z-m,.hmG .hmc .hb.z-w,.hmG .hmc .hb.z-f{flex:1 1 0;min-width:0;justify-content:flex-start}.hmG .hmc .hb.z-m{padding:12px 14px;font-size:14px;border-radius:16px}.hmG .hmc .hb.z-m span{font-size:20px}" +
   ".hmG .hmc .hb.z-w{padding:16px 18px;font-size:16px;border-radius:20px}.hmG .hmc .hb.z-w span{font-size:24px}" +
   ".hmG .hmc .hb.z-f{padding:20px 22px;gap:14px;font-size:22px;font-weight:800;border:0;border-radius:24px;min-height:84px;color:#fff;text-shadow:0 1px 3px rgba(0,0,0,.25);background:linear-gradient(135deg,color-mix(in srgb,var(--accent3,#ff69b4) 70%,#fff),color-mix(in srgb,var(--accent2,#c9a0ff) 70%,#fff));box-shadow:0 5px 0 rgba(0,0,0,.18),0 8px 18px rgba(0,0,0,.18)}.hmG .hmc .hb.z-f span{font-size:36px}.hmG .hmc .hb.z-f::after{content:'›';margin-left:auto;font-size:34px;line-height:1}" +
+  ".hmG .hmc .hb.z-m,.hmG .hmc .hb.z-w,.hmG .hmc .hb.z-f{white-space:normal;overflow-wrap:anywhere;line-height:1.2;text-align:left}.hmG .hmc .hb.z-m span,.hmG .hmc .hb.z-w span,.hmG .hmc .hb.z-f span,.hmG .hmc .hb.z-f::after{flex:none}@media(max-width:380px){.hmG .hmc .hb.z-f{padding:16px;gap:10px;font-size:18px;min-height:72px}.hmG .hmc .hb.z-f span{font-size:30px}.hmG .hmc .hb.z-f::after{font-size:28px}}" +
   ".hmG .hmc.z-m .hbe,.hmG .hmc.z-w .hbe,.hmG .hmc.z-f .hbe{flex:0 0 100%;justify-content:center;flex-wrap:wrap}@media(max-width:520px){.hmG .hmc.z-m{flex-basis:calc((100% - 6px)/2)}}" +
   "#svPill{position:fixed;left:12px;bottom:12px;z-index:9990;display:flex;align-items:center;gap:6px;max-width:calc(100vw - 24px);padding:9px 14px;border:1.5px solid var(--accent2,#8a4dff);border-radius:999px;background:var(--panel,#fff);color:var(--text,#222);font:700 13px system-ui,sans-serif;cursor:pointer;box-shadow:0 6px 18px rgba(0,0,0,.3)}body.stv #spWrap,body.stv #hmBar{display:none!important}";
 d.head.appendChild(hbst);
@@ -365,6 +366,19 @@ function hbDEnd() {
   n.splice(at, 0, it);
   if (JSON.stringify(n) !== JSON.stringify(list)) hbSave(n); else hbRender();
 }
+var HFO = window.ResizeObserver ? new ResizeObserver(function (es) { es.forEach(function (e) { var b = e.target, w = Math.round(e.contentRect.width); if (b.__fw !== w) { b.__fw = w; hbFit1(b); } }); }) : null;
+function hbFit1(b) {   // the Home button text uses at most 2 lines; if it needs more (or a word is wider than the button) the text gets smaller, down to 11px
+  b.style.fontSize = ""; b.style.overflowWrap = "";
+  if (!b.offsetWidth) return;
+  var tn = null, i; for (i = 0; i < b.childNodes.length; i++) if (b.childNodes[i].nodeType === 3) tn = b.childNodes[i];
+  if (!tn) return;
+  var fs = parseFloat(getComputedStyle(b).fontSize) || 14;
+  function bad() { var r = d.createRange(), tops = {}, n = 0; r.selectNodeContents(tn); [].forEach.call(r.getClientRects(), function (q) { var k = Math.round(q.top); if (!tops[k]) { tops[k] = 1; n++; } }); return n > 2 || b.scrollWidth > b.clientWidth + 1; }
+  b.style.overflowWrap = "normal";
+  while (bad() && fs > 11) { fs -= 1; b.style.fontSize = fs + "px"; }
+  b.style.overflowWrap = "";   // still too long at 11px: a break inside a word is the last resort
+}
+function hbFit() { [].forEach.call(d.querySelectorAll(".hmG .hb.z-m, .hmG .hb.z-w, .hmG .hb.z-f"), function (b) { if (HFO) HFO.observe(b); hbFit1(b); }); }
 function hbRender() {
   var c = s1(); if (!c || HD) return;
   [].slice.call(c.children).forEach(function (x) { if (x.classList.contains("hmG") || x.id === "hmB" || x.id === "hmBar") x.remove(); });
@@ -406,6 +420,7 @@ function hbRender() {
     var ed = d.createElement("button"); ed.type = "button"; ed.textContent = HEDIT ? "✔ Done editing" : "✏️ Edit buttons"; ed.onclick = function () { HEDIT = !HEDIT; hbRender(); };
     bar2.appendChild(add); bar2.appendChild(ed); c.appendChild(bar2);
   }
+  hbFit();
 }
 async function hbSave(list) {
   var p = adminPin(); if (!p) { alert("Open the admin page once in this tab (it asks the admin PIN), then try again."); return false; }

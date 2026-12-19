@@ -327,6 +327,7 @@ var kBusy=false;
 (function(){var st=document.createElement("style");st.textContent=".kglow{animation:kglow 1.1s ease-in-out 2}@keyframes kglow{0%,100%{box-shadow:0 0 0 0 rgba(255,214,102,0)}50%{box-shadow:0 0 0 5px rgba(255,214,102,.9),0 0 20px 8px rgba(255,214,102,.8)}}.kdet{position:absolute;left:58%;top:38%;font-size:30px;pointer-events:none;z-index:5;transform-origin:20% 80%}.kpaint{position:fixed;width:110px;height:110px;pointer-events:none;z-index:48;transition:opacity .9s}.kbrush{position:fixed;left:0;top:0;font-size:22px;pointer-events:none;z-index:49}";document.head.appendChild(st)})();
 function kpk(a){return a[Math.floor(Math.random()*a.length)]}
 function kWait(ms){return new Promise(function(r){setTimeout(r,ms)})}
+function kBack(bear,hx,hy){try{var K=window.__bearK||{},W=K.BW||80,H=K.BH||90;bear.style.opacity="";bear.style.left=Math.max(4,Math.min(innerWidth-W-4,hx))+"px";bear.style.top=Math.max(4,Math.min(innerHeight-H-4,hy))+"px"}catch(e){}}   // after a special move: the bear always ends up fully on screen
 function kWalk(bear,x,y,ms){return new Promise(function(res){bear.style.transitionDuration=(ms/1000)+"s";bear.classList.add("moving");bear.style.left=x+"px";bear.style.top=y+"px";setTimeout(function(){bear.classList.remove("moving");bear.style.transitionDuration="";res()},ms+80)})}
 function kTargets(){var out=[];Array.prototype.forEach.call(document.querySelectorAll(".nchip,.nf,.opt"),function(e){var r=e.getBoundingClientRect();
   if(r.width<40||r.height<16||r.top<60||r.bottom>innerHeight-10||r.left<0||r.right>innerWidth)return;
@@ -344,7 +345,7 @@ async function kDetective(){var K=window.__bearK,bear=K.bear,BW=K.BW,BH=K.BH,bod
   var q=tg.getBoundingClientRect();try{K.sparkleBurst(q.left+q.width/2,q.top+q.height/2,8,.6,true)}catch(e){}
   K.bsay(kpk(FOUND_TEXT),2200);await kWait(2300);
   lens.remove();await kWalk(bear,hx,hy,1500)}
- finally{lens.remove();bear.classList.remove("moving");bear.style.transitionDuration="";kBusy=false;window.__bearTalking=false}}
+ finally{lens.remove();bear.classList.remove("moving");bear.style.transitionDuration="";kBack(bear,hx,hy);kBusy=false;window.__bearTalking=false}}
 var SHAPE_NAMES=["heart","star","smiley","moon","cloud","flower","house","lightning","tulip","crown"];   // same order as kShapes() below (only used for the admin gallery)
 function kShapes(){   // shapes the painter bear can draw (100 x 100 box). Add your own path here.
  var fl="";for(var i=0;i<6;i++){var a=i*Math.PI/3,c=Math.cos(a),n=Math.sin(a),P=function(x,y){return(50+x*c-y*n).toFixed(1)+" "+(50+x*n+y*c).toFixed(1)};fl+="M"+P(0,0)+" C"+P(-22,-14)+" "+P(-14,-40)+" "+P(0,-40)+" C"+P(14,-40)+" "+P(22,-14)+" "+P(0,0)+" "}
@@ -398,7 +399,12 @@ async function kHide(){var K=window.__bearK,bear=K.bear,BW=K.BW,BH=K.BH,body=$("
   hop();if(found){try{var q=bear.getBoundingClientRect();K.sparkleBurst(q.left+q.width/2,q.top+q.height/3,10,.7,true)}catch(e){}}
   K.bsay(kpk(found?FOUNDME_TEXT:NOTFOUND_TEXT),2000);await kWait(2000);
   await kWalk(bear,hx,hy,1300)}
- finally{bear.removeEventListener("click",onTap);bear.style.opacity="";if(prop)prop.remove();bear.classList.remove("moving");bear.style.transitionDuration="";kBusy=false;window.__bearTalking=false}}
+ finally{bear.removeEventListener("click",onTap);if(prop)prop.remove();bear.classList.remove("moving");bear.style.transitionDuration="";kBack(bear,hx,hy);kBusy=false;window.__bearTalking=false}}
+/* ---------- keep the bear on screen: if it sits idle (not walking, no special move) and is mostly outside the screen, bring it back ---------- */
+function keepBear(){var K=window.__bearK,b=K&&K.bear;if(!b||kBusy||b.style.display==="none"||b.classList.contains("moving")||window.__bearTalking)return;
+ var r=b.getBoundingClientRect();if(!r.width)return;var cx=r.left+r.width/2,cy=r.top+r.height/2;
+ if(cx<0||cx>innerWidth||cy<0||cy>innerHeight||r.right<24||r.left>innerWidth-24||r.bottom<24||r.top>innerHeight-24){b.style.transitionDuration="0.6s";kBack(b,r.left,r.top);setTimeout(function(){b.style.transitionDuration=""},700)}}
+window.addEventListener("resize",function(){setTimeout(keepBear,300)});window.addEventListener("orientationchange",function(){setTimeout(keepBear,500)});setInterval(keepBear,3000);
 var ACT2={detective:kDetective,painter:kPainter,hide:kHide};
 
 function start(){
