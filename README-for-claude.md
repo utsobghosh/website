@@ -9,9 +9,10 @@ Plain JS site on GitHub. Backend: Google Apps Script (code.gs, Code-chat.gs) + G
 | app.js (127 KB) | Bear mascot (position/walk in runGuide, wx/wy = its resting spot; window.__bearK, __bearWander, __bearStay), cover page maker, print orders, file previews, themes | kawaii-extras.js, code.gs |
 | appnav.js (67 KB) | Phone bottom bar, tools menu/drawer, Home pin buttons (sizes: pill, M, W, full-width F; hbRender, their CSS is inside this file), tool folders, saved view, back button | notes.js, style.css |
 | auth.js | Google sign-in, email code, password, ID gate | code.gs |
-| ask-bear.js (197 KB) | Profile (ID + picture), Ask AI chat with Gemini, saved chats and quiz answers; window docks right on screens 600px or wider (SIDEW), bottom on narrower phones, resized by the accent-colored edge handles (.ak-rz); its CSS is inside the file | kawaii-extras.js (window.__gem), index.html (SCRIPT_URL, STUDENTS), code.gs, ai-context.js |
-| ai-context.js | Picks files from the Drive AiContext folder for the AI | ask-bear.js |
-| chat.js (212 KB) | Group chat + DMs, reactions, reply/forward, voice messages | Code-chat.gs, emoji-data.js |
+| ask-bear.js (200 KB) | Profile (ID + picture), Ask AI chat with Gemini, saved chats and quiz answers; window docks right on screens 600px or wider (SIDEW), bottom on narrower phones, side bar = .ak-rz; opened from the chat (FC) it sits exactly in the chat's place with a back button (akBk); its CSS is inside the file | kawaii-extras.js (window.__gem), chat.js (window.__groupChat), index.html (SCRIPT_URL, STUDENTS), code.gs, ai-context.js |
+| ai-context.js (22 KB) | Notes mode for the AI: builds the file list the AI sees (catalog/build), reads files (get), parses NEED_FILES / SEND (parseRefs, parseSend), relevant() = which messages skip notes mode (greetings, thanks), admin editor for the AI context notes (edit, browse) | ask-bear.js, ask-prompt.txt |
+| ask-prompt.txt (12 KB) | The AI's prompt in sections ([[BASE]] always, [[NOTES...]] only in notes mode, [[NOTES_LOG]] = what was already read and why); loaded once by ask-bear.js | ask-bear.js |
+| chat.js (223 KB) | Chats panel: window (float / dock / full screen, same side bar as Ask AI, glide animation), first row "Ask AI" (and an Ask AI bubble in the bubble stack, gcAiHead) opens the Ask AI window in the chat's exact place (window.__askFull({fromChat})), group chat + DMs (cur = "g" or a student ID), reactions, reply/forward, voice, file send, emoji picker | Code-chat.gs, emoji-data.js, ask-bear.js |
 | emoji-data.js (347 KB) | Emoji list, data only | chat.js |
 | notes.js (194 KB) | Notes viewer, PDF viewer, subjects, pins, stars, admin | notes-admin.js, notes-list.js, notes-info.js |
 | notes-admin.js | Admin dialogs for notes | notes.js |

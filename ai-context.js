@@ -124,7 +124,8 @@ function wantsMore(t) { return /\b(search|look|check|find|dekh|khoj)\w*\b.{0,24}
 // Notes mode runs for every message and the AI decides, in any language and on any topic. Only greetings, thanks, a bare emoji or a couple of letters skip it (nothing to decide there).
 var SMALL = /^(hi+|hello+|hey+|yo|sup|thanks?|thank you|thx|ok(ay)?|okk+|cool|nice|great|bye|lol|haha+|hmm+|good (morning|night|evening|afternoon)|how are you|how r u|who are you|what'?s up|হাই|হ্যালো|ধন্যবাদ|ঠিক আছে|আচ্ছা|ওকে|কেমন আছ[োি]?স?|ki khobor|kemon acho|kemon achis|dhonnobad|thik ache|acha)[\s!?.,।]*$/i;
 var HASLETTER; try { HASLETTER = new RegExp("[\\p{L}\\p{N}]", "u"); } catch (e) { HASLETTER = /[A-Za-z0-9\u0980-\u09FF]/; }
-function relevant(q) { var t = String(q || "").trim(); return t.length >= 3 && HASLETTER.test(t) && !SMALL.test(t); }
+var NOISE = /\b(a lot|so much|very much|teddy|bear|bro|sir|man|there|everyone|guys|buddy|friend|bhai|vai|apu|boss)\b/gi;   // "hi teddy", "thanks a lot", "good morning everyone" are still only a greeting
+function relevant(q) { var t = String(q || "").trim(); if (t.length < 3 || !HASLETTER.test(t) || SMALL.test(t)) return false; var c = t.replace(NOISE, " ").replace(/\s+/g, " ").trim(); return !!c && HASLETTER.test(c) && !SMALL.test(c); }
 
 // "SEND: F3, F7 p10" -> the items to show as buttons (any file, also videos; at most max). An optional "p10" after an id = open the viewer at that page
 function parseSend(s, cat, max) {

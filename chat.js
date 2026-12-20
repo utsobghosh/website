@@ -132,7 +132,7 @@ css.textContent = '#gcBall{position:fixed;z-index:9990;width:' + BALL + 'px;heig
   '#gcPanel .gcFr{padding:9px 2px}#gcPanel .gcFr.un b,#gcPanel .gcFr.un small{font-weight:700;color:var(--text,#333)}#gcPanel .gcFr .rt{display:flex;flex-direction:column;align-items:flex-end;gap:5px;font-size:11px;color:var(--muted,#777)}#gcPanel .gcFr .dot{width:10px;height:10px;border-radius:50%;background:#1877f2}' +
   '#gcPanel .gcRz{z-index:8}#gcPanel .gcRz.n{top:-9px;left:16px;right:16px;height:18px;bottom:auto;width:auto}#gcPanel .gcRz.s{bottom:-9px;left:16px;right:16px;height:18px;top:auto;width:auto}#gcPanel .gcRz.e{right:-9px;top:16px;bottom:16px;width:18px;left:auto;height:auto}#gcPanel .gcRz.w{left:-9px;top:16px;bottom:16px;width:18px;right:auto;height:auto}' +
   '#gcPanel .gcRz.ne{top:-9px;right:-9px;width:26px;height:26px}#gcPanel .gcRz.nw{top:-9px;left:-9px;width:26px;height:26px}#gcPanel .gcRz.se{bottom:-9px;right:-9px;width:26px;height:26px}#gcPanel .gcRz.sw{bottom:-9px;left:-9px;width:26px;height:26px}' +
-  '#gcPanel .gcRz::after{content:"";position:absolute;left:50%;top:50%;width:11px;height:11px;margin:-7px 0 0 -7px;border-radius:50%;background:var(--panel,#fff);border:2px solid var(--accent,#ff6fae);opacity:.9}';
+  '#gcPanel .gcRz.n{top:-14px;left:16px;right:48px;height:28px}#gcPanel .gcRz.s{bottom:-14px;left:16px;right:16px;height:28px}#gcPanel .gcRz.e{right:-14px;top:48px;bottom:16px;width:28px}#gcPanel .gcRz.w{left:-14px;top:16px;bottom:16px;width:28px}#gcPanel .gcRz.ne{top:-9px;right:-9px;width:26px;height:26px}#gcPanel .gcRz.nw{top:-9px;left:-9px;width:26px;height:26px}#gcPanel .gcRz.se{bottom:-9px;right:-9px;width:26px;height:26px}#gcPanel .gcRz.sw{bottom:-9px;left:-9px;width:26px;height:26px}#gcPanel .gcRz::after{content:"";position:absolute;background:var(--accent,#ff6fae);box-shadow:0 0 0 1.5px #fff,0 1px 4px rgba(0,0,0,.35);pointer-events:none;opacity:.92;transition:transform .15s,opacity .15s}#gcPanel .gcRz:active::after{transform:scale(1.12);opacity:1}#gcPanel .gcRz.n::after,#gcPanel .gcRz.s::after{left:50%;top:10px;width:64px;height:8px;margin-left:-32px;border-radius:5px}#gcPanel .gcRz.e::after,#gcPanel .gcRz.w::after{top:50%;left:10px;width:8px;height:64px;margin-top:-32px;border-radius:5px}#gcPanel .gcRz.ne::after,#gcPanel .gcRz.nw::after,#gcPanel .gcRz.se::after,#gcPanel .gcRz.sw::after{width:12px;height:12px;border-radius:50%}#gcPanel .gcRz.nw::after{left:3px;top:3px}#gcPanel .gcRz.ne::after{right:3px;top:3px}#gcPanel .gcRz.sw::after{left:3px;bottom:3px}#gcPanel .gcRz.se::after{right:3px;bottom:3px}#gcPanel.gcDk .gcRz::after{opacity:.8}#gcPanel.gcFs .gcIn{border-radius:0}#gcPanel.gcFs .gcRz{display:none}#gcPanel.gcSnp{transition:left .18s,top .18s,width .18s,height .18s}#gcPanel .gcBk{width:auto;height:30px;padding:0 12px 0 8px;border-radius:15px;display:inline-flex;align-items:center;gap:3px;font:700 13px/1 system-ui,sans-serif;cursor:pointer}#gcPanel .gcBk svg{width:16px;height:16px}';
 css.textContent += '#gcPanel .gcHb.gcTx{width:auto;padding:0 11px;border-radius:14px;font-size:12px;font-weight:700;white-space:nowrap}#gcPanel.gcDk{border-radius:18px}#gcPanel.gcDk .gcRz{display:none}#gcPanel.gcDk .gcRz.w{display:block}#gcSnap{position:fixed;z-index:9990;display:none;box-sizing:border-box;border:3px dashed var(--accent,#e0679a);background:rgba(255,105,180,.12);border-radius:18px;pointer-events:none}';
 css.textContent += '@media (max-width:760px),(pointer:coarse){#gcStack{width:40px;gap:6px}#gcStack .gcHd{width:40px;height:40px}#gcStack .gcHd.dm{width:34px;height:34px}#gcStack .gcA{font-size:19px}#gcStack .gcB{top:-4px;right:-4px;min-width:16px;height:16px;padding:0 4px;font:700 10px/16px system-ui,sans-serif;border-width:1.5px}#gcStack .gcPv{font-size:12px;padding:5px 9px}}';
 document.head.appendChild(css);
@@ -206,10 +206,11 @@ var cross = el("div", "", document.body, "✕"); cross.id = "gcX";
 var toast = el("div", "", document.body); toast.id = "gcToast";
 var panel = el("div", "", document.body); panel.id = "gcPanel";
 var inn = el("div", "gcIn", panel);
-var head = el("div", "gcH", inn), backB = el("button", "gcHb", head, "←"), hdAv = el("span", "", head), ht = el("div", "tt", head), htT = el("b", "", ht), htS = el("small", "", ht);
+var head = el("div", "gcH", inn), backB = el("button", "gcHb gcBk", head), hdAv = el("span", "", head), ht = el("div", "tt", head), htT = el("b", "", ht), htS = el("small", "", ht);
 var newB = el("button", "gcHb", head, "✎"), mediaB = el("button", "gcHb gcTx", head, "Files"), closeB = el("button", "gcHb", head, "✕");
 var dockB = el("button", "gcHb", head, "\u29c9"); head.insertBefore(dockB, closeB); dockB.type = "button"; dockB.title = "Dock beside the page";
-backB.type = newB.type = mediaB.type = closeB.type = "button"; closeB.setAttribute("aria-label", "Close"); newB.title = "New private chat";
+var fullB = el("button", "gcHb", head); fullB.type = "button"; fullB.setAttribute("aria-label", "Full screen"); head.insertBefore(fullB, closeB);
+backB.type = newB.type = mediaB.type = closeB.type = "button"; backB.innerHTML = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"><path d="M15 5l-7 7 7 7"/></svg><span>Chats</span>'; backB.setAttribute("aria-label", "Back to chats"); closeB.setAttribute("aria-label", "Close"); newB.title = "New private chat";
 ["n", "s", "e", "w", "ne", "nw", "se", "sw"].forEach(function (d) { var h = el("div", "gcRz " + d, panel); h.dataset.d = d; });   // drag the top bar to move, the dots to resize, double-tap the top bar to reset
 var pwBox = el("div", "gcPw", inn); pwBox.style.display = "none";   // the optional "add a password" note
 var inbox = el("div", "gcInb", inn), thr = el("div", "gcThr", inn);
@@ -223,6 +224,25 @@ var fileIn = el("input", "", foot); fileIn.type = "file"; fileIn.multiple = true
 var ta = el("textarea", "", foot); ta.rows = 1; ta.maxLength = 4000; ta.placeholder = "Message…";
 var sendB = el("button", "gcSend", foot, "➤"); sendB.type = "button"; sendB.setAttribute("aria-label", "Send");
 var view = "list", showMedia = false, newOpen = false, dmErr = "";
+function aiAv(parent, size) { var a = el("div", "gcA", parent); if (size) { a.style.width = a.style.height = size + "px"; a.style.fontSize = Math.round(size * .56) + "px"; } a.style.background = "linear-gradient(135deg,#ffd6e8,#f9a8d4)"; a.textContent = "\uD83E\uDDF8"; return a; }
+var snapT = 0, aiHead = LS("gcAiHead") === "1";   // aiHead: the Ask AI bubble in the chat bubble stack (shown once Ask AI was opened from Chats; drag it onto the x to hide)
+function snapGlide() { panel.classList.add("gcSnp"); clearTimeout(snapT); snapT = setTimeout(function () { panel.classList.remove("gcSnp"); }, 260); }   // the window glides to its new place (same as the Ask AI window)
+function adoptRect(r) {   // coming back from the AI window: the chat takes the size / place the AI window was left in
+  try { if (full) return; if (dockOn()) { dockW = Math.max(280, Math.min(Math.round(r.w), Math.round(window.innerWidth * .5))); LS("gcDw", String(dockW)); } else if (!dock) { box = { x: r.x, y: r.y, w: r.w, h: r.h }; LS("gcBox", JSON.stringify(box)); } } catch (e) {}
+}
+function chatRect() {   // where the chat panel would open (measured without showing it)
+  var was = isOpen, dsp = panel.style.display, vis = panel.style.visibility; isOpen = true; panel.style.visibility = "hidden"; panel.style.display = "flex"; placePanel();
+  var r = panel.getBoundingClientRect(); panel.style.display = dsp; panel.style.visibility = vis; isOpen = was;
+  return { x: r.left, y: r.top, w: r.width, h: r.height, dk: dockOn(), fs: full };
+}
+function openAskWindow() {   // the real Ask AI window (all its buttons: history, voice, camera, models ...) opens exactly where the chat is (or would be), with a back button to the chat
+  if (!window.__askFull) { toastMsg("The AI is not ready yet."); return; }
+  var rect;
+  if (isOpen) { var r = panel.getBoundingClientRect(); rect = { x: r.left, y: r.top, w: r.width, h: r.height, dk: dockOn(), fs: full }; close(true); } else rect = chatRect();
+  if (!aiHead) { aiHead = true; LS("gcAiHead", "1"); }
+  paintHeads();
+  window.__askFull({ fromChat: rect });
+}
 
 /* ---------- Check Files: a switch under the message box while an AI is being asked (@gemini, @bear ...): the AI may read and send the website's files. On by default. ---------- */
 var ckRow = el("div", "gcCk hidden", thr), ckSw = el("button", "gcSw", ckRow); ckSw.type = "button"; ckSw.setAttribute("role", "switch"); ckSw.title = "Check Files on / off"; el("i", "", ckSw);
@@ -1254,7 +1274,7 @@ function paintBadges() {   // red numbers on every bubble, on the sidebar button
   var gu = viewing("g") ? 0 : gUnread(), total = gu;
   Object.keys(dmc).forEach(function (id) { total += dmUnread(id); });
   Array.prototype.forEach.call(stack.querySelectorAll(".gcHd"), function (h) {
-    var n = h.dataset.h === "g" ? gu : dmUnread(h.dataset.h), b = h.querySelector(".gcB");
+    var n = h.dataset.h === "g" ? gu : h.dataset.h === "ai" ? 0 : dmUnread(h.dataset.h), b = h.querySelector(".gcB");
     b.textContent = n > 99 ? "99+" : String(n); b.style.display = n ? "block" : "none"; h.classList.toggle("pulse", n > 0);
   });
   unread = total; document.title = total ? "(" + total + ") " + T0 : T0;
@@ -1391,7 +1411,7 @@ function ibBuild() {   // the search box at the top of the Chats list: finds you
   if (ibBar) return; ibBar = el("div", "gcIbS"); el("span", "gcIbI", ibBar, "\uD83D\uDD0D");
   ibIn = el("input", "", ibBar); ibIn.type = "search"; ibIn.placeholder = "Search chats or students (name or ID)"; ibIn.autocomplete = "off"; ibIn.setAttribute("aria-label", "Search chats and students");
   ibIn.oninput = function () { renderInbox(); };
-  ibIn.onkeydown = function (e) { e.stopPropagation(); if (e.key === "Enter") { var f1 = inbox.querySelector(".gcFr"); if (f1) f1.click(); } else if (e.key === "Escape") { ibIn.value = ""; renderInbox(); } };
+  ibIn.onkeydown = function (e) { e.stopPropagation(); if (e.key === "Enter") { var f1 = inbox.querySelector(".gcFr:not(.gcAiRow)") || inbox.querySelector(".gcFr"); if (f1) f1.click(); } else if (e.key === "Escape") { ibIn.value = ""; renderInbox(); } };
 }
 function openFromSearch(pid) { if (ibIn) ibIn.value = ""; if (!myId()) { needId(); return; } openChat(pid); }
 function renderInbox() {   // like Messenger: every chat (the group too) is one row
@@ -1403,6 +1423,11 @@ function renderInbox() {   // like Messenger: every chat (the group too) is one 
   Object.keys(dmc).forEach(function (p) { var c = dmc[p]; items.push({ h: p, name: c.name, m: c.msgs.length ? c.msgs[c.msgs.length - 1] : null, u: dmUnread(p) }); });
   items.sort(function (a, b) { return (b.m ? b.m.t : b.h === "g" ? 1 : 0) - (a.m ? a.m.t : a.h === "g" ? 1 : 0); });
   if (q) items = items.filter(function (it) { return it.name.toLowerCase().indexOf(q) >= 0 || (it.h !== "g" && it.h.indexOf(q) >= 0); });
+  if (!q || (q.length > 1 && ["ask ai", "teddy", "bear", "gemini"].some(function (w) { return w.indexOf(q) === 0; }))) {   // Ask AI: always the first row, opens the AI window
+    var ar = el("div", "gcFr gcAiRow", inbox); aiAv(ar, 46);
+    var atx = el("div", "tx", ar); el("b", "", atx, "Ask AI \uD83E\uDDF8"); el("small", "", atx, "Notes, code, maths, or anything you are curious about");
+    ar.onclick = function () { openAskWindow(); };
+  }
   items.forEach(function (it) {
     var r = el("div", "gcFr" + (it.u ? " un" : ""), inbox);
     if (it.h === "g") grpAv(r, 46); else avEl(r, it.name, "p" + it.h, "", 0, 46, it.h);
@@ -1823,22 +1848,26 @@ setInterval(function () {   // zoom in/out does not always send an event, so the
 function unz(e) { if (e) { e.style.transform = ""; e.style.transformOrigin = ""; } }
 var box = null; try { box = JSON.parse(LS("gcBox") || "null"); } catch (e) {}
 /* ---- dock: Chat sits as its own column beside Ask AI (page | Chat | Ask AI). Drag the top bar to the right edge, or tap the ⧉ button. ---- */
+var full = LS("gcFull") === "1", FS_IN = '<svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" style="vertical-align:middle"><path d="M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5"/></svg>', FS_OUT = '<svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" style="vertical-align:middle"><path d="M9 4v5H4M15 4v5h5M9 20v-5H4M15 20v-5h5"/></svg>';
 var dock = LS("gcDock") === "1", dockW = parseInt(LS("gcDw"), 10) || 360, snapOn = false, snapEl = null;
-function dockOn() { return dock && VW() >= 900; }
-function dockWidth() { return Math.max(280, Math.min(dockW, Math.round(VW() * .5))); }
+function dockOn() { return dock && !full && VW() >= 900; }
+var pulling = false;
+function dockWidth() { return Math.max(280, Math.min(dockW, Math.round(VW() * (pulling ? 1 : .5)))); }
 function dockGeo() { var vw = VW(), vh = window.visualViewport && !zoomed() ? window.visualViewport.height : VH(); return window.kDockGeo ? window.kDockGeo() : { x0: vw - 4, y: 8, h: vh - 16 }; }
-function tell() { window.kChatDockW = (isOpen && dockOn()) ? dockWidth() + 8 : 0; if (window.kReserve) window.kReserve(); }   // the page makes room (and switches to its phone layout when it gets narrow)
+function tell() { window.kChatDockW = (isOpen && dockOn()) ? Math.min(dockWidth(), Math.round(VW() * .72)) + 8 : 0; if (window.kReserve) window.kReserve(); }   // the page makes room (and switches to its phone layout when it gets narrow)
 function showSnap(on) {
   if (!snapEl) { snapEl = el("div", "", document.body); snapEl.id = "gcSnap"; }
   if (!on) { snapEl.style.display = "none"; return; }
   var g = dockGeo(), w = dockWidth(); snapEl.style.cssText = "display:block;left:" + Math.round(g.x0 - w) + "px;top:" + Math.round(g.y) + "px;width:" + w + "px;height:" + Math.round(g.h) + "px";
 }
-dockB.onclick = function () { dock = !dock; LS("gcDock", dock ? "1" : null); placePanel(); tell(); };
+dockB.onclick = function () { snapGlide(); dock = !dock; LS("gcDock", dock ? "1" : null); placePanel(); tell(); };
+fullB.onclick = function () { snapGlide(); full = !full; LS("gcFull", full ? "1" : null); placePanel(); tell(); };
 window.addEventListener("kdock", function () { if (isOpen) placePanel(); });
 function placePanel() { placePanel0(); unz(panel); }
 function placePanel0() {   // docked: a full-height column left of Ask AI. Otherwise: default bottom right; once you move or resize it, your own box is kept (and always kept inside the screen, also when you zoom)
   var Z = zf(), vv = zoomed() ? null : window.visualViewport, vw = VW(), vh = vv ? vv.height : VH(), st = panel.style, dk = dockOn();
-  panel.classList.toggle("gcDk", dk); dockB.style.display = vw >= 900 ? "" : "none"; dockB.title = dk ? "Float this window" : "Dock beside the page";
+  panel.classList.toggle("gcDk", dk); dockB.style.display = vw >= 900 && !full ? "" : "none"; panel.classList.toggle("gcFs", full); fullB.innerHTML = full ? FS_OUT : FS_IN; fullB.title = full ? "Exit full screen" : "Full screen"; dockB.title = dk ? "Float this window" : "Dock beside the page";
+  if (full) { st.left = "0px"; st.top = "0px"; st.width = vw + "px"; st.height = vh + "px"; st.right = "auto"; st.bottom = "auto"; st.maxHeight = "none"; return; }
   if (dk) {
     var g = dockGeo(), dw = dockWidth();
     st.left = Math.round(g.x0 - dw) + "px"; st.top = Math.round(g.y) + "px"; st.width = dw + "px"; st.height = Math.round(g.h) + "px"; st.right = "auto"; st.bottom = "auto"; st.maxHeight = "none"; return;
@@ -1856,6 +1885,7 @@ function placePanel0() {   // docked: a full-height column left of Ask AI. Other
 (function () {
   var drag = null;
   panel.addEventListener("pointerdown", function (e) {
+    if (full) return;
     var t = e.target, d = t.classList && t.classList.contains("gcRz") ? t.dataset.d : (head.contains(t) && !(t.closest && t.closest("button")) ? "m" : null); if (!d) return;
     var r = panel.getBoundingClientRect(), b0 = { x: r.left, y: r.top, w: r.width, h: r.height }, dk = dockOn();
     drag = { d: d, sx: e.clientX, sy: e.clientY, r: b0, dk: dk, pre: box }; if (!dk) box = b0;
@@ -1864,7 +1894,7 @@ function placePanel0() {   // docked: a full-height column left of Ask AI. Other
   panel.addEventListener("pointermove", function (e) {
     if (!drag) return; var d = drag.d, dx = e.clientX - drag.sx, dy = e.clientY - drag.sy, r = drag.r, n = { x: r.x, y: r.y, w: r.w, h: r.h };
     if (drag.dk) {
-      if (d === "w") { dockW = Math.max(280, Math.min(Math.round(window.innerWidth * .5), r.w - dx)); placePanel(); tell(); }   // docked: only the edge facing the page stretches, and the page moves with it
+      if (d === "w") { pulling = true; dockW = Math.max(280, Math.min(window.innerWidth, Math.round(r.w - dx))); placePanel(); tell(); }   // docked: only the edge facing the page stretches, and the page moves with it
       else if (d === "m" && Math.abs(dx) + Math.abs(dy) > 6) {   // pulled off the dock: floats again
         var vh0 = window.visualViewport ? window.visualViewport.height : window.innerHeight;
         dock = false; LS("gcDock", null); drag.dk = false; drag.pre = box;
@@ -1881,12 +1911,12 @@ function placePanel0() {   // docked: a full-height column left of Ask AI. Other
   function end() {
     if (!drag) return; var was = drag;
     drag = null;
-    if (snapOn) { snapOn = false; showSnap(false); box = was.pre; LS("gcBox", box ? JSON.stringify(box) : null); dock = true; LS("gcDock", "1"); placePanel(); tell(); return; }   // dropped on the right edge: docks, the old floating box is kept for later
-    if (was.dk) { LS("gcDw", String(dockW)); return; }
+    if (snapOn) { snapOn = false; showSnap(false); box = was.pre; LS("gcBox", box ? JSON.stringify(box) : null); dock = true; LS("gcDock", "1"); snapGlide(); placePanel(); tell(); return; }   // dropped on the right edge: docks, the old floating box is kept for later
+    if (was.dk) { var toFull = pulling && dockW > window.innerWidth * .72; pulling = false; if (toFull) { dockW = Math.max(280, Math.round(was.r.w)); full = true; LS("gcFull", "1"); } snapGlide(); LS("gcDw", String(dockW)); placePanel(); tell(); return; }
     LS("gcBox", JSON.stringify(box));
   }
   panel.addEventListener("pointerup", end); panel.addEventListener("pointercancel", end);
-  head.addEventListener("dblclick", function (e) { if (e.target.closest && e.target.closest("button")) return; box = null; LS("gcBox", null); dock = false; LS("gcDock", null); placePanel(); tell(); });
+  head.addEventListener("dblclick", function (e) { if (e.target.closest && e.target.closest("button")) return; box = null; LS("gcBox", null); snapGlide(); dock = false; LS("gcDock", null); full = false; LS("gcFull", null); placePanel(); tell(); });
 })();
 window.addEventListener("resize", function () { if (isOpen) { placePanel(); tell(); } });
 function pinGroup() { LS("gcOn", "1"); if (hidden) { hidden = false; LS("gcHide", null); paintHeads(); } }   // the GROUP bubble stays (also in later sessions) once the group chat was opened, until it is removed with the ✕
@@ -1921,17 +1951,18 @@ function animPanel(opening, pt, done) {
   panelAnim = a;
   a.onfinish = function () { if (panelAnim === a) panelAnim = null; panel.style.willChange = ""; panel.style.pointerEvents = ""; if (done) done(); try { a.cancel(); } catch (e) {} };   // hide first, THEN drop the animation, so the held end state can never come back
 }
-function open() {
+function open(quick) {
   var wasOpen = isOpen;
   if (!wasOpen) openFrom = (Date.now() - lastTap.t < 1500) ? { el: lastTap.el, x: lastTap.x, y: lastTap.y } : null;
   isOpen = true; placePanel(); tell(); panel.style.display = "flex"; placePanel(); refreshStack(); err(""); if (view === "thread") showThread(cur); else showList();
-  if (!wasOpen) animPanel(true, iconPoint(openFrom));
+  if (!wasOpen && quick !== true) animPanel(true, iconPoint(openFrom));
   idle = 0; poll();
   if (!(window.matchMedia && matchMedia("(pointer:coarse)").matches)) setTimeout(function () { ta.focus(); }, 40);
 }
-function close() {
+function close(quick) {
   if (!isOpen) return;
   recCancel(); isOpen = false; tell(); refreshStack(); placeStack(); paintBadges(); schedule();
+  if (quick === true) { try { panel.getAnimations().forEach(function (x) { x.cancel(); }); } catch (e) {} panel.style.display = "none"; return; }
   animPanel(false, iconPoint(openFrom), function () { if (!isOpen) panel.style.display = "none"; });
 }
 closeB.onclick = close;
@@ -1943,9 +1974,9 @@ function show() { hidden = false; if (!isOpen) paintHeads(); }   // only for thi
 function refreshStack() { stack.style.display = isOpen || !stack.children.length ? "none" : "flex"; }
 function paintHeads() {
   stack.innerHTML = "";
-  (hidden ? [] : ["g"]).concat(myId() ? heads : []).forEach(function (h) {
+  (hidden ? [] : ["g"]).concat(aiHead ? ["ai"] : []).concat(myId() ? heads : []).forEach(function (h) {
     var d = el("div", "gcHd" + (h === "g" ? "" : " dm"), stack); d.dataset.h = h;
-    if (h === "g") { var a = el("div", "gcA", d), im = el("img", "", a); im.draggable = false; im.alt = ""; im.src = GC_ICON || GROUP_SVG; } else avEl(d, conv(h).name, "p" + h, "", 0, 0, h);
+    if (h === "g") { var a = el("div", "gcA", d), im = el("img", "", a); im.draggable = false; im.alt = ""; im.src = GC_ICON || GROUP_SVG; } else if (h === "ai") { aiAv(d, 0); d.title = "Ask AI"; } else avEl(d, conv(h).name, "p" + h, "", 0, 0, h);
     el("span", "gcB", d);
   });
   refreshStack(); paintBadges(); placeStack();
@@ -1961,6 +1992,7 @@ function placeStack(animate) {
 window.addEventListener("resize", function () { placeStack(); });
 window.addEventListener("kdock", function () { placeStack(); });
 function dismiss(h) {
+  if (h === "ai") { aiHead = false; LS("gcAiHead", null); paintHeads(); toastMsg("Ask AI bubble hidden. It comes back when you open Ask AI from Chats."); return; }
   if (h === "g") { hidden = true; LS("gcHide", "1"); LS("gcOn", null); seen = last; LS("gcSeen", String(seen)); }
   else { heads = heads.filter(function (x) { return x !== h; }); saveHeads(); if (dmc[h]) { dmSeen[h] = dmc[h].last; saveSeen(); pushSeen(h, dmSeen[h]); } }
   paintHeads(); toastMsg((h === "g" ? "Group chat" : (conv(h).name || "This chat")) + " bubble hidden. It comes back when someone writes.");
@@ -1978,7 +2010,7 @@ function dismiss(h) {
   });
   function end() {
     if (!down) return; down = false; var h = dh; dh = null;
-    if (!moved) { openChat(h.dataset.h); return; }
+    if (!moved) { if (h.dataset.h === "ai") openAskWindow(); else openChat(h.dataset.h); return; }
     stack.classList.remove("dragging"); var n = overCross(h); h.classList.remove("drag", "near"); cross.classList.remove("near"); cross.style.display = "none";
     if (n) { dismiss(h.dataset.h); placeStack(); return; }
     var r = stack.getBoundingClientRect(); pos = { s: r.left + r.width / 2 < window.innerWidth / 2 ? "l" : "r", y: r.top / window.innerHeight }; LS("gcPos", JSON.stringify(pos)); placeStack(true);
@@ -1987,7 +2019,7 @@ function dismiss(h) {
 })();
 
 heads.forEach(function (h) { conv(h); }); paintHeads();
-window.__groupChat = { open: function () { view = "list"; if (isOpen) showList(); else open(); }, close: close, show: show, toggle: function () { if (isOpen) close(); else { view = "list"; open(); } }, unread: function () { return unread; }, isOpen: function () { return isOpen; } };
+window.__groupChat = { open: function (q, r) { if (r) adoptRect(r); view = "list"; if (isOpen) showList(); else open(q === true); }, close: close, show: show, toggle: function () { if (isOpen) close(); else { view = "list"; open(); } }, unread: function () { return unread; }, isOpen: function () { return isOpen; } };
 setTimeout(poll, 2500);
 
 /* ---------- the chat follows the profile (top right): logging out, or switching to another ID, clears everything of the old person ---------- */

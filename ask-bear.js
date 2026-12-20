@@ -460,6 +460,7 @@ function ctxExtra(cat, st) {   // the NOTES MODE part of the prompt (texts in as
     if (CTX_LAST.length) t += "\n" + pr("NOTES_LAST", V);
   } else {
     t += "\n" + (st.files.length ? pr("NOTES_LOADED", V) : pr("NOTES_LOADED_TEXT", V));
+    if (st.log && st.log.length) { V.LOG = st.log.join("; "); t += "\n" + (pr("NOTES_LOG", V) || ("Earlier in this answer: " + V.LOG + ". These are your own notes from the previous steps.")); }
     t += "\n" + pr("NOTES_QUIET", V);
     t += "\n" + (st.final ? pr("NOTES_FINAL", V) : pr("NOTES_ASK_MORE", V));
   }
@@ -496,8 +497,10 @@ function nmWords(s) { return String(s || "").toLowerCase().replace(/[^a-z0-9\u09
 function lev(a, b) { var d = [], i, j; for (i = 0; i <= a.length; i++) d[i] = [i]; for (j = 1; j <= b.length; j++) d[0][j] = j; for (i = 1; i <= a.length; i++) for (j = 1; j <= b.length; j++) d[i][j] = Math.min(d[i - 1][j] + 1, d[i][j - 1] + 1, d[i - 1][j - 1] + (a[i - 1] === b[j - 1] ? 0 : 1)); return d[a.length][b.length]; }
 function wordEq(x, y) { return x === y || (x.length >= 6 && y.length >= 6 && Math.abs(x.length - y.length) <= 2 && lev(x, y) <= 2); }   // "calendar" = "calander"
 function nmSim(a, b) { var A = nmWords(a), B = nmWords(b); if (!A.length || !B.length) return 0; var h = 0; A.forEach(function (w) { if (B.some(function (v) { return wordEq(w, v); })) h++; }); return h / Math.min(A.length, B.length); }
+function ctlWhy(t) { var m = /(?:^|\n)[ \t]*WHY[ \t]*:[ \t]*([\s\S]{3,800})/i.exec(ctlFix(t)); return m ? m[1].replace(/\s+/g, " ").trim().slice(0, 600) : ""; }   // the AI's "WHY: what I am looking for" line under NEED_FILES (the student never sees it)
+var WHYRE = /((?:^|\n)[ \t]*(?:[-*\u2022][ \t]*)?NEED_FILES[ \t]*:[^\n]*)\n[ \t]*WHY[ \t]*:[\s\S]*$/i;
 function ctxClean(s) {   // the control lines are never shown (but a line that only talks about them, for example when the student asks for the prompt, stays)
-  var t = ctlFix(s).replace(/\[sent file:[^\]]*\]|\(file buttons shown:[^)]*\)/gi, "");
+  var t = ctlFix(s).replace(/\[sent file:[^\]]*\]|\(file buttons shown:[^)]*\)/gi, "").replace(WHYRE, "$1");
   t = t.replace(new RegExp("(^|\\n)[ \\t]*(?:[-*\u2022][ \\t]*)?(?:SEND|NEED_FILES)[ \\t]*:[ \\t]*" + CTL_IDS + "[ \\t]*[^\\w\\s]{0,8}[ \\t]*(?=\\n|$)", "gi"), "$1")
        .replace(/(^|\n)[ \t]*(?:SEND|NEED_FILES)[ \t]*:[^\n]*$/, "$1")
        .replace(/[ \t]+(SEND|NEED_FILES)[ \t]*:[ \t]*[FDp\d ,;:\t]*$/, "")
@@ -536,7 +539,7 @@ async function ctxCore(c) {   // Notes mode for any caller (the window and the g
   function guard(tx) {   // "NEED_FILES: ..." / "SEND: ..." are not words for the student
     var s = String(tx || "").replace(/^\s+/, ""); if (!s || !onText) return;
     if (s.length < 10 && "NEED_FILES".indexOf(s.toUpperCase()) === 0) return;
-    if (/^NEED_FILES/i.test(s) && s.length < 200) { onText("\uD83D\uDCC2 Picking the right file\u2026"); return; }
+    if (/^NEED_FILES/i.test(s) && s.length < 1500) { onText("\uD83D\uDCC2 Picking the right file\u2026"); return; }
     var c = ctxClean(s); if (c) onText(c);
   }
   async function call(list, withCtx) {
@@ -566,7 +569,8 @@ async function ctxCore(c) {   // Notes mode for any caller (the window and the g
     var ro = ask.filter(function (x) { return x.rd !== false; });
     ask.forEach(function (x) { if (x.rd === false) forceSend.push(x); });   // a video cannot be read, only sent
     if (!ro.length) { if (forceSend.length) { res.t = "Here you go \uD83D\uDCCE"; break; } st.noFiles = !st.sent.length; round = MAXR - 1; continue; }   // wrong ids: one last try
-    if (!ctxModels().length) { st.noFiles = true; round = MAXR - 1; continue; }   // the many-use models are used up: do not even download the files
+    if (!ctxModels().length) { st.noFiles = true; round = MAXR - 1; continue; }
+    var why = ctlWhy(res.t); (st.log = st.log || []).push("step " + round + ": read " + ro.map(function (x) { return nm(x.n); }).join(", ") + (why ? " (your note: " + why + ")" : ""));   // what was already asked for and why: the next step is told   // the many-use models are used up: do not even download the files
     status((st.sent.length ? "\uD83D\uDD0E Looking at other files: " : "\uD83D\uDCC4 Reading ") + ro.map(function (x) { return nm(x.n); }).join(", ") + "\u2026");
     var g = await A.get(ro, st.mb); lap("files"); st.mb += g.mb || 0;
     status("\uD83E\uDDE0 Reading " + ((g.names && g.names.length) ? g.names.map(nm).join(", ") : "the files") + " and writing the answer\u2026");
@@ -763,7 +767,7 @@ var CSS = [
   ".kqid{margin-top:7px;font-size:11px;display:flex;align-items:center;gap:6px;flex-wrap:wrap}.kqid input{flex:1;min-width:120px;box-sizing:border-box;padding:5px 8px;border:1.5px solid var(--line,#c9b8f0);border-radius:9px;font:inherit;font-size:12px;background:var(--panel,#fff);color:var(--text,#3b2f45);outline:0}.kqid .ed{cursor:pointer;opacity:.85;text-decoration:underline}",
   // chat window: outer box carries the resize handles, .ak-in is the rounded body
   "#askWin{position:fixed;left:0;top:0;width:320px;height:420px;z-index:10004;color:var(--text,#3b2f45);font:13px/1.35 system-ui,-apple-system,'Segoe UI',sans-serif}#askWin.hidden{display:none}",
-  "#askWin.dk .ak-rz{display:none}#askWin.dkr .ak-rz[data-d=w],#askWin.dkl .ak-rz[data-d=e],#askWin.dkb .ak-rz[data-d=n]{display:block}#askWin.dkr .ak-rz[data-d=w]::after,#askWin.dkl .ak-rz[data-d=e]::after{content:'';position:absolute;left:10px;top:50%;width:8px;height:64px;margin-top:-32px;border-radius:5px;background:var(--accent,#ff6fae);opacity:.8}#askWin.dkb .ak-rz[data-d=n]::after{content:'';position:absolute;top:10px;left:50%;height:8px;width:64px;margin-left:-32px;border-radius:5px;background:var(--accent,#ff6fae);opacity:.8}#askWin.snp{transition:left .18s,top .18s,width .18s,height .18s}.nv.snpv{transition:left .18s,right .18s,bottom .18s}#akSnap{position:fixed;z-index:10003;display:none;pointer-events:none;box-sizing:border-box;border:2px dashed var(--accent,#ff6fae);background:rgba(255,120,180,.16);border-radius:16px}",
+  "#askWin.dk .ak-rz{display:none}#askWin.dkr .ak-rz[data-d=w],#askWin.dkl .ak-rz[data-d=e],#askWin.dkb .ak-rz[data-d=n]{display:block}#askWin.dkr .ak-rz[data-d=w]::after,#askWin.dkl .ak-rz[data-d=e]::after{content:'';position:absolute;left:10px;top:50%;width:8px;height:64px;margin-top:-32px;border-radius:5px;background:var(--accent,#ff6fae);opacity:.8}#askWin.dkb .ak-rz[data-d=n]::after{content:'';position:absolute;top:10px;left:50%;height:8px;width:64px;margin-left:-32px;border-radius:5px;background:var(--accent,#ff6fae);opacity:.8}#askWin.snp{transition:left .18s,top .18s,width .18s,height .18s}.ak-bk{display:none}#askWin.fc .ak-bk{display:inline-flex;align-items:center;gap:3px;flex:none;height:30px;padding:0 12px 0 8px;border:0;border-radius:15px;background:rgba(255,255,255,.28);color:inherit;font:700 13px/1 system-ui,sans-serif;cursor:pointer}#askWin .ak-bk svg{width:16px;height:16px}#askWin.fc.fcd:not(.fcf) .ak-rz[data-d=w]{display:block}#askWin.fc:not(.fcd):not(.fcf) .ak-rz{display:block}#askWin.fc.fcd .ak-rz::after{opacity:.8}.ak-rz:after{transition:transform .15s,opacity .15s}.ak-rz:active:after{transform:scale(1.12);opacity:1}.nv.snpv{transition:left .18s,right .18s,bottom .18s}#akSnap{position:fixed;z-index:10003;display:none;pointer-events:none;box-sizing:border-box;border:2px dashed var(--accent,#ff6fae);background:rgba(255,120,180,.16);border-radius:16px}",
   ".ak-in{position:absolute;inset:0;display:flex;flex-direction:column;background:var(--panel,#fff);border:1px solid var(--line);border-radius:16px;box-shadow:0 10px 34px var(--shadow,rgba(60,30,90,.4)),0 2px 8px rgba(0,0,0,.18);overflow:hidden}",
   ".ak-rz{position:absolute;z-index:8;touch-action:none}.ak-rz[data-d=n]{top:-14px;left:16px;right:16px;height:28px;cursor:ns-resize}.ak-rz[data-d=s]{bottom:-14px;left:16px;right:16px;height:28px;cursor:ns-resize}.ak-rz[data-d=e]{right:-14px;top:16px;bottom:16px;width:28px;cursor:ew-resize}.ak-rz[data-d=w]{left:-14px;top:16px;bottom:16px;width:28px;cursor:ew-resize}",
   ".ak-rz[data-d=ne]{top:-9px;right:-9px;width:26px;height:26px;cursor:nesw-resize}.ak-rz[data-d=nw]{top:-9px;left:-9px;width:26px;height:26px;cursor:nwse-resize}.ak-rz[data-d=se]{bottom:-9px;right:-9px;width:26px;height:26px;cursor:nwse-resize}.ak-rz[data-d=sw]{bottom:-9px;left:-9px;width:26px;height:26px;cursor:nesw-resize}",
@@ -899,7 +903,7 @@ document.addEventListener("askid", function () {
 });
 
 // ---------- chat window: one conversation at a time ----------
-var win = null, conv = null, pending = false, G = null, view = "chat", hist = null, wantHist = false;
+var win = null, conv = null, pending = false, FC = null, G = null, view = "chat", hist = null, wantHist = false;
 function genId() { return Date.now().toString(36) + Math.random().toString(36).slice(2, 6); }
 function newConv() { conv = { c: genId(), title: "", msgs: [], first: true, saved: false }; }
 function titleOf(t) { t = String(t).replace(/\s+/g, " ").trim(); return t.length > 48 ? t.slice(0, 46) + "…" : t; }
@@ -1039,9 +1043,9 @@ function rectFor(m) {   // where each snap place is; docks start below the corne
   return { x: m === "right" ? v.x + v.w - W - gh : v.x + gh, y: v.y + t, w: W, h: v.h - t - gv };
 }
 function reserve() {   // docked windows push the page aside only as much as the empty space is not enough. Ask AI and the docked Chat (chat.js) share the right side: page | Chat | Ask AI
-  var m = G && winVisible() ? G.m : "float", v = vp(), Z = zf(), wr = document.querySelector(".wrap"), mw = ((wr && parseFloat(getComputedStyle(wr).maxWidth)) || 860) * Z, side = (v.w - mw) / 2, pl = 0, pr = 0, pb = 0;
+  var m = G && winVisible() && !FC ? G.m : "float", v = vp(), Z = zf(), wr = document.querySelector(".wrap"), mw = ((wr && parseFloat(getComputedStyle(wr).maxWidth)) || 860) * Z, side = (v.w - mw) / 2, pl = 0, pr = 0, pb = 0;
   function pad(need) { return need > side ? Math.round(need > 2 * side ? need : 2 * (need - side)) : 0; }
-  var rw = (m === "right" ? Math.min(rectFor("right").w, Math.round(v.w * .72)) + 10 : 0) + (window.kChatDockW || 0), lw = m === "left" ? rectFor("left").w + 10 : 0;   // page padding never grows past the dock limit while the edge is being pulled
+  var rw = (FC && FC.dk && winVisible() ? Math.min(Math.round(FC.w), Math.round(v.w * .72)) + 10 : 0) + (m === "right" ? Math.min(rectFor("right").w, Math.round(v.w * .72)) + 10 : 0) + (window.kChatDockW || 0), lw = m === "left" ? rectFor("left").w + 10 : 0;   // page padding never grows past the dock limit while the edge is being pulled
   if (v.w >= SIDEW) { if (rw) pr = pad(rw); if (lw) pl = pad(lw); }
   if (pr && v.w >= SIDEW) { var nr = navRight() * Z; if (nr > pl) pl = nr; }   // a panel is docked: keep the page clear of the fixed menu buttons on the left, so it is not pushed under them
   if (m === "bottom") pb = rectFor("bottom").h + 8;
@@ -1117,7 +1121,7 @@ function snapAnim() {   // the window AND the PDF viewer beside it glide to the 
   var nv = viewerEl(); if (nv) { nv.classList.add("snpv"); clearTimeout(snvT); snvT = setTimeout(function () { nv.classList.remove("snpv"); }, 260); }
 }   // smooth transition to the new place (instead of a jump)
 function setMode(m) {   // float | right | left | bottom | max (the old floating size comes back when the window is lifted off an edge)
-  var v = vp();
+  FC = null; var v = vp();
   if (m !== "float" && (!G.m || G.m === "float")) { G.fw = G.w; G.fh = G.h; }
   if (m === "float" && G.m && G.m !== "float") { G.w = G.fw || 330; G.h = G.fh || 430; G.x = v.x + Math.round((v.w - G.w) / 2); G.y = v.y + Math.round((v.h - G.h) / 3); }
   G.m = m; snapAnim(); applyGeo(); saveGeo();
@@ -1189,6 +1193,12 @@ function applyGeo0() {   // the saved geometry is clamped to what is visible now
   if (G.m !== "max") G.m = dockMode();
   var kb = keyboardOpen(), lay = $("akLay");
   win.classList.toggle("kb", kb);
+  var fcOn = !!(FC && G.m !== "max"); win.classList.toggle("fc", fcOn); win.classList.toggle("fcd", fcOn && FC.dk); win.classList.toggle("fcf", fcOn && FC.fs);
+  if (fcOn) {   // opened from the chat: the window sits exactly where the chat was (docked, floating or full screen), the back button leads to the chat
+    win.classList.remove("dk", "dkr", "dkl", "dkb"); if (lay) { lay.textContent = "\u26F6"; lay.title = "Full screen"; }
+    var vF = kb ? vpRaw() : vp(), wF = kb ? vF.w : Math.min(FC.w, vF.w), hF = kb ? vF.h : Math.min(FC.h, vF.h), xF = kb ? vF.x : Math.max(vF.x, Math.min(FC.x, vF.x + vF.w - wF)), yF = kb ? vF.y : Math.max(vF.y, Math.min(FC.y, vF.y + vF.h - hF));
+    win.style.left = Math.round(xF) + "px"; win.style.top = Math.round(yF) + "px"; win.style.width = Math.round(wF) + "px"; win.style.height = Math.round(hF) + "px"; reserve(); return;
+  }
   if (lay) { lay.textContent = G.m === "max" ? (vp().w >= SIDEW ? "\u25E8" : "\u2B13") : "\u26F6"; lay.title = G.m === "max" ? "Dock" : "Full screen"; }
   if (G.m && G.m !== "float") { var k = vpRaw(), q = kb ? { x: k.x, y: k.y, w: k.w, h: k.h } : rectFor(G.m); /* keyboard open: use the whole visible screen */ win.classList.add("dk"); win.classList.toggle("dkr", G.m === "right"); win.classList.toggle("dkl", G.m === "left"); win.classList.toggle("dkb", G.m === "bottom"); win.style.left = Math.round(q.x) + "px"; win.style.top = Math.round(q.y) + "px"; win.style.width = Math.round(q.w) + "px"; win.style.height = Math.round(q.h) + "px"; reserve(); return; }
   win.classList.remove("dk", "dkr", "dkl", "dkb"); var v = vp(), w = Math.max(Math.min(MINW, v.w - 8), Math.min(G.w, v.w - 8)), h = Math.max(Math.min(MINH, v.h - 8), Math.min(G.h, v.h - 8));
@@ -1212,6 +1222,17 @@ function wireGeo() {
     gesture(h, null, function (dx, dy, s) {
       learnHint();   // the resize bar was used, so the hint is not needed any more
       var x = s.x, y = s.y, w = s.w, hh = s.h, v = vp();
+      if (FC) {   // in the chat's place: the side bar works like the chat's (docked: only the edge facing the page; floating: every edge)
+        var nx = s.x, ny = s.y, nw = s.w, nh = s.h;
+        if (FC.dk) { if (d !== "w") return; nw = Math.max(280, Math.min(s.w - dx, v.w)); nx = s.x + s.w - nw; }
+        else {
+          if (d.indexOf("e") > -1) nw = Math.min(s.w + dx, v.x + v.w - s.x - 4);
+          if (d.indexOf("s") > -1) nh = Math.min(s.h + dy, v.y + v.h - s.y - 4);
+          if (d.indexOf("w") > -1) { nw = Math.min(s.w - dx, s.x + s.w - v.x - 4); nx = s.x + s.w - Math.max(260, nw); }
+          if (d.indexOf("n") > -1) { nh = Math.min(s.h - dy, s.y + s.h - v.y - 4); ny = s.y + s.h - Math.max(300, nh); }
+        }
+        FC.x = nx; FC.y = ny; FC.w = Math.max(260, nw); FC.h = Math.max(300, nh); return;
+      }
       if (G.m && G.m !== "float") {   // the edge facing the page: while pulling, the window follows your mouse / finger 1:1; letting go decides between docked and full screen
         if (d === "w" && v.w >= SIDEW) {
           var nw = v.x + v.w - s.x - dx;   // width = docked right edge minus where the pointer's edge is now: exact 1:1 from docked AND from full screen (which is wider than the docked area by the page scrollbar)
@@ -1230,6 +1251,7 @@ function wireGeo() {
       if (d.indexOf("n") > -1) { hh = Math.min(s.h - dy, s.y + s.h - v.y - 4); y = s.y + s.h - Math.max(MINH, hh); }
       G.x = x; G.y = y; G.w = Math.max(MINW, w); G.h = Math.max(MINH, hh);
     }, function () {   // let go: past the dock limit it becomes full screen (animated); otherwise it stays docked at that size
+      if (FC) { if (FC.dk && FC.w > vp().w * .72) { FC = null; G.m = "max"; snapAnim(); applyGeo(); } return; }
       if (!dockDrag) return;
       dockDrag = false;
       var v = vp();
@@ -1466,7 +1488,7 @@ function paintSound() { paintShot(); ["abSnd", "akSnd"].forEach(function (id) { 
 function build() {
   if (win) return;
   win = document.createElement("div"); win.id = "askWin"; win.className = "hidden"; win.setAttribute("role", "dialog"); win.setAttribute("aria-label", "Ask AI");
-  win.innerHTML = '<div class="ak-in"><div class="ak-h"><button type="button" class="ak-pf" id="akPf" title="Your profile"><span id="akAv"></span></button><div class="ak-t"><b>Ask AI 🧸</b><small id="akWho"></small></div><button type="button" class="ak-ib" id="akNew" title="New chat">＋</button><button type="button" class="ak-ib" id="akHist" title="Chat history">🕘</button><button type="button" class="ak-ib" id="akCl" title="Delete this chat">🗑</button><button type="button" class="ak-ib" id="akLay" title="Full screen">⛶</button><button type="button" class="ak-ib" id="akX" title="Close">✕</button></div>' +
+  win.innerHTML = '<div class="ak-in"><div class="ak-h"><button type="button" class="ak-bk" id="akBk" title="Back to Chats"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"><path d="M15 5l-7 7 7 7"/></svg><span>Chats</span></button><button type="button" class="ak-pf" id="akPf" title="Your profile"><span id="akAv"></span></button><div class="ak-t"><b>Ask AI 🧸</b><small id="akWho"></small></div><button type="button" class="ak-ib" id="akNew" title="New chat">＋</button><button type="button" class="ak-ib" id="akHist" title="Chat history">🕘</button><button type="button" class="ak-ib" id="akCl" title="Delete this chat">🗑</button><button type="button" class="ak-ib" id="akLay" title="Full screen">⛶</button><button type="button" class="ak-ib" id="akX" title="Close">✕</button></div>' +
     '<div class="ak-m" id="akM"></div><div class="ak-pop hidden" id="akPop"></div>' +
     '<div class="ak-mdr"><div class="ak-grp"><button type="button" class="ak-md" id="akMd" title="Choose the AI model"></button></div></div>' +
     '<div class="ak-stat" id="akStat"></div><div class="ak-ph hidden" id="akPh"><img alt=""><b title="Remove">✕</b></div><div class="ak-f" id="akF"><textarea id="akIn" rows="1" maxlength="1500" placeholder="Ask me anything…" enterkeyhint="send"></textarea><button type="button" class="pk" id="akMic" title="Speak (hold to switch English / বাংলা)">' + MICSVG + '</button><button type="button" class="pk" id="akPic" title="Add a photo">📷</button><button type="button" class="snd" id="akSnd">🔇</button><button type="button" class="snd" id="akShot">🖥️</button><button type="button" id="akSend" title="Send">➤</button></div></div>' +
@@ -1474,6 +1496,7 @@ function build() {
   host().appendChild(win); win.querySelector(".ak-f").appendChild(win.querySelector(".ak-mdr")); win.querySelector(".ak-t").appendChild(win.querySelector(".ak-stat")); loadGeo(); applyGeo(); wireGeo();
   try { if (window.ResizeObserver) new ResizeObserver(function () { try { fitMdr(); } catch (e) {} }).observe(win); } catch (e) {}   // re-fit the model chip / Check Files whenever the window is shown or its size changes
   $("akX").onclick = closeAsk;
+  $("akBk").onclick = function () { var r = FC ? { x: FC.x, y: FC.y, w: FC.w, h: FC.h } : null; closeAsk(); try { window.__groupChat.open(true, r); } catch (e) {} };   // back to the chat, in the place / size this window was left in
   $("akLay").onclick = function () { setMode(G.m === "max" ? dockMode() : "max"); };
   $("akPf").onclick = function () { showProfile(win.querySelector(".ak-in"), "ab"); };
   $("akNew").onclick = function () { if (!S.setup) return; if (view === "hist" || conv.msgs.length) { newConv(); setView("chat"); render(true); paintStat(); try { $("akIn").focus({ preventScroll: true }); } catch (e) {} } };
@@ -1501,8 +1524,9 @@ function paintHeader() {
 }
 // bear button / viewer pill -> the compact bar (tap again to close it); profile "Chat history" or the 💬 in the bar -> the full window
 window.__askOpen = function (o) { if (o && o.hist) openWindow(o); else if (winVisible()) closeAsk(); else openWindow({}); };   // bear button / viewer pill: open the docked window (tap again to close it)
-window.__askFull = function () { openWindow({}); };   // sidebar menu "AI": opens docked like everywhere else
+window.__askFull = function (o) { openWindow(o || {}); };   // sidebar menu "AI": opens docked like everywhere else
 function openWindow(o) {
+  FC = o && o.fromChat ? { x: o.fromChat.x, y: o.fromChat.y, w: o.fromChat.w, h: o.fromChat.h, dk: !!o.fromChat.dk, fs: !!o.fromChat.fs } : null;   // from the chat: exactly the chat's place; every other opening is docked as before
   build(); if (!conv) newConv(); if (win.parentNode !== host()) host().appendChild(win); closeBar();
   if (G && win.classList.contains("hidden")) G.m = dockMode();   // every opening starts docked
   win.classList.remove("hidden"); applyGeo(); paintHeader(); wantHist = !!(o && o.hist);
@@ -1516,7 +1540,7 @@ function afterSetupWin() {
   if (wantHist) { wantHist = false; showHist(); return; }
   setTimeout(function () { if (S.setup && view === "chat" && $("akIn")) { try { $("akIn").focus({ preventScroll: true }); } catch (e) {} } }, 60);
 }
-function closeAsk() { closeProfile(); var mn = document.querySelector(".ak-mnu"); if (mn) mn.remove(); if (win) win.classList.add("hidden"); snapShow(""); reserve(); }
+function closeAsk() { FC = null; closeProfile(); var mn = document.querySelector(".ak-mnu"); if (mn) mn.remove(); if (win) win.classList.add("hidden"); snapShow(""); reserve(); }
 
 // ---- "save this chat?" (change it later with the "change" link under the chat) ----
 function showSavePop() {
