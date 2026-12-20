@@ -567,7 +567,7 @@ function dispOpt(t){return baseOpt(t).split("|")[0].replace(/ \(\d+ pages?\)\s*$
 function linkOf(t){var m=baseOpt(t).split("|")[1];m=m&&m.trim();return /^https:\/\/(drive|docs)\.google\.com\//.test(m||"")?m:""}   // only Google Drive links are trusted
 function pgOf(t){var m=/\((\d+) pages?\)/.exec(baseOpt(t));return m?+m[1]:1}
 function priceTxt(o){if(isUp(o.option)&&!/\(\d+ pages?\)/.test(baseOpt(o.option)))return "—";return money(optOf(o.option),+o.copies||1,pgOf(o.option))+" "+CURRENCY}   // admin: no price when an uploaded file's page count is unknown
-function optCell(t){var u=linkOf(t),pm=/\((\d+) pages?\)/.exec(baseOpt(t));return esc(dispOpt(t))+(pm&&+pm[1]>1?' <small>· '+pm[1]+' pages</small>':"")+(u?' <a href="'+esc(u)+'" target="_blank" rel="noopener">🔗 open</a>':"")+(noteOf(t)?'<br><small>📝 '+esc(noteOf(t))+'</small>':"")}
+function optCell(t){var u=linkOf(t),pm=/\((\d+) pages?\)/.exec(baseOpt(t));return esc(dispOpt(t))+(pm&&+pm[1]>1?' <small style="white-space:nowrap">· '+pm[1]+' pages</small>':"")+(u?' <a href="'+esc(u)+'" target="_blank" rel="noopener" style="white-space:nowrap">🔗 open</a>':"")+(noteOf(t)?'<br><small>📝 '+esc(noteOf(t))+'</small>':"")}
 var H2C="https://cdn.jsdelivr.net/npm/html2canvas@1.4.1/dist/html2canvas.min.js";   // turns the first page of a Word file into a small picture for Print status
 var pdfDoc=null,pdfPg=1,pdfZm=1,upUrl=null,PDFJS="https://cdn.jsdelivr.net/npm/pdfjs-dist@3.11.174/build/";
 function pxLen(s){var m=/([\d.]+)\s*(pt|px|cm|mm|in)?/.exec(s||"");if(!m)return 0;return parseFloat(m[1])*({px:1,pt:96/72,cm:96/2.54,mm:96/25.4,"in":96}[m[2]||"px"]||1)}   // "841.95pt" -> 1122.6 px (docx-preview writes page height in pt)
@@ -1002,7 +1002,7 @@ function pin(){var p=sessionStorage.getItem("pin");if(!p){p=prompt("Admin PIN")|
 async function markUsed(ids){await post({action:"use",pin:pin(),ids:ids});load()}
 function arow(o,i){
  var st=o.status||"Pending";
- return"<tr><td>"+esc(o.time)+"</td><td>"+esc(o.id)+"</td><td>"+esc(o.name)+"</td><td>"+optCell(o.option)+"</td><td>"+esc(o.copies)+"</td><td>"+priceTxt(o)+"</td><td>"+(st==="Used"?"Printed":"Waiting")+'</td><td style="white-space:nowrap"><button class="s" style="margin:0" data-i="'+i+'">'+"Download"+'</button>'+
+ return"<tr><td>"+esc(o.time)+"</td><td>"+esc(o.id)+"</td><td>"+esc(o.name)+'</td><td class="aOpt">'+optCell(o.option)+"</td><td>"+esc(o.copies)+"</td><td>"+priceTxt(o)+"</td><td>"+(st==="Used"?"Printed":"Waiting")+'</td><td style="white-space:nowrap"><button class="s" style="margin:0" data-i="'+i+'">'+"Download"+'</button>'+
   (st!=="Used"?' <button class="s" style="margin:0" data-u="'+i+'">Mark used</button>':"")+"</td></tr>"}
 async function load(){
  $("mode").textContent="Showing orders from your Google Sheet.";$("mode").style.color="";

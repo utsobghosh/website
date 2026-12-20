@@ -322,3 +322,17 @@ body .npw{flex:1 1 auto;min-width:0}
 body .npw .npin{width:100%}
 body .npw[style*="--pv"] .npin{padding-top:var(--pv);padding-bottom:var(--pv)}
 #nPins>.npw{flex:1 1 auto;min-width:0;max-width:100%}
+
+/* ---- admin print orders: same look as the visitor list (bordered cells, tinted header, scrolls sideways on narrow screens) ---- */
+.aScr{overflow-x:auto;-webkit-overflow-scrolling:touch;border:1px solid color-mix(in srgb,var(--text) 18%,var(--line));border-radius:10px;margin-bottom:10px}
+.aScr table{width:100%;border-collapse:collapse;font-size:13px}
+.aScr th,.aScr td{padding:7px 10px;white-space:nowrap;text-align:left;vertical-align:middle;border-bottom:1px solid color-mix(in srgb,var(--text) 18%,var(--line));border-right:1px solid color-mix(in srgb,var(--text) 13%,var(--line))}
+.aScr th:last-child,.aScr td:last-child{border-right:0}
+.aScr tbody tr:last-child>td{border-bottom:0}
+.aScr thead th{background:color-mix(in srgb,var(--accent) 12%,var(--panel));color:var(--text);font-weight:700;position:sticky;top:0}
+.aScr tbody tr:hover{background:color-mix(in srgb,var(--accent) 7%,transparent)}
+.aScr td.aOpt{white-space:normal;min-width:200px;max-width:320px}
+@media (max-width:640px){
+ .aScr{margin-left:-2px;margin-right:-2px}
+ .aScr th,.aScr td{padding:6px 8px}
+}

@@ -1087,13 +1087,13 @@ __d("render",function(){return render},function(v){render=v});
 __d("bodyHtml",function(){return bodyHtml},function(v){bodyHtml=v});
 __d("cpBtn",function(){return cpBtn},function(v){cpBtn=v});
 })();
-/* keeps the second gradient colour (--accent2) and pink accent (--accent3) in step with the chosen theme, even if another file forgets to set them */
+/* keeps the second gradient colour (--accent2) and the pink accent (--accent3) in step with the chosen theme, even if another file forgets to set them.
+   Lavender keeps its own violet/pink pair (the look it always had); every other theme (Starry night too) takes both from --accent. */
 (function(){var s=document.documentElement.style,busy=false;
  function put(n,v){if(s.getPropertyValue(n)!==v)s.setProperty(n,v)}
  function sync(){if(busy)return;busy=true;
   try{var a=(s.getPropertyValue("--accent")||"").trim(),m=/^#([0-9a-f]{6})$/i.exec(a);
-   if(m){var def=(typeof THEME_COLOR==="string"?THEME_COLOR:"#D8BBFF").toLowerCase();
-    if(a.toLowerCase()===def){s.removeProperty("--accent2");s.removeProperty("--accent3")}
+   if(m){if(a.toLowerCase()==="#d8bbff"){put("--accent2","#8a4dff");put("--accent3","#ff69b4")}
     else{var c=[1,3,5].map(function(i){return parseInt(a.slice(i,i+2),16)}),dark=matchMedia("(prefers-color-scheme: dark)").matches;
      put("--accent2",dark?a:"rgb("+c.map(function(v){return Math.round(v*.72)}).join(",")+")");put("--accent3",a)}}}catch(e){}
   busy=false}

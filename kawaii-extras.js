@@ -8,10 +8,10 @@
 (function(){
 var MOOD_ON=true,SUCCESS_ON=true,THEMES_ON=true;
 var PACKS=[
- {id:"def",label:"Lavender",e:"💜",hex:(typeof THEME_COLOR==="string"?THEME_COLOR:"#D8BBFF")},
+ {id:"def",label:"Starry night",e:"🌙",hex:(typeof THEME_COLOR==="string"?THEME_COLOR:"#8E9BFF")},
+ {id:"lav",label:"Lavender",e:"💜",hex:"#D8BBFF"},
  {id:"sak",label:"Sakura",e:"🌸",hex:"#FFB3D1"},
  {id:"mat",label:"Matcha",e:"🍵",hex:"#A9D6A0"},
- {id:"sta",label:"Starry night",e:"🌙",hex:"#8E9BFF"},
  {id:"str",label:"Strawberry milk",e:"🍓",hex:"#FF8FA8"},
  {id:"pch",label:"Peach soda",e:"🍑",hex:"#FFBE98"}
 ];
@@ -92,10 +92,13 @@ function applyHex(hex){
  s.setProperty("--shadow","rgba("+c.join(",")+",.18)");
  s.setProperty("--grad","linear-gradient(160deg,"+mix(base,dark?.1:.12)+","+mix(base,dark?.2:.26)+")");
  s.setProperty("--line",mix(base,dark?.3:.22));
+ var lav=/^#d8bbff$/i.test(hex);   // Lavender keeps its own violet/pink pair (same rule as the sync in notes.js); other themes take both from the accent
+ s.setProperty("--accent2",lav?"#8a4dff":(dark?hex:"rgb("+c.map(function(v){return Math.round(v*.72)}).join(",")+")"));
+ s.setProperty("--accent3",lav?"#ff69b4":hex);
  try{if(hex===PACKS[0].hex)localStorage.removeItem("themeVars");else{var V={_d:dark?1:0};["--accent","--onacc","--accentD","--glow","--cardbg","--blob1","--shadow","--grad","--line","--accent2","--accent3"].forEach(function(n){V[n]=s.getPropertyValue(n)});localStorage.setItem("themeVars",JSON.stringify(V))}}catch(e){}}   // saved so index.html can paint the right colours before anything loads (no pink/lavender flash)
 function packOf(id){return PACKS.filter(function(p){return p.id===id})[0]||PACKS[0]}
 function initThemes(){
- var cur="def";try{cur=localStorage.getItem("themePack")||"def"}catch(e){}
+ var cur="def";try{cur=localStorage.getItem("themePack")||"def";if(cur==="sta")cur="def"}catch(e){}   // "sta" was the old id of Starry night (now the default "def")
  var b=document.createElement("button");b.id="kThemeBtn";b.type="button";b.title="Themes";b.textContent="🎨";
  var box=document.createElement("div");box.id="kThemeBox";
  box.innerHTML=PACKS.map(function(p){return'<button type="button" data-k="'+p.id+'"><i style="background:'+p.hex+'"></i>'+p.e+" "+p.label+"</button>"}).join("");

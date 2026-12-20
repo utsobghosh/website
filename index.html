@@ -32,7 +32,7 @@ const BUTTON_BUZZ_MS = 45;                           // how long a button tap bu
 const OWNER_NAME  = "Utsob";                         // who prints the pages for your friends
 const HANDOVER_TEXT = "in the next class";           // when the printed copy is given (used in "will give you the printed copy ...")
 const SUBTITLE    = "Find all my notes here and routine, cover page too.";   // small text under it
-const THEME_COLOR = "#D8BBFF";                       // main color (any color code)
+const THEME_COLOR = "#8E9BFF";                       // main color (any color code) — Starry night (default theme)
 
 /* 3) PRICE */
 const PRICE_PER_PAGE = 1.2;        // price of one page
@@ -450,7 +450,7 @@ const ASSET_FILES = {
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <script src="https://cdn.jsdelivr.net/npm/jszip@3.10.1/dist/jszip.min.js"></script>
 <script src="https://cdn.jsdelivr.net/npm/docx-preview@0.3.3/dist/docx-preview.min.js"></script>
-<link rel="stylesheet" href="style.css?v=9"><script>/* manual Light/Dark choice (profile menu): set before anything paints; also makes every "prefers dark?" check in the other scripts follow the choice */try{var __m=localStorage.getItem("themeMode");if(__m==="light"||__m==="dark"){document.documentElement.setAttribute("data-theme",__m);var __o=window.matchMedia.bind(window);window.matchMedia=function(q){if(/prefers-color-scheme\s*:\s*dark/.test(q)){return{matches:__m==="dark",media:q,onchange:null,addListener:function(){},removeListener:function(){},addEventListener:function(){},removeEventListener:function(){},dispatchEvent:function(){return false}}}return __o(q)}}}catch(e){}</script><script>/* paint the saved theme immediately (no colour flash on load) */try{var v=JSON.parse(localStorage.getItem("themeVars")||"null");if(v&&v._d===(matchMedia("(prefers-color-scheme: dark)").matches?1:0))for(var n in v)if(n[0]==="-")document.documentElement.style.setProperty(n,v[n])}catch(e){}</script>
+<link rel="stylesheet" href="style.css?v=10"><script>/* manual Light/Dark choice (profile menu): set before anything paints; also makes every "prefers dark?" check in the other scripts follow the choice */try{var __m=localStorage.getItem("themeMode");if(__m==="light"||__m==="dark"){document.documentElement.setAttribute("data-theme",__m);var __o=window.matchMedia.bind(window);window.matchMedia=function(q){if(/prefers-color-scheme\s*:\s*dark/.test(q)){return{matches:__m==="dark",media:q,onchange:null,addListener:function(){},removeListener:function(){},addEventListener:function(){},removeEventListener:function(){},dispatchEvent:function(){return false}}}return __o(q)}}}catch(e){}</script><script>/* paint the saved theme immediately (no colour flash on load) */try{var v=JSON.parse(localStorage.getItem("themeVars")||"null");if(v&&v._d===(matchMedia("(prefers-color-scheme: dark)").matches?1:0))for(var n in v)if(n[0]==="-")document.documentElement.style.setProperty(n,v[n])}catch(e){}</script>
 </head><body>
 <div id="warn" class="modal hidden" role="dialog" aria-modal="true" aria-labelledby="warnT">
  <div class="mbox"><div class="micon">⚠️</div><h3 id="warnT"></h3><p id="warnMsg"></p>
@@ -517,8 +517,8 @@ const ASSET_FILES = {
  <h1>Orders to print</h1><p class="sub" id="mode"></p>
  <button class="p" id="dlAll">Download all pending</button> <button class="s" id="refresh">Refresh</button> <button class="s" id="toStudent">Student page</button>
   <div style="margin:10px 0 2px"><a class="lnkbtn" id="openSheet" target="_blank" rel="noopener">📊 Open Google Sheet</a> <a class="lnkbtn" id="openDrive" target="_blank" rel="noopener">📁 Open Drive folder</a></div>
- <h2 class="h2">To print</h2><div class="card" style="overflow-x:auto"><table><thead><tr><th>Time</th><th>ID</th><th>Name</th><th>Option</th><th>Copies</th><th>Price</th><th>Status</th><th></th></tr></thead><tbody id="rows"></tbody></table><p class="note" id="none"></p></div>
- <h2 class="h2">Already processed</h2><div class="card" style="overflow-x:auto"><table><thead><tr><th>Time</th><th>ID</th><th>Name</th><th>Option</th><th>Copies</th><th>Price</th><th>Status</th><th></th></tr></thead><tbody id="rows2"></tbody></table><p class="note" id="none2"></p></div>
+ <h2 class="h2">To print</h2><div class="card"><div class="aScr"><table><thead><tr><th>Time</th><th>ID</th><th>Name</th><th>Option</th><th>Copies</th><th>Price</th><th>Status</th><th></th></tr></thead><tbody id="rows"></tbody></table></div><p class="note" id="none"></p></div>
+ <h2 class="h2">Already processed</h2><div class="card"><div class="aScr"><table><thead><tr><th>Time</th><th>ID</th><th>Name</th><th>Option</th><th>Copies</th><th>Price</th><th>Status</th><th></th></tr></thead><tbody id="rows2"></tbody></table></div><p class="note" id="none2"></p></div>
 </div>
 </div>
 <script>
@@ -529,7 +529,7 @@ window.__V=Date.now();
 ["mine.js","notes.js","notes-admin.js","notes-info.js","photos-pdf.js","pdf-edit.js","docx-pdf.js","kawaii-extras.js","ai-context.js","ask-bear.js","auth.js","chat.js","appnav.js"].forEach(function(f){var l=document.createElement("link");l.rel="preload";l.as="script";l.href=f+"?v="+window.__V;document.head.appendChild(l)});
 </script>
 <script src="front-items.js?v=6"></script>
-<script src="app.js?v=11"></script>
+<script src="app.js?v=12"></script>
 <script src="viewer-mode.js?v=1"></script>
 <script>
 /* app.js builds the page only after the pictures have loaded, and these extra scripts need what it builds (see the

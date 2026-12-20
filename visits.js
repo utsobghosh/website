@@ -44,14 +44,14 @@ window.addEventListener("error",function(e){if(e.filename&&e.filename.indexOf(lo
 window.addEventListener("unhandledrejection",function(e){var r=e.reason;reportErr("Promise: "+(r&&r.message?r.message:r),"",0)});
 // ----- time per screen: counted HERE, second by second, and sent together with the next "I am here" signal -----
 // so switching Home -> Chat -> a file -> Home quickly is not lost or rounded to one screen: each screen gets exactly the seconds it was on.
-var seg={},segLabel="",segT=0;
+var seg={},segLabel="",segT=0,clickT=0;
 function tickWhere(){var now=Date.now();
  if(segLabel&&segT&&now-segT<75000&&vis()&&now-lastIn<300000)seg[segLabel]=(seg[segLabel]||0)+(now-segT)/1000;   // credit the time since the last look to the screen that was showing
  segT=now;try{segLabel=where()}catch(e){segLabel=""}}
 function takeSeg(){tickWhere();var o={},n=0;Object.keys(seg).forEach(function(k){var s=Math.round(seg[k]*10)/10;if(s>0&&n<8){o[k]=s;n++}});seg={};return JSON.stringify(o)}
 setInterval(tickWhere,3000);
 window.addEventListener("hashchange",tickWhere);document.addEventListener("visibilitychange",tickWhere);
-document.addEventListener("click",function(){setTimeout(tickWhere,250)},true);   // a tap usually changes the screen: look right after it
+document.addEventListener("click",function(){clearTimeout(clickT);clickT=setTimeout(tickWhere,250)},true);   // a tap usually changes the screen: look once after quick taps settle
 // "I am here" signal (every ~40 s) for the Admin list "Active now / time used today": only while the page is visible and the person touched / scrolled / typed in the last 5 minutes
 function beat(){
  if(ss("visitSent")!=="1"||!vis()||Date.now()-lastIn>300000){lastBeat=0;return}
@@ -60,7 +60,7 @@ function beat(){
 function where(){   // what the person is looking at right now: an open file, a subject, or a screen
  try{var v=document.querySelector(".nv:not(.hidden) #nvT");if(v&&v.textContent.trim())return"📄 "+v.textContent.trim().slice(0,56);
   var cw=window.__gcWhere&&window.__gcWhere();if(cw)return"💬 "+cw;   // the chat panel is open (chat.js says so): shows as 💬 Chat in the Admin list
-  var sn=document.getElementById("sn");if(sn&&!sn.classList.contains("hidden")){var c=window.__notesCtx,lb="";try{if(c&&c.curCat&&typeof c.labelOf==="function")lb=c.labelOf(c.curCat)}catch(x){}return"📚 "+(lb||"Notes")}
+  var sn=document.getElementById("sn");if(sn&&!sn.classList.contains("hidden")){var lb="";try{if(window.__lib&&window.__lib.on&&typeof window.__lib.where==="function")lb=window.__lib.where()}catch(x){}if(!lb){var c=window.__notesCtx;try{if(c&&c.curCat&&typeof c.labelOf==="function")lb=c.labelOf(c.curCat)}catch(x){}}return"📚 "+(lb||"Notes")}
   var h=location.hash;if(h==="#admin")return"🛠 Admin";if(h==="#print")return"🖨 Print order";if(h==="#student")return"🎓 Student page";
   var aw=document.getElementById("askWin");if(aw&&aw.offsetParent)return"🐻 Ask the bear"}catch(e){}
  return"🏠 Home"}
@@ -76,17 +76,27 @@ setInterval(function(){if(ss("visitSent")!=="1")return;var id=myId();if(id&&id!=
 
 // ----- admin panel -----
 var ad=document.getElementById("admin");if(!ad)return;
-var box=document.createElement("div");
-box.innerHTML='<h2 class="h2">👀 Visitors</h2><div class="card" style="overflow-x:auto">'+
+var vSt=document.createElement("style");
+vSt.textContent="#vBox .vScr{overflow-x:auto;-webkit-overflow-scrolling:touch;border:1px solid color-mix(in srgb,var(--text) 18%,var(--line));border-radius:10px;margin-bottom:10px}"+
+ "#vBox table{width:100%;border-collapse:collapse;font-size:13px}"+
+ "#vBox th,#vBox td{padding:7px 10px;white-space:nowrap;text-align:left;vertical-align:middle;border-bottom:1px solid color-mix(in srgb,var(--text) 18%,var(--line));border-right:1px solid color-mix(in srgb,var(--text) 13%,var(--line))}"+
+ "#vBox th:last-child,#vBox td:last-child{border-right:0}"+
+ "#vBox tr:last-child>td{border-bottom:0}"+
+ "#vBox thead th{background:color-mix(in srgb,var(--accent) 12%,var(--panel));color:var(--text);font-weight:700;position:sticky;top:0}"+
+ "#vBox tbody tr[data-id]:hover{background:color-mix(in srgb,var(--accent) 7%,transparent)}"+
+ "#vBox tr.vD>td{white-space:normal;background:color-mix(in srgb,var(--accent) 4%,var(--panel));padding:10px 12px}";
+document.head.appendChild(vSt);
+var box=document.createElement("div");box.id="vBox";
+box.innerHTML='<h2 class="h2">👀 Visitors</h2><div class="card">'+
  '<div id="vSum" class="tiny" style="margin:0 0 8px"></div>'+
  '<button class="s" id="vRef" style="margin:0 0 10px">🔄 Refresh visitors</button>'+
  '<button class="s" id="vTd" style="margin:0 0 10px">📅 Only IDs that visited today: off</button>'+
- '<div class="tiny" style="margin:2px 0 4px;font-weight:600">🟢 Active now · ⏱ time used today <span id="vLiveN"></span> <button class="s" id="vLiveDay" style="margin:0 0 0 6px;padding:2px 10px">📅 Today</button></div><div style="overflow-x:auto;margin-bottom:12px"><table><thead><tr><th>Status</th><th>ID</th><th>Name</th><th>Time today</th><th>First seen</th><th>Note</th></tr></thead><tbody id="vLive"></tbody></table><p class="note" id="vLiveNone"></p></div>'+
- '<table><thead id="vHead"><tr><th data-k="id">ID</th><th data-k="name">Name</th><th data-k="">Used</th><th data-k="visits">Visits</th><th data-k="devices">Devices</th><th data-k="ts">Last visit</th><th data-k="today">Today</th><th data-k="ai">🤖 AI</th><th data-k="aiToday">🤖 Today</th></tr></thead><tbody id="vRows"></tbody></table>'+
+ '<div class="tiny" style="margin:2px 0 4px;font-weight:600">🟢 Active now · ⏱ time used today <span id="vLiveN"></span> <button class="s" id="vLiveDay" style="margin:0 0 0 6px;padding:2px 10px">📅 Today</button></div><div class="vScr" style="margin-bottom:12px"><table><thead><tr><th>Status</th><th>ID</th><th>Name</th><th>Time today</th><th>First seen</th><th>Note</th></tr></thead><tbody id="vLive"></tbody></table></div><p class="note" id="vLiveNone"></p>'+
+ '<div class="vScr"><table><thead id="vHead"><tr><th data-k="id">ID</th><th data-k="name">Name</th><th data-k="">Used</th><th data-k="visits">Visits</th><th data-k="devices">Devices</th><th data-k="ts">Last visit</th><th data-k="today">Today</th><th data-k="ai">🤖 AI</th><th data-k="aiToday">🤖 Today</th></tr></thead><tbody id="vRows"></tbody></table></div>'+
  '<p class="note" id="vNone"></p>'+
- '<details id="vMulti" style="display:none;margin:8px 0"><summary class="tiny" style="cursor:pointer;font-weight:600"></summary><div style="overflow-x:auto"><table><thead><tr><th>Device</th><th>IDs used (in order)</th><th>Visits</th><th>Last visit</th></tr></thead><tbody id="vMultiRows"></tbody></table><div class="tiny">Only switches seen after this update are listed. All of a device’s visits are counted under the last ID it used.</div></div></details>'+
+ '<details id="vMulti" style="display:none;margin:8px 0"><summary class="tiny" style="cursor:pointer;font-weight:600"></summary><div class="vScr" style="margin-top:6px"><table><thead><tr><th>Device</th><th>IDs used (in order)</th><th>Visits</th><th>Last visit</th></tr></thead><tbody id="vMultiRows"></tbody></table></div><div class="tiny">Only switches seen after this update are listed. All of a device’s visits are counted under the last ID it used.</div></details>'+
  '<div class="tiny" style="margin:12px 0 4px;font-weight:600">Last days</div>'+
- '<table><thead><tr><th>Day</th><th>All visits</th><th>ID visits</th><th>Guest visits</th></tr></thead><tbody id="vDays"></tbody></table>'+
+ '<div class="vScr"><table><thead><tr><th>Day</th><th>All visits</th><th>ID visits</th><th>Guest visits</th></tr></thead><tbody id="vDays"></tbody></table></div>'+
  '<div class="tiny" style="margin:14px 0 4px;font-weight:600">⏰ Busy hours (last 14 days, Dhaka time)</div><div id="vHr"></div>'+
  '<div class="tiny" style="margin:14px 0 4px;font-weight:600">📱 Phone or laptop?</div><div id="vDev" class="tiny"></div>'+
  '<div class="tiny" style="margin:14px 0 4px;font-weight:600">⚠️ Page errors (the same error on the same device is listed once a day)</div><div id="vErr" class="tiny" style="overflow-x:auto"></div>'+
@@ -99,7 +109,37 @@ var LIVE=null,LIVEBACK=0,OPENW={};
 function renderMulti(m){var d=$("vMulti");if(!m.length){d.style.display="none";return}d.style.display="";d.querySelector("summary").textContent="🔀 Devices that used more than one ID ("+m.length+")";
  $("vMultiRows").innerHTML=m.map(function(x){return"<tr><td>"+esc(String(x.dev).slice(0,4))+"</td><td>"+x.ids.map(function(i){return esc(i)+(nameOf(i)?" <small>"+esc(nameOf(i))+"</small>":"")}).join(" → ")+"</td><td>"+x.visits+"</td><td>"+esc(x.last)+"</td></tr>"}).join("")}
 function shared(id){var o={};((R&&R.multi)||[]).forEach(function(m){if(m.ids.indexOf(id)>=0)m.ids.forEach(function(x){if(x!==id)o[x]=1})});var k=Object.keys(o);
- return k.length?'<div style="margin-top:4px">🔀 Also used on a device that logged in as: '+k.map(function(x){return esc(x)+(nameOf(x)?" ("+esc(nameOf(x))+")":"")}).join(", ")+"</div>":""}
+ return k.length?'<div style="margin-top:10px;padding-top:8px;border-top:1px dashed color-mix(in srgb,var(--text) 22%,var(--line))"><div style="font-weight:600;color:var(--text);margin-bottom:5px">🔀 Also used on a device that logged in as</div><div style="display:flex;flex-wrap:wrap;gap:5px">'+k.map(function(x){return'<span style="padding:2px 9px;border-radius:999px;background:color-mix(in srgb,var(--accent) 12%,var(--panel));border:1px solid color-mix(in srgb,var(--accent) 40%,var(--line));color:var(--text)"><b>'+esc(x)+"</b>"+(nameOf(x)?" · "+esc(nameOf(x)):"")+"</span>"}).join("")+"</div></div>":""}
+var MON=["Jan","Feb","Mar","Apr","May","Jun","Jul","Aug","Sep","Oct","Nov","Dec"];
+function fmtDayHistory(rows){
+ if(!rows.length)return'<div style="opacity:.75">No day history yet (it starts from the update).</div>';
+ var months=[],mm={};
+ rows.forEach(function(o){
+  var p=String(o.d||"").split("-");if(p.length<3)return;
+  var y=+p[0],m=+p[1],d=+p[2],mk=p[0]+"-"+p[1];
+  if(!mm[mk]){mm[mk]={y:y,m:m,lbl:(MON[m-1]||m)+" "+y,days:{}};months.push(mm[mk])}
+  mm[mk].days[d]={n:+o.n||0,a:+o.a||0,raw:o.d};
+ });
+ months.sort(function(a,b){return(a.y-b.y)||(a.m-b.m)});
+ var wd=["S","M","T","W","T","F","S"].map(function(w){return'<div style="text-align:center;font-size:9px;color:var(--muted);font-weight:700;padding:2px 0 4px;border-bottom:1px solid color-mix(in srgb,var(--text) 14%,var(--line));margin-bottom:2px">'+w+"</div>"}).join("");
+ return'<div style="display:flex;align-items:center;gap:10px;flex-wrap:wrap;margin-bottom:8px;font-size:11px;color:var(--text)">'+
+  '<span><span style="display:inline-block;width:10px;height:10px;border-radius:3px;background:color-mix(in srgb,var(--accent) 22%,var(--panel));border:1px solid color-mix(in srgb,var(--accent) 60%,var(--line));vertical-align:-1px;margin-right:4px"></span>Visited: <b>visits</b> · 🤖 AI</span>'+
+  '<span style="color:var(--muted)">· tap a day for details</span></div>'+
+  '<div style="display:flex;flex-wrap:wrap;gap:12px;align-items:flex-start">'+
+  months.map(function(mo){
+   var first=new Date(mo.y,mo.m-1,1).getDay(),dim=new Date(mo.y,mo.m,0).getDate(),cells="";
+   for(var i=0;i<first;i++)cells+="<div></div>";
+   for(var d=1;d<=dim;d++){
+    var info=mo.days[d];
+    if(!info){cells+='<div style="height:34px;border-radius:6px;display:flex;align-items:center;justify-content:center;font-size:10px;color:var(--muted);opacity:.55;border:1px solid color-mix(in srgb,var(--text) 10%,var(--line))">'+d+"</div>";continue}
+    var pct=Math.min(34,14+info.n*2),tip=d+" "+mo.lbl+" — "+info.n+" visit"+(info.n===1?"":"s")+(info.a?" · 🤖 "+info.a+" AI":"");
+    cells+='<div class="vCalD" data-tip="'+esc(tip)+'" title="'+esc(tip)+'" style="height:34px;padding:2px 2px;box-sizing:border-box;border-radius:7px;cursor:pointer;display:flex;flex-direction:column;align-items:center;justify-content:center;line-height:1.1;color:var(--text);background:color-mix(in srgb,var(--accent) '+pct+'%,var(--panel));border:1px solid color-mix(in srgb,var(--accent) 60%,var(--line))">'+
+     '<span style="font-size:10.5px;font-weight:700">'+d+'</span>'+
+     '<span style="font-size:8.5px;white-space:nowrap;letter-spacing:-.2px;margin-top:2px;font-weight:600;color:var(--text)">'+info.n+(info.a?' <span style="color:var(--accent);font-weight:700">🤖'+info.a+"</span>":"")+"</span></div>";
+   }
+   return'<div style="border:1px solid color-mix(in srgb,var(--text) 20%,var(--line));border-radius:10px;padding:8px;background:var(--panel)"><div style="font-weight:700;font-size:11.5px;color:var(--text);padding-bottom:4px;margin-bottom:5px;border-bottom:1px solid color-mix(in srgb,var(--text) 14%,var(--line))">'+esc(mo.lbl)+'</div><div style="display:grid;grid-template-columns:repeat(7,46px);gap:3px">'+wd+cells+"</div></div>";
+  }).join("")+'</div><div class="vCalOut" style="margin-top:6px;font-size:11px;font-weight:600;min-height:14px;color:var(--text)"></div>';
+}
 function fmtT(s){s=Math.round(s||0);if(s<60)return s+" s";var m=Math.floor(s/60);return m<60?m+" min":Math.floor(m/60)+" h "+("0"+m%60).slice(-2)+" min"}
 function hm(ts){try{return new Date(ts).toLocaleTimeString("en-US",{hour:"numeric",minute:"2-digit",timeZone:"Asia/Dhaka"})}catch(e){return""}}
 var DK={phone:["📱","Phone"],tablet:["🗒","Tablet"],laptop:["💻","Laptop"]};
@@ -171,13 +211,13 @@ var y1=hold();msg("⏳ Loading…");window.scrollTo(0,y1);
  }catch(e){msg("Could not load visitors: "+(e.message||e))}}
 $("vTd").onclick=function(){TDONLY=!TDONLY;this.textContent="📅 Only IDs that visited today: "+(TDONLY?"✅ on":"off");renderRows()};
 $("vHead").onclick=function(e){var t=e.target.closest("th");if(!t)return;var k=t.getAttribute("data-k");if(!k)return;if(k===SK)SD=-SD;else{SK=k;SD=(k==="id"||k==="name")?1:-1}renderRows()};
-$("vRows").onclick=async function(e){var tr=e.target.closest("tr[data-id]");if(!tr)return;var nx=tr.nextElementSibling;
+$("vRows").onclick=async function(e){var cd=e.target.closest&&e.target.closest(".vCalD");if(cd){var vd=cd.closest(".vD"),out=vd&&vd.querySelector(".vCalOut");if(out)out.textContent=cd.getAttribute("data-tip")||"";return}var tr=e.target.closest("tr[data-id]");if(!tr)return;var nx=tr.nextElementSibling;
  if(nx&&nx.className==="vD"){nx.remove();return}
- var id=tr.getAttribute("data-id"),d=document.createElement("tr");d.className="vD";d.innerHTML='<td colspan="8" class="tiny">⏳ Loading…</td>';tr.after(d);
+ var id=tr.getAttribute("data-id"),d=document.createElement("tr");d.className="vD";d.innerHTML='<td colspan="9" class="tiny" style="padding:10px 12px">⏳ Loading…</td>';tr.after(d);
  try{if(!HIST[id]){var r=await (await fetch(SCRIPT_URL+"?"+new URLSearchParams({visitdays:1,pin:ss("pin")||"",id:id}))).json();
    if(r&&r.error==="pin"){ss("pin",null);ntfOff();d.remove();return}
    if(!r||!r.ok){d.firstChild.textContent="Update Code.gs and deploy a New version.";return}HIST[id]=r.rows}
-  d.firstChild.innerHTML=(HIST[id].length?"<b>Days (visits · 🤖 AI):</b> "+HIST[id].map(function(o){return esc(o.d)+" (<b>"+o.n+"</b>"+(o.a?" · 🤖 "+o.a:"")+")"}).join(" · "):"No day history yet (it starts from the update).")+shared(id)}
+  d.firstChild.innerHTML=fmtDayHistory(HIST[id])+shared(id)}
  catch(x){d.firstChild.textContent="Could not load: "+(x.message||x)}};
 // ----- alert settings: the little 🔔 button is only created AFTER the server accepted the admin PIN, so students never see it -----
 var NM=[["off","🔕 Off"],["all","👀 Every visit"],["id","🪪 Only students with an ID"],["new","🆕 Only first-time devices"],["guest","👤 Only guests (no ID)"],["watch","⭐ Only people on my list"],["except","🚫 Everyone except people on my list"]],ntfLoaded=false;

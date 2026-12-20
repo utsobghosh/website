@@ -100,6 +100,13 @@ function paintOther(el) {
   });
 }
 L.showOther = function () { S.other = true; S.path = []; S.q = ""; S.selMode = false; S.sel = {}; window.show(["sn"]); paint(); };
+L.where = function () {   // compact label for the Admin "Where" panel (last 2 folders, O(1), no DOM work)
+  if (S.other) return "Other files";
+  var n = S.path.length; if (!n) return "";
+  var a = name(S.path[n - 1]), b = n > 1 ? name(S.path[n - 2]) : "";
+  var s = b && a ? b + " \u203a " + a : (a || b);
+  return s.length > 56 ? s.slice(0, 55) + "\u2026" : s;
+};
 L.reveal = function (id) { var n = IDX[id]; if (!T || !n) return; window.show(["sn"]); go(n.f ? id : n.p); };   // shows the folder of a file without opening the file
 L.open = function () {
   S.other = false;
