@@ -24,7 +24,7 @@ Plain JS site on GitHub. Backend: Google Apps Script (code.gs, Code-chat.gs) + G
 | drive-notes.js | Loads Drive notes with cache and banner | notes.js |
 | front-items.js | Editable front-screen file list, cover upload | code.gs |
 | kawaii-extras.js (50 KB) | Theme packs, bear mood and Gemini messages, "Done!" cards, special bear moves (camera, detective, painter, hide and seek, walking feet) and keepBear (puts the bear back on screen); the bear's base position/wander code is in app.js | app.js (window.__bearK), index.html |
-| library.js (83 KB) | Library tab, Drive folder browser, admin file management | code.gs |
+| library.js (97 KB) | Library tab, Drive folder browser, admin file management; folder tabs edited on a Docs-style page with a toolbar (txEdit, edHtml; edRead saves the page as text, txHtml shows it; a table is saved as \| a \| b \| lines; a text's id starts t = own tab, u = above files, d = below files), the Manage menu | code.gs |
 | mine.js | My shortcuts (starred notes) | notes.js |
 | seat-plan.js | Section-wise seat plan generator | |
 | viewer-mode.js | Small viewer-mode helper | |
