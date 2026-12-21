@@ -280,7 +280,8 @@ function hbLoad() {
 }
 function runHome(it) {
   leaveAll();
-  if (it.t === "url") { var uu = hbUrl(it.v); if (/^\s*(javascript|data|vbscript):/i.test(uu)) return; if (it.nt) window.open(uu, "_blank", "noopener"); else openUrl({ url: uu, label: it.l }); }
+  if (it.t === "url" && String(it.v).indexOf("#lbf=") === 0) { if (window.__lib && window.__lib.reveal) window.__lib.reveal(it.v.slice(5)); }
+  else if (it.t === "url") { var uu = hbUrl(it.v); if (/^\s*(javascript|data|vbscript):/i.test(uu)) return; if (it.nt) window.open(uu, "_blank", "noopener"); else openUrl({ url: uu, label: it.l }); }
   else if (it.t === "go") click(bar.querySelector('button[data-g="' + it.v + '"]'));
   else if (it.t === "tool") { if (it.v === "spGo") click($("spGo")); else { go("tools"); setTimeout(function () { click($(it.v)); }, 30); } }
   else if (it.t === "item") {
@@ -379,8 +380,31 @@ function hbFit1(b) {   // the Home button text uses at most 2 lines; if it needs
   b.style.overflowWrap = "";   // still too long at 11px: a break inside a word is the last resort
 }
 function hbFit() { [].forEach.call(d.querySelectorAll(".hmG .hb.z-m, .hmG .hb.z-w, .hmG .hb.z-f"), function (b) { if (HFO) HFO.observe(b); hbFit1(b); }); }
+window.__hbRender = function () { hbRender(); };
+function hbText(it, host) {   // write a text / table block in place (it = null for a new one)
+  if (!window.__docs) { alert("Still loading, try again in a moment."); return; }
+  var fresh = !it, box = host || d.createElement("div"), c = s1(), id = it ? it.id : "h" + Date.now().toString(36);
+  if (fresh) c.insertBefore(box, c.firstChild);
+  window.__docs.edit(box, it ? it.v : "", function (body) {
+    if (body === null) { if (fresh) box.remove(); setTimeout(hbRender, 0); return; }
+    if (!body) { alert("Write something first."); return Promise.resolve(false); }
+    if (body.length > 8000) { alert("Too long for one block. Split it into two."); return Promise.resolve(false); }
+    var n = hbList().slice(), x = { id: id, i: "", l: "Text", t: "text", v: body, nt: 0, p: it ? it.p : "top", z: "f" };
+    var at = n.map(function (y) { return y.id; }).indexOf(x.id); if (at >= 0) n[at] = x; else n.unshift(x);
+    return hbSave(n);
+  }, function () { if (fresh) box.remove(); hbRender(); }, it ? function () { hbSave(hbList().filter(function (y) { return y.id !== id; })); } : null);
+  box.scrollIntoView({ block: "nearest" });
+}
+function hbPick() {   // several files / folders -> several buttons in one go
+  if (!window.__pickMany) { alert("Still loading, try again in a moment."); return; }
+  window.__pickMany(function (items) {
+    var add = items.map(function (x, k) { return { id: "h" + Date.now().toString(36) + k, i: x.i, l: x.l, t: "url", v: x.v, nt: 0, p: x.p, z: x.z }; }), n = add.concat(hbList());
+    if (n.length > 100) { alert("Too many buttons (100 is the most)."); return Promise.resolve(false); }
+    return hbSave(n);
+  });
+}
 function hbRender() {
-  var c = s1(); if (!c || HD) return;
+  var c = s1(); if (!c || HD || (window.__docs && window.__docs.busy())) return;
   [].slice.call(c.children).forEach(function (x) { if (x.classList.contains("hmG") || x.id === "hmB" || x.id === "hmBar") x.remove(); });
   var adm = !!adminPin(), list = hbList(); if (!adm) HEDIT = false;
   var B = hbBlocks(), groups = {}, keys = [], editing = HEDIT && adm;
@@ -397,14 +421,21 @@ function hbRender() {
       if (editing) {
         var hd = d.createElement("button"); hd.type = "button"; hd.className = "hbh"; hd.textContent = "⠿"; hd.title = "Drag to move"; hd.setAttribute("aria-label", "Drag to move"); hd.onpointerdown = function (e) { hbDrag(e, it.id, cell); }; cell.appendChild(hd);
       }
+      if (it.t === "text") {
+        cell.className = "hmc z-f hmtx"; cell.style.cssText = "flex:1 0 100%;width:100%"; b = d.createElement("div"); b.className = "nsyl"; b.style.cssText = "width:100%;text-align:left"; if (window.__docs) b.innerHTML = window.__docs.html(it.v); else b.textContent = it.v;
+        if (adm && !editing) { var te = d.createElement("button"); te.type = "button"; te.className = "nlkb"; te.textContent = "✏️ Edit"; te.onclick = function () { hbText(it, cell); };
+          var bar = d.createElement("div"); bar.style.cssText = "display:flex;gap:6px;flex-wrap:wrap;margin-top:6px"; bar.appendChild(te);
+          [["↑ Up", function () { hbStep(it.id, -1); }], ["↓ Down", function () { hbStep(it.id, 1); }], ["⠿ Drag", function () { HEDIT = true; hbRender(); }], ["🗑 Delete", function () { if (confirm("Delete this block?")) hbSave(hbList().filter(function (y) { return y.id !== it.id; })); }]].forEach(function (a) { var x = d.createElement("button"); x.type = "button"; x.className = "nlkb"; x.textContent = a[0]; x.onclick = a[1]; bar.appendChild(x); });
+          b.appendChild(bar); }
+      }
       cell.appendChild(b);
       if (editing) {
         var e = d.createElement("span"); e.className = "hbe";
         function mk(txt, fn, dis) { var x = d.createElement("button"); x.type = "button"; x.textContent = txt; x.disabled = !!dis; x.onclick = fn; e.appendChild(x); }
         var gx = keys.indexOf(k);
         mk("↑", function () { hbStep(it.id, -1); }, pos === 0 && gx === 0); mk("↓", function () { hbStep(it.id, 1); }, pos === idx.length - 1 && gx === keys.length - 1);
-        mk("⤢ " + HZ.filter(function (x) { return x[0] === z; })[0][1], function () { var nx = HZ[(HZ.map(function (x) { return x[0]; }).indexOf(z) + 1) % HZ.length][0], n = list.slice(); n[i] = {}; for (var q in it) n[i][q] = it[q]; n[i].z = nx; hbSave(n); });
-        mk("✏️", function () { hbEditor(i); });
+        if (it.t !== "text") mk("⤢ " + HZ.filter(function (x) { return x[0] === z; })[0][1], function () { var nx = HZ[(HZ.map(function (x) { return x[0]; }).indexOf(z) + 1) % HZ.length][0], n = list.slice(); n[i] = {}; for (var q in it) n[i][q] = it[q]; n[i].z = nx; hbSave(n); });
+        mk("✏️", function () { if (it.t === "text") hbText(it, cell); else hbEditor(i); });
         mk("✕", function () { if (confirm("Remove the button “" + it.l + "”?")) { var n = list.slice(); n.splice(i, 1); hbSave(n); } });
         cell.appendChild(e);
       }
@@ -418,7 +449,9 @@ function hbRender() {
     var sv = d.createElement("button"); sv.type = "button"; sv.textContent = "👁 Student view"; sv.title = "Hide every editor, like a student sees it"; sv.onclick = svEnter; bar2.appendChild(sv);
     var add = d.createElement("button"); add.type = "button"; add.className = "p"; add.textContent = "➕ Add button"; add.onclick = function () { hbEditor(-1); };
     var ed = d.createElement("button"); ed.type = "button"; ed.textContent = HEDIT ? "✔ Done editing" : "✏️ Edit buttons"; ed.onclick = function () { HEDIT = !HEDIT; hbRender(); };
-    bar2.appendChild(add); bar2.appendChild(ed); c.appendChild(bar2);
+    var tx = d.createElement("button"); tx.type = "button"; tx.textContent = "➕ Add text / table"; tx.onclick = function () { hbText(null); };
+    var pk = d.createElement("button"); pk.type = "button"; pk.textContent = "📂 Add from Notes"; pk.onclick = hbPick;
+    bar2.appendChild(add); bar2.appendChild(pk); bar2.appendChild(tx); bar2.appendChild(ed); c.appendChild(bar2);
   }
   hbFit();
 }
@@ -442,7 +475,7 @@ function hbEditor(idx) {
   m.innerHTML = '<div class="mbox" style="text-align:left;max-height:92vh;overflow:auto"><h3 style="margin:0 0 8px">' + (idx >= 0 ? "✏️ Edit button" : "➕ New button") + '</h3>' +
     '<label for="hbI">Icon (an emoji)</label><input id="hbI" maxlength="8" placeholder="e.g. 📄">' +
     '<label for="hbL">Name on the button</label><input id="hbL" maxlength="40" placeholder="e.g. Math cover page">' +
-    '<label for="hbT">What does it open?</label><select id="hbT"><option value="item">A ready-made file / cover page (from Tools)</option><option value="url">A page, HTML file or link</option><option value="go">A tab of this site</option><option value="tool">A tool</option><option value="ai">The AI chat</option></select>' +
+    '<label for="hbT">What does it open?</label><select id="hbT"><option value="item">A ready-made file / cover page (from Tools)</option><option value="file">Files / folders from Notes</option><option value="url">A page, HTML file or link</option><option value="go">A tab of this site</option><option value="tool">A tool</option><option value="ai">The AI chat</option></select>' +
     '<div id="hbV"></div>' +
     '<label for="hbZ">Size</label><select id="hbZ"><option value="s">Small (a little pill)</option><option value="m">Medium (3 in a row)</option><option value="w">Wide (2 in a row)</option><option value="f">Full width (big, like the Notes card)</option></select>' +
     (idx < 0 ? '<div class="tiny" style="margin-top:8px">The new button appears at the very top of Home. Then drag it (or press ↑ ↓) in ✏️ Edit buttons to put it where you want.</div>' : '') +
@@ -461,7 +494,7 @@ function hbEditor(idx) {
     if (t === "url" && same) { q("hbVv").value = cur.v || ""; q("hbNt").checked = !!cur.nt; }
   }
   q("hbI").value = cur.i || ""; q("hbL").value = cur.l || ""; q("hbZ").value = hbZ(cur); q("hbT").value = cur.t; paintV();
-  q("hbT").onchange = paintV;
+  q("hbT").onchange = function () { if (q("hbT").value === "file") { m.remove(); hbPick(); } else paintV(); };
   function bad(t) { var e = q("hbE"); e.textContent = t; e.classList.remove("hidden"); }
   q("hbX").onclick = function () { m.remove(); };
   m.addEventListener("click", function (e) { if (e.target === m) m.remove(); });
@@ -638,7 +671,12 @@ function setView(v) {
 var PREV = "home"; function VIEW_PREV() { return PREV; }
 function go(v) {
   closeViewer(); closeMine(); var m = d.querySelector(".tmenu"); if (m) m.remove();
-  if (v === "notes") { if (!inNotes()) click($("nOpen")); window.scrollTo({ top: 0, behavior: "smooth" }); mark(); return; }
+  if (v === "notes") {
+    var was = inNotes(), L = window.__lib;
+    if (!was) click($("nOpen")); else if (L && L.on) L.open(true);   // pressing Notes while in Notes = start again
+    window.scrollTo(0, was ? 0 : window.__notesY || 0); mark(); return;
+  }
+  if (inNotes()) window.__notesY = window.pageYOffset;
   PREV = v; if (inNotes() && $("nBack")) click($("nBack")); if (!s1on() && window.show) window.show(["s1"]);
   setView(v); window.scrollTo({ top: 0, behavior: "smooth" });
 }

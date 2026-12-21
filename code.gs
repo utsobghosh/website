@@ -1910,13 +1910,14 @@ function cleanHome_(a) {
   var out = [], seen = {};
   (Array.isArray(a) ? a : []).slice(0, 100).forEach(function (x) {
     if (!x || !/^[A-Za-z0-9]{3,24}$/.test(String(x.id || "")) || seen[x.id]) return;
-    var t = String(x.t || ""), v = String(x.v == null ? "" : x.v).trim().slice(0, 500), l = String(x.l || "").trim().slice(0, 40);
+    var t = String(x.t || ""), v = String(x.v == null ? "" : x.v).trim().slice(0, t === "text" ? 8000 : 500), l = String(x.l || "").trim().slice(0, 40);
     if (!l) return;
     if (t === "url") { if (!v || /^\s*(javascript|data|vbscript):/i.test(v)) return; }
     else if (t === "go") { if (["home", "notes", "saved", "print", "tools"].indexOf(v) < 0) return; }
     else if (t === "tool") { if (["ppOpen", "peOpen", "spGo"].indexOf(v) < 0) return; }
     else if (t === "item") { if (!/^[-\w]{1,60}$/.test(v)) return; }
     else if (t === "ai") { v = ""; }
+    else if (t === "text") { if (!v) return; }
     else return;
     seen[x.id] = 1;
     out.push({ id: String(x.id), i: Array.from(String(x.i || "")).slice(0, 4).join(""), l: l, t: t, v: v, nt: x.nt ? 1 : 0, p: /^(top|end|[ab]:[A-Za-z0-9_-]{1,40})$/.test(String(x.p || "")) ? String(x.p) : "a:nOpen", z: /^[smwf]$/.test(String(x.z || "")) ? String(x.z) : "w" });
