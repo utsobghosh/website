@@ -365,7 +365,7 @@ window.addEventListener("hashchange",function(){if(window.__renderOpts)window.__
 window.__frontAdmin=function(box){
  var hp="";try{hp=sessionStorage.getItem("role")==="viewer"?"":(sessionStorage.getItem("pin")||"")}catch(e){}
  if(!adm&&!hp)return;
- var bar=document.createElement("div");bar.style.cssText="margin:8px 0 0;display:flex;gap:6px;flex-wrap:wrap;justify-content:flex-end";
+ var bar=document.createElement("div");bar.className="tfe";bar.style.cssText="margin:8px 0 0;display:flex;gap:6px;flex-wrap:wrap;justify-content:flex-end";
  bar.appendChild(btn(adm?"✔ Done editing":"✏️ Edit list",function(){if(!adm&&!pin())return;adm=!adm;window.__renderOpts()}));
  var dl=document.createElement("a");dl.href="https://drive.google.com/drive/folders/"+COVER_FOLDER;dl.target="_blank";dl.rel="noopener";dl.textContent="📁 Open Drive folder";dl.title="Open the cover-page folder in Google Drive";
  dl.style.cssText="display:inline-flex;align-items:center;gap:4px;text-decoration:none;padding:4px 10px;margin:0;font:inherit;font-size:13px;font-weight:700;border:2px solid var(--accentD);border-radius:12px;background:var(--panel);color:var(--text)";
@@ -376,13 +376,13 @@ window.__frontAdmin=function(box){
   [].forEach.call(box.querySelectorAll("button.opt[data-oid]"),function(b){
    var id=b.getAttribute("data-oid"),o=OPTIONS.filter(function(r){return r.id===id})[0];if(!o)return;
    var x=o.dyn?RAW.filter(function(r){return"f-"+r.id===id})[0]:null,ids=visIds(),i=ids.indexOf(id);
-   var d=document.createElement("div");d.className="tfe";d.style.cssText="display:flex;gap:6px;margin:4px 0 0;justify-content:flex-end;flex-wrap:wrap";
+   var d=document.createElement("div");d.className="tfe";d.style.cssText="display:flex;gap:4px;margin:2px 0 0;justify-content:flex-end;flex-wrap:wrap";
    var up=btn("↑",function(){move(id,-1)}),dn=btn("↓",function(){move(id,1)});up.disabled=i<=0;dn.disabled=i<0||i>=ids.length-1;
    d.appendChild(up);d.appendChild(dn);
-   var szlbl=function(v){return "📏 "+(v==="big"?"Big":v==="small"?"Small":"Auto")};
-   var szb=btn(szlbl(window.__tfGetSize?window.__tfGetSize(id):""),function(){var cur=window.__tfGetSize?window.__tfGetSize(id):"";var nx=cur===""?"big":cur==="big"?"small":"";if(window.__tfSetSize)window.__tfSetSize(id,nx);this.textContent=szlbl(nx)});
-   szb.title="Size of this button. Auto = follows the Size switch above the list. Tap to change: Auto → Big → Small";
-   d.appendChild(szb);
+   var szs=document.createElement("select");szs.setAttribute("aria-label","Size");szs.title="Size of this button for visitors who use the Default view. Auto = Big.";
+   [["","Auto"],["big","Big"],["small","Small"]].forEach(function(o){var op=document.createElement("option");op.value=o[0];op.textContent=o[1];szs.appendChild(op)});
+   szs.value=window.__tfGetSize?window.__tfGetSize(id):"";szs.onchange=function(){if(window.__tfSetSize)window.__tfSetSize(id,szs.value)};
+   d.appendChild(szs);
    if(x)d.appendChild(btn((x.thumbId||x.thumb)?"🖼️ Redo preview":"🖼️ Make preview",async function(){var b0=this,old=b0.textContent;b0.disabled=true;b0.textContent="🖼️ Making…";
     try{var raw2=await b64(x.did);var th2=await docxThumb(raw2);if(!th2){alert("Could not make a preview picture from this file. Only Word .docx cover pages can have one.");b0.disabled=false;b0.textContent=old;return}
      var tid2=await uploadThumb(th2,x.fname||x.title||"cover",x.thumbId||"");

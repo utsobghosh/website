@@ -1920,7 +1920,7 @@ function cleanHome_(a) {
     else if (t === "text") { if (!v) return; }
     else return;
     seen[x.id] = 1;
-    out.push({ id: String(x.id), i: Array.from(String(x.i || "")).slice(0, 4).join(""), l: l, t: t, v: v, nt: x.nt ? 1 : 0, p: /^(top|end|[ab]:[A-Za-z0-9_-]{1,40})$/.test(String(x.p || "")) ? String(x.p) : "a:nOpen", z: /^[smwf]$/.test(String(x.z || "")) ? String(x.z) : "w" });
+    out.push({ id: String(x.id), i: Array.from(String(x.i || "")).slice(0, 4).join(""), l: l, t: t, v: v, nt: x.nt ? 1 : 0, pv: /^[smb]$/.test(String(x.pv || "")) ? String(x.pv) : "", p: /^(top|end|[ab]:[A-Za-z0-9_-]{1,40})$/.test(String(x.p || "")) ? String(x.p) : "a:nOpen", z: /^[smwf]$/.test(String(x.z || "")) ? String(x.z) : "w" });
   });
   return out;
 }

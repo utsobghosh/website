@@ -85,15 +85,16 @@ function toolsHead() {
   $("tlMore").onclick = function (e) { e.stopPropagation(); toolsMenu(this); };
 }
 /* ===== SIZE OF THE READY-MADE LIST: Big (full-width rows) or Small (compact tiles), like Notes' Compact / Detailed. Saved in the browser. ===== */
-function tvGet() { try { return localStorage.getItem("toolsView") === "cmp" ? "cmp" : "det"; } catch (e) { return "det"; } }
+function tvGet() { try { var v = localStorage.getItem("toolsView"); return v === "cmp" || v === "det" ? v : "def"; } catch (e) { return "def"; } }   // def = use the sizes you (admin) chose, det = everything Big, cmp = everything Small
 function tvApply() {
   var o = $("opts"); if (!o) return;
-  var g = tvGet() === "cmp" ? "small" : "big";
+  var tv = tvGet(), g = tv === "cmp" ? "small" : "big";
   [].forEach.call(o.querySelectorAll("button.opt[data-oid]"), function (b) {
-    var id = b.getAttribute("data-oid"), ov = TFS[id] || "", sz = (ov === "big" || ov === "small") ? ov : g;
+    var id = b.getAttribute("data-oid"), ov = TFS[id] || "", sz = tv === "def" ? ((ov === "big" || ov === "small") ? ov : "big") : g;
     b.classList.toggle("tsz-b", sz === "big"); b.classList.toggle("tsz-s", sz === "small");
   });
-  var bar = $("tvBar"); if (bar) [].forEach.call(bar.querySelectorAll("[data-tv]"), function (x) { x.classList.toggle("on", x.getAttribute("data-tv") === (g === "small" ? "cmp" : "det")); });
+  [].forEach.call(o.querySelectorAll(".tfold > .tfh"), function (h) { h.classList.toggle("tsz-s", tv === "cmp"); });   // the folders follow the switch too
+  var bar = $("tvBar"); if (bar) [].forEach.call(bar.querySelectorAll("[data-tv]"), function (x) { x.classList.toggle("on", x.getAttribute("data-tv") === tv); });
 }
 window.__tfGetSize = function (id) { return TFS[id] || ""; };   // "" = Auto (follows the Size switch), "big" or "small"
 window.__tfSetSize = function (id, val) {   // admin: size of ONE button
@@ -105,7 +106,7 @@ window.__tfSetSize = function (id, val) {   // admin: size of ONE button
 function toolsView() {
   var c = s1(), o = $("opts"); if (!c || !o || $("tvBar")) return;
   var b = d.createElement("div"); b.id = "tvBar"; b.className = "tvbar g-tp";
-  b.innerHTML = '<span style="margin:0;display:inline-flex;align-items:center;gap:4px">📏 Size of the list</span><span><button type="button" data-tv="det">☰ Big</button><button type="button" data-tv="cmp">▦ Small</button></span>';
+  b.innerHTML = '<span style="margin:0;display:inline-flex;align-items:center;gap:4px">📏 Size of the list</span><span><button type="button" data-tv="def" title="The sizes chosen by Utsob">⚙ Default</button><button type="button" data-tv="det">☰ Big</button><button type="button" data-tv="cmp">▦ Small</button></span>';
   c.insertBefore(b, o);
   b.addEventListener("click", function (e) {
     var t = e.target.closest ? e.target.closest("[data-tv]") : null; if (!t) return;
@@ -240,7 +241,7 @@ function openUrl(it) {
 var hbst = d.createElement("style");
 hbst.textContent = ".hmG{display:flex;flex-wrap:wrap;gap:6px;align-items:center;margin:0 0 8px}.hmG .hmc{display:inline-flex;align-items:center;gap:3px;max-width:100%}" +
   ".hmG .hb{display:inline-flex;align-items:center;gap:6px;width:auto;max-width:100%;box-sizing:border-box;margin:0;padding:6px 12px;border:1.5px solid color-mix(in srgb,var(--accent,#c9a0ff) 55%,var(--line,#ddd));border-radius:999px;background:var(--panel,#fff);color:inherit;font:600 13px system-ui,sans-serif;line-height:1.2;cursor:pointer;box-shadow:none;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.hmG .hb span{font-size:16px;line-height:1}.hmG .hb:active{background:var(--line,#eee)}" +
-  ".hmG .hbe{display:inline-flex;gap:2px}.hmG .hbe button,.hbar button{margin:0;padding:2px 8px;border:1px solid var(--line,#ccc);border-radius:999px;background:var(--panel,#fff);color:inherit;font:600 11px system-ui,sans-serif;cursor:pointer;box-shadow:none}.hmG .hbe button:disabled{opacity:.35}" +
+  ".hmG .hbe{display:inline-flex;gap:2px}.hmG .hbe button,.hbar button{margin:0;padding:2px 8px;border:1px solid var(--line,#ccc);border-radius:999px;background:var(--panel,#fff);color:inherit;font:600 11px system-ui,sans-serif;cursor:pointer;box-shadow:none}.hmG .hbe button:disabled{opacity:.35}.hb .hpv{object-fit:contain;border-radius:4px;flex:none;background:#fff;border:1px solid var(--accent2,#6b73c8);box-sizing:border-box;box-shadow:0 2px 6px rgba(0,0,0,.3);width:46px;height:64px}.hb .hpv.pv-s{width:30px;height:42px}.hb .hpv.pv-b{width:68px;height:94px}.hmc .hb.hp{padding:5px 12px!important;min-height:0!important;gap:10px!important;font-size:16px!important;font-weight:700;border:1.5px solid var(--accent2,#6b73c8)!important;box-shadow:none!important}.tfold>.tfh.tsz-s{padding:8px 12px!important;min-height:0!important}.tfold>.tfh.tsz-s small{display:none!important}.tfold>.tfh.tsz-s .tx{font-size:14px}.tfe button,.tfe select,.tfe a{margin:0!important;padding:1px 9px!important;font-size:12px!important;font-weight:600;border-width:1px!important;border-radius:999px;box-shadow:none!important;min-height:0!important;height:auto!important}.tfe{gap:4px!important;margin:2px 0 0!important}.hmG .hbe select{margin:0;padding:1px 2px;border:1px solid var(--line,#ccc);border-radius:999px;background:var(--panel,#fff);color:inherit;font:600 11px system-ui,sans-serif;max-width:82px}.hmG .hmc.hed{position:relative;margin-top:12px}.hmG .hmc.hed .hbe{position:absolute!important;top:-12px;right:8px;flex:none!important;flex-wrap:nowrap!important;gap:2px;padding:2px 3px;border-radius:999px;background:var(--panel,#fff);box-shadow:0 1px 5px rgba(0,0,0,.35);z-index:3}.hmG .hmc.hed .hbe button{padding:1px 6px}.hmG .hmc.hed .hbh{position:absolute;top:-12px;left:8px;z-index:3;padding:1px 6px;font-size:12px;border-radius:999px;background:var(--panel,#fff);box-shadow:0 1px 5px rgba(0,0,0,.35)}" +
   ".hbar{display:flex;gap:6px;flex-wrap:wrap;justify-content:flex-end;align-items:center;margin:2px 0 8px}.hbar small{color:var(--muted,#777);font-size:11px;margin-right:auto}.hbar button{padding:4px 10px;font-size:12px}.hbar button.p{border-color:var(--accent,#c9a0ff)}";
 hbst.textContent += ".hmG.hmE{min-height:32px;padding:3px 4px;border:1.5px dashed var(--line,#bbb);border-radius:14px}.hmG.hmOver{border-color:var(--accent,#c9a0ff);background:color-mix(in srgb,var(--accent,#c9a0ff) 20%,transparent)}.hmd{font-size:11px;color:var(--muted,#888);padding:3px 8px}.hmG .hbh{margin:0;padding:4px 6px;border:0;background:none;color:inherit;font-size:16px;line-height:1;cursor:grab;touch-action:none;user-select:none;-webkit-user-select:none;box-shadow:none}";
 hbst.textContent += ".hmG .hmc.z-m,.hmG .hmc.z-w,.hmG .hmc.z-f{display:flex;flex-wrap:wrap;align-items:center;gap:4px}.hmG .hmc.z-m{flex:0 0 calc((100% - 12px)/3)}.hmG .hmc.z-w{flex:0 0 calc((100% - 6px)/2)}.hmG .hmc.z-f{flex:0 0 100%}" +
@@ -403,6 +404,7 @@ function hbPick() {   // several files / folders -> several buttons in one go
     return hbSave(n);
   });
 }
+var HPV = 0;
 function hbRender() {
   var c = s1(); if (!c || HD || (window.__docs && window.__docs.busy())) return;
   [].slice.call(c.children).forEach(function (x) { if (x.classList.contains("hmG") || x.id === "hmB" || x.id === "hmBar") x.remove(); });
@@ -416,7 +418,11 @@ function hbRender() {
     if (!idx.length) { var dz = d.createElement("span"); dz.className = "hmd"; dz.textContent = "⬇ drop a button here"; g.appendChild(dz); }
     idx.forEach(function (i, pos) {
       var it = list[i], cell = d.createElement("span"), b = d.createElement("button"), ic = d.createElement("span");
-      var z = hbZ(it); cell.className = "hmc z-" + z; cell.setAttribute("data-id", it.id); b.type = "button"; b.className = "hb z-" + z; ic.textContent = it.i || "🔗"; b.appendChild(ic); b.appendChild(d.createTextNode(it.l)); b.title = it.l;
+      var z = hbZ(it); cell.className = "hmc z-" + z; cell.setAttribute("data-id", it.id); b.type = "button"; b.className = "hb z-" + z; ic.textContent = it.i || "🔗";
+      var pv = it.t === "item" && !it.nt ? d.querySelector('#opts button.opt[data-oid="' + String(it.v).replace(/"/g, "") + '"] img.thumb') : null;
+      if (pv && pv.getAttribute("src") && !pv.hidden) { ic = d.createElement("img"); ic.className = "hpv pv-" + (it.pv || "m"); ic.alt = ""; ic.src = pv.getAttribute("src"); b.classList.add("hp"); }
+      else if (it.t === "item" && !it.nt && HPV < 4) { HPV++; setTimeout(hbRender, 1500); }   // the pictures may still be loading
+      b.appendChild(ic); b.appendChild(d.createTextNode(it.l)); b.title = it.l;
       b.onclick = function () { if (!HEDIT) runHome(it); };
       if (editing) {
         var hd = d.createElement("button"); hd.type = "button"; hd.className = "hbh"; hd.textContent = "⠿"; hd.title = "Drag to move"; hd.setAttribute("aria-label", "Drag to move"); hd.onpointerdown = function (e) { hbDrag(e, it.id, cell); }; cell.appendChild(hd);
@@ -430,11 +436,12 @@ function hbRender() {
       }
       cell.appendChild(b);
       if (editing) {
-        var e = d.createElement("span"); e.className = "hbe";
+        cell.classList.add("hed"); var e = d.createElement("span"); e.className = "hbe";
         function mk(txt, fn, dis) { var x = d.createElement("button"); x.type = "button"; x.textContent = txt; x.disabled = !!dis; x.onclick = fn; e.appendChild(x); }
         var gx = keys.indexOf(k);
         mk("↑", function () { hbStep(it.id, -1); }, pos === 0 && gx === 0); mk("↓", function () { hbStep(it.id, 1); }, pos === idx.length - 1 && gx === keys.length - 1);
-        if (it.t !== "text") mk("⤢ " + HZ.filter(function (x) { return x[0] === z; })[0][1], function () { var nx = HZ[(HZ.map(function (x) { return x[0]; }).indexOf(z) + 1) % HZ.length][0], n = list.slice(); n[i] = {}; for (var q in it) n[i][q] = it[q]; n[i].z = nx; hbSave(n); });
+        if (it.t === "item" && !it.nt) { var ps = d.createElement("select"); ps.setAttribute("aria-label", "Preview size"); ps.title = "Preview picture size"; ps.innerHTML = [["s", "Small"], ["m", "Medium"], ["b", "Big"]].map(function (x) { return '<option value="' + x[0] + '"' + (x[0] === (it.pv || "m") ? " selected" : "") + ">Preview: " + x[1] + "</option>"; }).join(""); ps.onchange = function () { var n = list.slice(); n[i] = {}; for (var q in it) n[i][q] = it[q]; n[i].pv = ps.value; hbSave(n); }; e.appendChild(ps); }
+        if (it.t !== "text") { var sz = d.createElement("select"); sz.setAttribute("aria-label", "Size"); sz.title = "Size"; sz.innerHTML = HZ.map(function (x) { return '<option value="' + x[0] + '"' + (x[0] === z ? " selected" : "") + ">" + x[1] + "</option>"; }).join(""); sz.onchange = function () { var n = list.slice(); n[i] = {}; for (var q in it) n[i][q] = it[q]; n[i].z = sz.value; hbSave(n); }; e.appendChild(sz); }
         mk("✏️", function () { if (it.t === "text") hbText(it, cell); else hbEditor(i); });
         mk("✕", function () { if (confirm("Remove the button “" + it.l + "”?")) { var n = list.slice(); n.splice(i, 1); hbSave(n); } });
         cell.appendChild(e);
@@ -485,7 +492,7 @@ function hbEditor(idx) {
   function opts(list, sel) { return list.map(function (x) { return '<option value="' + E(x[0]) + '"' + (x[0] === sel ? " selected" : "") + '>' + E(x[1]) + '</option>'; }).join(""); }
   function paintV() {
     var t = q("hbT").value, h = "", same = cur.t === t;
-    if (t === "item") { var L = toolsList(); if (same && cur.v && !L.some(function (x) { return x[0] === cur.v; })) L.push([cur.v, "(missing) " + cur.v]); h = '<label for="hbVv">Which file?</label><select id="hbVv">' + (L.length ? opts(L, same ? cur.v : "") : '<option value="">(no files in Tools yet)</option>') + '</select><div class="tiny">New cover pages are added in Tools with “✏️ Edit list” → “➕ Add to list”, then put here.</div>'; }
+    if (t === "item") { var L = toolsList(); if (same && cur.v && !L.some(function (x) { return x[0] === cur.v; })) L.push([cur.v, "(missing) " + cur.v]); h = '<label for="hbPvs">Preview size</label><select id="hbPvs"' + ">" + [["s", "Small"], ["m", "Medium"], ["b", "Big"]].map(function (x) { return '<option value="' + x[0] + '"' + (x[0] === (cur.pv || "m") ? " selected" : "") + ">" + x[1] + "</option>"; }).join("") + '</select><label style="display:flex;gap:8px;align-items:center;margin:8px 0"><input type="checkbox" id="hbPv" style="width:auto;margin:0"' + (cur.t === "item" && cur.nt ? "" : " checked") + '> <span>Show the preview picture on the button</span></label><label for="hbVv">Which file?</label><select id="hbVv">' + (L.length ? opts(L, same ? cur.v : "") : '<option value="">(no files in Tools yet)</option>') + '</select><div class="tiny">New cover pages are added in Tools with “✏️ Edit list” → “➕ Add to list”, then put here.</div>'; }
     else if (t === "url") h = '<label for="hbVv">Page address</label><input id="hbVv" placeholder="mypage.html or https://…"><label style="display:flex;gap:8px;align-items:flex-start;margin-top:8px"><input type="checkbox" id="hbNt" style="width:auto;margin:3px 0 0"> <span>Open in a new browser tab (use this for Google Forms and other sites that cannot open inside this site)</span></label>';
     else if (t === "go") h = '<label for="hbVv">Which tab?</label><select id="hbVv">' + opts(GO_NAMES, same ? cur.v : "") + '</select>';
     else if (t === "tool") h = '<label for="hbVv">Which tool?</label><select id="hbVv">' + opts(TOOL_NAMES, same ? cur.v : "") + '</select>';
@@ -503,7 +510,7 @@ function hbEditor(idx) {
     if (!l) { bad("Please type the name of the button."); q("hbL").focus(); return; }
     if (t !== "ai" && !v) { bad(t === "url" ? "Please type the page address." : "Please choose something to open."); return; }
     if (t === "url" && /^\s*(javascript|data|vbscript):/i.test(v)) { bad("This kind of address is not allowed."); return; }
-    var it = { id: idx >= 0 ? cur.id : "h" + Date.now().toString(36) + Math.random().toString(36).slice(2, 5), i: q("hbI").value.trim(), l: l, t: t, v: t === "ai" ? "" : v, nt: t === "url" && q("hbNt").checked ? 1 : 0, p: idx >= 0 ? (cur.p || "a:nOpen") : "top", z: q("hbZ").value };
+    var it = { id: idx >= 0 ? cur.id : "h" + Date.now().toString(36) + Math.random().toString(36).slice(2, 5), i: q("hbI").value.trim(), l: l, t: t, v: t === "ai" ? "" : v, pv: t === "item" && q("hbPvs") ? q("hbPvs").value : "", nt: t === "url" && q("hbNt").checked ? 1 : (t === "item" && q("hbPv") && !q("hbPv").checked ? 1 : 0), p: idx >= 0 ? (cur.p || "a:nOpen") : "top", z: q("hbZ").value };
     var n = hbList().slice(); if (idx >= 0) n[idx] = it; else n.unshift(it);
     if (n.length > 100) { bad("Too many buttons (100 is the most)."); return; }
     this.disabled = true; this.textContent = "Saving…";
@@ -574,6 +581,7 @@ function tfRender() {
   if (tfMO) tfMO.observe(box, { childList: true });
 }
 function tfDo(box) {
+  if (typeof tvApply === "function") tvApply();
   [].forEach.call(box.querySelectorAll("img.thumb[data-t]"), function (im) {   // a re-drawn list loses its small pictures: put them back
     var k = im.getAttribute("data-t"), s = im.getAttribute("src");
     if (s) TFTH[k] = s; else if (TFTH[k]) { im.src = TFTH[k]; im.hidden = false; }
