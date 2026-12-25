@@ -1920,7 +1920,7 @@ function cleanHome_(a) {
     else if (t === "text") { if (!v) return; }
     else return;
     seen[x.id] = 1;
-    out.push({ id: String(x.id), i: Array.from(String(x.i || "")).slice(0, 4).join(""), l: l, t: t, v: v, nt: x.nt ? 1 : 0, pv: /^[smb]$/.test(String(x.pv || "")) ? String(x.pv) : "", c: /^(#[0-9a-fA-F]{6}|@(accent|text|panel|muted|ok|bad|line|onacc))$/.test(String(x.c || "")) ? String(x.c) : "", lk: /^[A-Za-z0-9#.=;@-]{0,260}$/.test(String(x.lk || "")) ? String(x.lk) : "", st: /^(out|soft|solid|grad|glow|text)$/.test(String(x.st || "")) ? String(x.st) : "", sh: /^[ps]$/.test(String(x.sh || "")) ? String(x.sh) : "", p: /^(top|end|[ab]:[A-Za-z0-9_-]{1,40})$/.test(String(x.p || "")) ? String(x.p) : "a:nOpen", z: /^[smwf]$/.test(String(x.z || "")) ? String(x.z) : "w" });
+    out.push({ id: String(x.id), i: Array.from(String(x.i || "")).slice(0, 4).join(""), l: l, t: t, v: v, nt: x.nt ? 1 : 0, pv: /^[smb]$/.test(String(x.pv || "")) ? String(x.pv) : "", c: /^(#[0-9a-fA-F]{6}|@[a-z]{2,8}(-[dl][0-9]{1,2})?)$/.test(String(x.c || "")) ? String(x.c) : "", lk: /^[A-Za-z0-9#.=;@-]{0,260}$/.test(String(x.lk || "")) ? String(x.lk) : "", st: /^(out|soft|solid|grad|glow|text)$/.test(String(x.st || "")) ? String(x.st) : "", sh: /^[a-z]$/.test(String(x.sh || "")) ? String(x.sh) : "", p: /^(top|end|[ab]:[A-Za-z0-9_-]{1,40})$/.test(String(x.p || "")) ? String(x.p) : "a:nOpen", z: /^[smwf]$/.test(String(x.z || "")) ? String(x.z) : "w" });
   });
   return out;
 }

@@ -336,3 +336,9 @@ body .npw[style*="--pv"] .npin{padding-top:var(--pv);padding-bottom:var(--pv)}
  .aScr{margin-left:-2px;margin-right:-2px}
  .aScr th,.aScr td{padding:6px 8px}
 }
+
+/* phones: the pages and cards use the whole screen width (no empty strip around them) */
+@media (max-width:640px){
+  .wrap{padding-left:env(safe-area-inset-left,0px)!important;padding-right:env(safe-area-inset-right,0px)!important}
+  .wrap .card{border-left-width:0;border-right-width:0;border-radius:0;margin-left:0;margin-right:0;padding-left:6px;padding-right:6px}
+}
