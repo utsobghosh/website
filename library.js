@@ -195,7 +195,7 @@ function headHtml() {
 }
 function barHtml() {
   var b = $("lbBar"); if (!b) return; var n = Object.keys(S.sel).filter(function (k) { return S.sel[k]; }).length;
-  b.innerHTML = S.selMode ? '<div class="lbsel"><b>' + n + " selected</b><button type=\"button\" data-a=\"selmove\">Move to…</button><button type=\"button\" data-a=\"selshort\">Shortcut to…</button><button type=\"button\" data-a=\"seldel\">Delete</button><button type=\"button\" data-a=\"selx\">Done</button></div>" : "";
+  b.innerHTML = S.selMode ? '<div class="lbsel"><b>' + n + " selected</b><button type=\"button\" data-a=\"selmove\">Move to…</button><button type=\"button\" data-a=\"selshort\">Shortcut to…</button><button type=\"button\" data-a=\"sellook\">🎨 Icon &amp; colour</button><button type=\"button\" data-a=\"selhide\">🙈 Hide / show</button><button type=\"button\" data-a=\"seldel\">Delete</button><button type=\"button\" data-a=\"selx\">Done</button></div>" : "";
 }
 function pick(i) { return S.selMode ? " lbpk" + (S.sel[i] ? " lbon" : "") : ""; }
 function more(i) { return admin() ? '<button type="button" class="lbm" data-m="' + esc(i) + '" aria-label="More">⋮</button>' : ""; }
@@ -243,7 +243,7 @@ function txHtml(s, noFrame) {
   });
   if (ul) out.push("</ul>");
   var html = out.join("");
-  return bx && !noFrame ? '<div class="lbfr" style="' + esc(lbBoxCss(bx)) + '">' + html + "</div>" : html;
+  return bx && !noFrame ? '<div class="lbfr"' + (window.__boxAttrs ? window.__boxAttrs(bx) : "") + ' style="' + esc(lbBoxCss(bx)) + '">' + html + "</div>" : html;
 }
 function txBox(c) { return '<div class="nsyl lbtx">' + (admin() ? '<button type="button" class="lbtxe" data-a="txedit" data-k="' + esc(c.id) + '">✏️ Edit</button>' : "") + (c.t && /^[ud]/.test(c.id) ? "<b>" + esc(c.t) + "</b>" : "") + txHtml(c.b) + "</div>"; }
 function bodyHtml() {
@@ -318,6 +318,8 @@ function onClick(e) {
   else if (k === "selx") { S.selMode = false; S.sel = {}; paint(); }
   else if (k === "selmove") moveDlg(selected());
   else if (k === "selshort") shortDlg(selected());
+  else if (k === "sellook") { var sl = selected(); if (sl.length) lookDlg(sl); else note("Select something first."); }
+  else if (k === "selhide") { var sh = selected(); if (!sh.length) { note("Select something first."); return; } var hide = sh.some(function (i) { return lib(i).as !== "hide"; }); setLib(sh.map(function (i) { return { id: i, set: { as: hide ? "hide" : null } }; })).then(function () { note(hide ? "Hidden from students ✓" : "Shown to students ✓"); paint(); }).catch(fail); }
   else if (k === "seldel") del(selected());
 }
 function adminDlg(fn) {   // opens a dialog of notes-admin.js (e.g. the ⭐ Priority order board) and repaints when it is closed
@@ -344,7 +346,9 @@ function manageMenu(x) {   // grouped: Add · Organize · This folder
     it.push(["This folder"]);
     it.push(["✏️ Rename", function () { rename(x); }]);
     it.push(["📝 Tabs & text on this folder…", function () { txMenu(cur()); }]);
-    it.push(["🎨 Icon & colour", function () { lookDlg(x); }]);
+    var nsel = selected();
+    if (S.selMode && nsel.length) it.push(["🎨 Icon & colour of the " + nsel.length + " selected", function () { lookDlg(nsel); }]);
+    it.push(["🎨 Icon & colour of this folder", function () { lookDlg(x); }]);
     it.push(["🔗 Also show this folder inside another folder…", function () { shortDlg([x]); }]);
     it.push(["📋 Topics list here: " + ({ on: "always", off: "never" }[lib(x).ni] || "automatic") + "  (tap to change)", function () { var nx = { "": "on", on: "off", off: "" }[lib(x).ni || ""]; setLib([{ id: x, set: { ni: nx || null } }]).then(function () { note("Topics list here: " + (nx === "on" ? "always" : nx === "off" ? "never" : "automatic")); paint(); }).catch(fail); }]);
     it.push([lib(x).as === "hide" ? "👁 Show to students" : "🙈 Hide from students", function () { setLib([{ id: x, set: { as: lib(x).as === "hide" ? null : "hide" } }]).then(function () { feed(); paint(); }).catch(fail); }]);
@@ -513,6 +517,7 @@ function edRead(root) {   // the page (HTML) -> the saved text format
   function inl(n) {
     if (n.nodeType === 3) return n.nodeValue.replace(/\n/g, " ");
     if (n.nodeType !== 1) return "";
+    if (String(n.tagName).toLowerCase() === "svg") return "";
     if (n.tagName === "BR") return "\n";
     var x = [].map.call(n.childNodes, inl).join(""), t = n.tagName, st = n.style;
     if (t === "A") { var u = n.getAttribute("href") || ""; return /^https?:\/\//.test(u) && u !== x.trim() ? "[" + x + "](" + u + ")" : x; }
@@ -526,7 +531,7 @@ function edRead(root) {   // the page (HTML) -> the saved text format
   }
   function add(s) { s.split("\n").forEach(function (p, i) { if (i) flush(); line += p; }); }
   function walk(n) {
-    var t = n.tagName;
+    var t = n.tagName; if (n.nodeType === 1 && String(t).toLowerCase() === "svg") return;
     if (t === "TABLE") { flush(); var ttl = n.querySelector("tr.lbtir"), r = [].filter.call(n.rows, function (tr) { return !tr.classList.contains("lbtir"); }).map(function (tr) { return [].map.call(tr.cells, function (c) { return [].map.call(c.childNodes, inl).join("").replace(/\n+/g, " ").replace(/\u00a0/g, " ").trim(); }); }); if (r.length) out.push("", txJoin([{ r: r, bc: n.getAttribute("data-bc") || "", hd: n.getAttribute("data-hd") === "0" ? 1 : 0, ti: ttl ? [].map.call(ttl.cells[0].childNodes, inl).join("").replace(/\n+/g, " ").replace(/\u00a0/g, " ").trim() : "" }]), ""); }
     else if (/^H[1-6]$/.test(t)) { flush(); add("## " + [].map.call(n.childNodes, inl).join("").trim()); flush(); }
     else if (t === "UL" || t === "OL") { flush(); var k = +n.getAttribute("start") || 1; [].forEach.call(n.children, function (li) { if (/^(UL|OL)$/.test(li.tagName)) return walk(li); line = t === "OL" ? k++ + ". " : "- "; [].forEach.call(li.childNodes, function (c) { if (/^(UL|OL|TABLE)$/.test(c.tagName)) walk(c); else if (/^(DIV|P)$/.test(c.tagName)) add([].map.call(c.childNodes, inl).join("")); else add(inl(c)); }); flush(); }); }
@@ -544,7 +549,7 @@ function edHtml() {
   return '<div id="lbEd" data-f="' + esc(E.f) + '"><div class="lbebar"><div>' + edBtn("save", "Save", "Save", "p") + edBtn("cancel", "Cancel", "Cancel") + edBtn("undo", "↶", "Undo") + edBtn("redo", "↷", "Redo") +
     edBtn("head", "Heading", "Heading on or off") + edBtn("bold", "<b>B</b>", "Bold") + edBtn("italic", "<i>I</i>", "Italic") + edBtn("underline", "<u>U</u>", "Underline") + edBtn("frame", "🖼 Frame", "A border, colour or pattern around this whole text") + edBtn("tcol", "<span style=\"color:var(--accent)\">A</span> Text colour", "Colour of the letters") + edBtn("hcol", "🖍 Highlight", "Colour behind the letters") + edBtn("ul", "• List", "Bullet list") + edBtn("ol", "1. List", "Numbered list") + edBtn("table", "▦ Table ▾", "Insert a table") + edBtn("knife", "🔪 Cut", "Knife: swipe to split a table") + edBtn("link", "🔗 Link", "Add a link") +
     '</div><div class="lbgrid" hidden>' + edGrid() + '</div><div class="lbett" hidden>' + edBtn("row", "+ Row", "Add a row below") + edBtn("col", "+ Column", "Add a column on the right") + edBtn("xrow", "− Row", "Delete this row") + edBtn("xcol", "− Column", "Delete this column") + edBtn("ttl", "Title row", "Add or remove a full-width title row on top") + edBtn("hdr", "Header row", "Turn the shaded first row on or off") + edBtn("tbc", "▦ Border colour", "Colour of this table's lines") + edBtn("xtable", "Delete table", "Delete this table", "lbred") + "</div></div>" +
-    (E.home ? "" : '<label class="lbepl">Show in <select>' + [["t", "Its own tab"], ["u", "Files tab, above the files"], ["d", "Files tab, below the files"]].map(function (o) { return '<option value="' + o[0] + '"' + (E.place === o[0] ? " selected" : "") + ">" + o[1] + "</option>"; }).join("") + '</select></label><input class="lbet" maxlength="60" placeholder="Tab name" aria-label="Tab name"' + (E.place === "t" ? "" : " hidden") + ' value="' + esc(E.t) + '">') + '<div class="lbpage nsyl" contenteditable="true" data-ph="Start writing…"' + (E.bx ? ' data-bx="' + esc(E.bx) + '" style="' + esc(lbBoxCss(E.bx)) + '"' : "") + ">" + E.html + "</div>" +
+    (E.home ? "" : '<label class="lbepl">Show in <select>' + [["t", "Its own tab"], ["u", "Files tab, above the files"], ["d", "Files tab, below the files"]].map(function (o) { return '<option value="' + o[0] + '"' + (E.place === o[0] ? " selected" : "") + ">" + o[1] + "</option>"; }).join("") + '</select></label><input class="lbet" maxlength="60" placeholder="Tab name" aria-label="Tab name"' + (E.place === "t" ? "" : " hidden") + ' value="' + esc(E.t) + '">') + '<div class="lbpage nsyl" contenteditable="true" data-ph="Start writing…"' + (E.bx ? ' data-bx="' + esc(E.bx) + '"' + (window.__boxAttrs ? window.__boxAttrs(E.bx) : "") + ' style="' + esc(lbBoxCss(E.bx)) + '"' : "") + ">" + E.html + "</div>" +
     (E.old ? edBtn("deltab", "Delete tab", "Delete this tab", "lbred") : "") + "</div>";
 }
 function edDraw() { var b = $("lbBody"); if (!b || !E || E.f !== cur()) return; b.innerHTML = edHtml(); }
@@ -658,7 +663,7 @@ function edClick(op) {
   if (op === "deltab") { if (confirm("Delete this whole tab?")) txSave(E.f, txOf(E.f).filter(function (c) { return c.id !== E.id; }), ""); return; }
   if (op === "frame") {
     if (!window.__design) { note("Still loading, try again in a moment."); return; }
-    window.__design(E.bx || "", function (spec) { E.bx = spec; var pg = edPage(); if (spec) { pg.setAttribute("data-bx", spec); pg.style.cssText = lbBoxCss(spec); } else { pg.removeAttribute("data-bx"); pg.style.cssText = ""; } edSync(); });
+    window.__design(E.bx || "", function (spec) { E.bx = spec; var pg = edPage(); if (spec) pg.setAttribute("data-bx", spec); else pg.removeAttribute("data-bx"); if (window.__boxApply) window.__boxApply(pg, spec || ""); edSync(); });
     return;
   }
   if (op === "tcol" || op === "hcol" || op === "tbc") { edPal(op); return; }
@@ -820,14 +825,15 @@ var CVM = { accentd: "color-mix(in srgb,var(--accent) 55%,var(--text))", accentl
 function cv(c) { c = String(c || ""); if (c.charAt(0) !== "@") return c; var k = c.slice(1); return CVM[k] || "var(--" + k + ")"; }   // @accent etc. follow the theme
 function cvT(c) { c = String(c || ""); return c.charAt(0) === "@" ? cv(c) : "color-mix(in srgb," + c + " 78%,var(--text))"; }   // text colour: fixed colours are blended a little with the theme text so they stay readable
 function cvH(c) { c = String(c || ""); return c.charAt(0) === "@" ? cv(c) : "color-mix(in srgb," + c + " 42%,transparent)"; }   // highlight: see-through, so the letters stay readable
-function lookDlg(id) {   // icon, colour and an effect for a folder, with a live preview (effects are plain CSS, no animation, so no lag)
+function lookDlg(ids) {
+  ids = Array.isArray(ids) ? ids : [ids]; var id = ids[0], many = ids.length > 1, who = many ? ids.length + " selected items" : name(id);   // icon, colour and an effect for a folder, with a live preview (effects are plain CSS, no animation, so no lag)
   var ICONS = "📁 📂 📚 📖 📝 🗒️ 📋 📌 ⭐ 🔥 ✅ ⚠️ 🎯 💡 🧠 🎓 🧮 ➗ 🔢 📐 📏 📊 📈 🔬 🧪 🧬 ⚡ 🔌 🔋 💻 🖥️ ⌨️ 📡 ⚙️ 🛠️ 🔧 ⚖️ 🏛️ 📜 🌍 🧩 🎨 📅 🗂️ 🧾 ✏️ 🚀 🏆 ❤️ 🔒".split(" "),
     COLS = [["#e53935", "Red"], ["#fb8c00", "Orange"], ["#fdd835", "Yellow"], ["#43a047", "Green"], ["#00acc1", "Teal"], ["#1e88e5", "Blue"], ["#8e24aa", "Purple"], ["#d81b60", "Pink"], ["#6d4c41", "Brown"], ["#546e7a", "Grey"], ["@accent", "Theme: accent"], ["@text", "Theme: text"], ["@ok", "Theme: green"], ["@bad", "Theme: red"], ["@muted", "Theme: muted"]],
     EFS = [["", "Normal"], ["soft", "Soft fill"], ["solid", "Solid"], ["grad", "Gradient"], ["out", "Outline"], ["dash", "Dashed"], ["dbl", "Double line"], ["glow", "Glow"], ["lift", "3D lift"], ["tab", "Side tab"], ["sq", "Square"], ["pill", "Pill"], ["plain", "Underline"]],
     ic = lib(id).ic || "", co = lib(id).co || "", ef = lib(id).ef || "", o = document.createElement("div"); o.className = "lbov"; o.id = "lbLook";
   function chip(cls, text, extra) { return '<span class="lbsub ' + cls + '" style="' + (co ? "--c:" + cv(co) + ";" : "") + 'display:inline-flex;align-items:center;gap:8px;pointer-events:none;' + (extra || "") + '">' + text + "</span>"; }
   function draw() {
-    o.innerHTML = '<div class="lbsheet lbwide" style="width:min(820px,96vw);max-width:none;max-height:92vh;overflow:auto"><b style="font-size:18px">Icon, colour & effect · ' + esc(name(id)) + '</b><div style="padding:14px;margin:8px 0;border-radius:14px;background:color-mix(in srgb,var(--text,#000) 5%,transparent)">' + chip(ef ? "lbe-" + ef : "", '<span style="font-size:26px">' + (ic ? esc(ic) : "📁") + "</span><b>" + esc(name(id)) + "</b>", "font-size:18px;padding:10px 16px") + ' <small>preview</small></div>' +
+    o.innerHTML = '<div class="lbsheet lbwide" style="width:min(820px,96vw);max-width:none;max-height:92vh;overflow:auto"><b style="font-size:18px">Icon, colour & effect · ' + esc(who) + '</b><div style="padding:14px;margin:8px 0;border-radius:14px;background:color-mix(in srgb,var(--text,#000) 5%,transparent)">' + chip(ef ? "lbe-" + ef : "", '<span style="font-size:26px">' + (ic ? esc(ic) : "📁") + "</span><b>" + esc(who) + "</b>", "font-size:18px;padding:10px 16px") + ' <small>preview</small></div>' +
       '<div class="lbhd">Icon (tap one, or type your own)</div><div style="display:flex;flex-wrap:wrap;gap:6px">' + ICONS.map(function (e) { return '<button type="button" data-ic="' + e + '" style="width:46px;height:46px;font-size:22px;padding:0;margin:0;' + (e === ic ? "outline:3px solid var(--accent)" : "") + '">' + e + "</button>"; }).join("") + '<button type="button" data-ic="" style="height:46px;margin:0">Normal</button><input id="lbIcIn" maxlength="4" placeholder="or paste an emoji" style="width:150px;height:46px;box-sizing:border-box" value="' + esc(ic) + '"></div>' +
       '<div class="lbhd">Colour</div><div style="display:flex;flex-wrap:wrap;gap:8px;align-items:center">' + COLS.map(function (c) { return '<button type="button" data-co="' + c[0] + '" style="margin:0;padding:10px 14px;border-left:14px solid ' + cv(c[0]) + ';' + (c[0] === co ? "outline:3px solid var(--accent)" : "") + '">' + c[1] + "</button>"; }).join("") + '<label style="display:flex;align-items:center;gap:6px;margin:0"><input type="color" id="lbCo" value="' + (/^#[0-9a-f]{6}$/i.test(co) ? co : "#1e88e5") + '" style="width:56px;height:46px;padding:0;border:0;background:none;cursor:pointer"> any colour</label><button type="button" data-co="" style="margin:0;padding:10px 14px">No colour</button></div>' +
       '<div class="lbhd">Effect (try them, the preview above changes)</div><div style="display:flex;flex-wrap:wrap;gap:10px">' + EFS.map(function (e) { return '<button type="button" data-ef="' + e[0] + '" style="margin:0;background:none;border:0;padding:2px;' + (e[0] === ef ? "outline:3px solid var(--accent);border-radius:12px" : "") + '">' + chip(e[0] ? "lbe-" + e[0] : "", esc(e[1]), "padding:8px 14px") + "</button>"; }).join("") + "</div>" +
@@ -840,7 +846,7 @@ function lookDlg(id) {   // icon, colour and an effect for a folder, with a live
     else if (b.hasAttribute("data-co")) { co = b.getAttribute("data-co"); if (co && !ef) ef = "soft"; draw(); }
     else if (b.hasAttribute("data-ef")) { ef = b.getAttribute("data-ef"); draw(); }
     else if (b.getAttribute("data-k") === "x") o.remove();
-    else if (b.getAttribute("data-k") === "ok") { var t = o.querySelector("#lbIcIn").value.trim(); if (t) ic = t; setLib([{ id: id, set: { ic: Array.from(ic).slice(0, 2).join("") || null, co: co || null, ef: ef || null } }]).then(function () { o.remove(); paint(); }).catch(fail); }
+    else if (b.getAttribute("data-k") === "ok") { var t = o.querySelector("#lbIcIn").value.trim(); if (t) ic = t; setLib(ids.map(function (i) { return { id: i, set: { ic: Array.from(ic).slice(0, 2).join("") || null, co: co || null, ef: ef || null } }; })).then(function () { o.remove(); paint(); }).catch(fail); }
   });
   o.addEventListener("input", function (e) { if (e.target.id !== "lbCo") return; co = e.target.value; var pc = o.querySelector(".lbsub"); if (!ef) { ef = "soft"; pc.classList.add("lbe-soft"); } [].forEach.call(o.querySelectorAll(".lbsub"), function (c) { c.style.setProperty("--c", co); }); });
   o.addEventListener("input", function (e) { if (e.target.id === "lbIcIn") ic = e.target.value.trim(); });
