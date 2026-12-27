@@ -367,24 +367,27 @@ window.__urlSet=function(o){if(!window.__urlOn)return;try{var q=new URLSearchPar
   var ORIG=mv.getAttribute("content"),desk=false,base=0,t=0;
   function saved(){try{return localStorage.getItem("viewMode")==="desk"}catch(e){return false}}
   var st=document.createElement("style");
-  st.textContent="#vmT{position:fixed;top:calc(env(safe-area-inset-top,0px) + var(--vmTop,4px));left:94px;z-index:8995;display:flex;width:70px;height:36px;box-sizing:border-box;margin:0;padding:2px;border-radius:999px;border:1px solid var(--line,rgba(0,0,0,.15));background:var(--panel,#fff);color:var(--text,#222);box-shadow:0 3px 10px rgba(0,0,0,.25);cursor:pointer;transform-origin:top left;touch-action:manipulation;-webkit-tap-highlight-color:transparent}"+
+  st.textContent="#vmT{position:fixed;top:calc(env(safe-area-inset-top,0px) + var(--vmTop,4px));--k:1;left:50%;z-index:8995;display:flex;width:70px;height:36px;box-sizing:border-box;margin:0;padding:2px;border-radius:999px;border:1px solid var(--line,rgba(0,0,0,.15));background:var(--panel,#fff);color:var(--text,#222);box-shadow:0 3px 10px rgba(0,0,0,.25);cursor:pointer;transform-origin:top center;transform:translateX(-50%) scale(var(--k));touch-action:manipulation;-webkit-tap-highlight-color:transparent}"+
    "#vmT i{position:absolute;top:2px;left:2px;width:32px;height:28px;border-radius:999px;background:var(--accent,#ff9ec4);transition:transform .2s}"+
    "#vmT svg{position:relative;width:32px;height:28px;padding:5px 7px;box-sizing:border-box;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round;opacity:.55}"+
    "#vmT[aria-checked=false] svg:nth-of-type(1),#vmT[aria-checked=true] svg:nth-of-type(2){opacity:1;stroke:#2a1a2e}"+
    "#vmT[aria-checked=true] i{transform:translateX(32px)}"+
    "@media (prefers-reduced-motion:reduce){#vmT i{transition:none}}"+
    "body:has(.nv:not(.hidden)) #vmT,body:has(#admin:not(.hidden)) #vmT{display:none}";
+  // held sideways the switch stands upright in the middle of the right edge
+  st.textContent+="html body #vmT.v{position:fixed;left:auto;right:calc(env(safe-area-inset-right,0px) + 6px);top:50%;flex-direction:column;width:36px;height:70px;transform-origin:right center;transform:translateY(-50%) scale(var(--k))}"+
+   "#vmT.v svg,#vmT.v i{width:30px;height:32px;flex:none}#vmT.v svg{padding:6px 5px}#vmT.v[aria-checked=true] i{transform:translateY(32px)}";
+  function sideways(){var w=window.innerWidth,ht=window.innerHeight;return w>ht&&(ht<=520||(window.matchMedia&&matchMedia("(pointer: coarse)").matches&&Math.min(screen.width,screen.height)<=520))}
   document.head.appendChild(st);
   var b=document.createElement("button");b.type="button";b.id="vmT";b.setAttribute("role","switch");b.setAttribute("aria-label","Desktop view");b.setAttribute("aria-checked","false");
   b.innerHTML='<i></i><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="6" y="2" width="12" height="20" rx="3"/><path d="M11 18h2"/></svg><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="2" y="3" width="20" height="14" rx="2"/><path d="M8 21h8M12 17v4"/></svg>';
   document.body.appendChild(b);
   // keep the switch the same finger size (and easy to find) in both views
   function place(){b.setAttribute("aria-checked",String(desk));
-    var k=desk&&base?document.documentElement.clientWidth/base:1,big=k>1.3;   // measured: PC browsers and phone-frame extensions ignore the width, so nothing is resized there
-    b.style.left=big?"50%":"";b.style.transformOrigin=big?"top center":"";
-    b.style.transform=big?"translateX(-50%) scale("+k.toFixed(3)+")":"";
-    document.body.style.paddingTop=big?Math.round(38*k)+"px":"";   // desktop view: room for the enlarged switch above the title
-    b.style.setProperty("--vmTop",big?Math.round(4*k)+"px":"4px")}
+    var k=desk&&base?document.documentElement.clientWidth/base:1,big=k>1.3,v=sideways();   // measured: PC browsers and phone-frame extensions ignore the width
+    if(!big)k=1;
+    b.classList.toggle("v",v);b.style.setProperty("--k",k.toFixed(3));b.style.setProperty("--vmTop",Math.round(4*k)+"px");
+    document.body.style.paddingTop=big&&!v?Math.round(38*k)+"px":""}   // desktop view: room for the enlarged switch above the title
   function phone(){desk=false;
     // iPhone Safari keeps the old scale unless it is locked for a moment
     mv.setAttribute("content",ORIG+", minimum-scale=1, maximum-scale=1");
@@ -395,7 +398,7 @@ window.__urlSet=function(o){if(!window.__urlOn)return;try{var q=new URLSearchPar
     desk=true;base=w;
     mv.setAttribute("content","width="+W+", initial-scale="+s+", minimum-scale="+s+", maximum-scale=5, viewport-fit=cover");place();setTimeout(place,400)}
   // already wide (tablet, or the browser's own "Desktop site" on Android): no switch needed
-  function check(){var wide=!desk&&document.documentElement.clientWidth>760;b.hidden=wide;b.style.display=wide?"none":"";return wide}
+  function check(){var wide=!desk&&document.documentElement.clientWidth>760&&!sideways();b.hidden=wide;b.style.display=wide?"none":"";return wide}
   window.addEventListener("resize",place);
   b.onclick=function(){var on=!desk;try{localStorage.setItem("viewMode",on?"desk":"phone")}catch(e){}if(on)desktop();else phone()};
   window.addEventListener("orientationchange",function(){phone();setTimeout(function(){if(!check()&&saved())desktop()},600)});
@@ -409,6 +412,7 @@ window.__urlSet=function(o){if(!window.__urlOn)return;try{var q=new URLSearchPar
    "html body #sky .moonbadge{top:"+T+";right:10px;width:36px;height:36px}html body #sky .moonbadge svg{left:7px;top:6px;width:22px;height:22px}"+
    "html body #kProf{top:"+T+"!important;right:52px!important;height:36px;padding:1px 10px 1px 2px;max-width:calc(100vw - 224px)!important;overflow:hidden}"+
    "html body #kProfAv,html body #kProfAv>*{width:28px!important;height:28px!important;flex:none}"+
+   "@media(max-width:600px) and (orientation:portrait){html body #kProf{width:36px;padding:1px}html body #kProf .kpt{display:none}}"+
    "@media(max-width:760px){html body #vmT{position:absolute}html body .wrap{margin-top:0;padding-top:44px!important}}";   // the old second row (☰) is gone, so the title moves up
   document.head.appendChild(st);
 })();
@@ -425,14 +429,14 @@ window.__urlSet=function(o){if(!window.__urlOn)return;try{var q=new URLSearchPar
   document.addEventListener("scroll",later,{passive:true,capture:true});window.addEventListener("resize",later);
   document.addEventListener("click",function(){setTimeout(later,80)},true);setInterval(later,500);
 })();
-// ----- phone held sideways: slim side tabs (never at the bottom) + full screen; rotating back leaves full screen -----
+// ----- phone held sideways: slim side tabs (never at the bottom) -----
 (function(){
-  var L="env(safe-area-inset-left,0px)",st=document.createElement("style"),land=false,mine=false,h=document.documentElement;
+  var L="env(safe-area-inset-left,0px)",st=document.createElement("style"),land=false,h=document.documentElement;
   function at(px){return"calc("+L+" + "+px+"px)"}
   st.textContent="html.land body{padding-left:"+at(60)+"!important;padding-bottom:0!important}"+
    "html.land #nBar{flex-direction:column;justify-content:center;left:0;right:auto;top:0;bottom:0;transform:none;box-sizing:border-box;width:"+at(56)+";padding:4px 4px 4px "+at(4)+";gap:2px;border:0;border-right:1px solid var(--line,rgba(0,0,0,.12));border-radius:0;box-shadow:none}"+
    "html.land #nBar button{flex:0 1 46px;justify-content:center;padding:2px 0;font-size:10px;min-height:0}html.land #nBar button span{font-size:18px}"+
-   "html.land body #nMenuBtn{left:"+at(66)+"!important}html.land body #kThemeBtn{left:"+at(108)+"!important}html.land #vmT{left:"+at(150)+"}"+
+   "html.land body #nMenuBtn{left:"+at(66)+"!important}html.land body #kThemeBtn{left:"+at(108)+"!important}"+
    "html.land body .wrap{margin-top:0;padding-top:44px!important}";
   document.head.appendChild(st);
   function phoneSideways(){
@@ -440,19 +444,21 @@ window.__urlSet=function(o){if(!window.__urlOn)return;try{var q=new URLSearchPar
     return w>ht&&(ht<=520||(touch&&Math.min(screen.width,screen.height)<=520))}
   function update(){
     var a=document.activeElement;if(a&&/^(INPUT|TEXTAREA)$/.test(a.tagName))return;   // the keyboard makes a tall screen look wide: ignore that
-    land=phoneSideways();h.classList.toggle("land",land);
-    if(!land&&mine){mine=false;if(document.fullscreenElement)document.exitFullscreen().catch(function(){})}}
-  // browsers only allow full screen from a tap, so the first tap while sideways switches it on (iPhone Safari does not allow it at all)
-  var tried=false;
-  document.addEventListener("click",function(){
-    if(!land||tried||document.fullscreenElement||!h.requestFullscreen)return;
-    tried=true;h.requestFullscreen({navigationUI:"hide"}).then(function(){mine=true}).catch(function(){})},true);
-  function later(){setTimeout(function(){update();if(!land)tried=false},150)}
+    land=phoneSideways();h.classList.toggle("land",land)}
+  function later(){setTimeout(function(){update();},150)}
   window.addEventListener("resize",later);window.addEventListener("orientationchange",later);update();
 })();
 window.__toast=function(m){var t=document.createElement("div");t.textContent=m;t.style.cssText="position:fixed;left:50%;bottom:24px;transform:translateX(-50%);z-index:100000;background:#222;color:#fff;padding:9px 16px;border-radius:12px;font:600 14px system-ui,sans-serif;max-width:90vw;text-align:center";document.body.appendChild(t);setTimeout(function(){t.remove()},2600)};
 window.__fileLink=function(id){return location.origin+location.pathname+"?nf="+encodeURIComponent(id)};   // a link that opens this folder or file inside the website
-window.__shareLink=async function(url,title){if(navigator.share){try{await navigator.share({title:title||"Notes",url:url});return}catch(e){if(e&&e.name==="AbortError")return}}
+// ----- share pages: a file/folder with a page in s/ (see share-pages.gs) is shared as that page; anything else as the normal link -----
+var SHARE_LIST={};
+fetch("s/list.json",{cache:"no-store"}).then(function(r){return r.ok?r.json():null}).then(function(j){if(j&&j.n)SHARE_LIST=j.n}).catch(function(){});
+window.__sharePage=function(url){try{var u=new URL(url,location.href),id=u.searchParams.get("nf"),tool=u.searchParams.get("tool");if(!id&&tool)id="t-"+tool;
+  if(id&&Object.prototype.hasOwnProperty.call(SHARE_LIST,id))return u.origin+u.pathname.replace(/[^\/]*$/,"")+"s/"+id+".html"}catch(e){}return url};
+(function(){var f;Object.defineProperty(window,"__shareLink",{configurable:true,get:function(){return f},   // notes.js sets its own __shareLink later: wrap that one too
+  set:function(g){f=function(url,title){return g(window.__sharePage(url),title)}}})})();
+window.__shareLink=async function(url,title){
+  if(navigator.share){try{await navigator.share({title:title||"Notes",url:url});return}catch(e){if(e&&e.name==="AbortError")return}}
   try{await navigator.clipboard.writeText(url);window.__toast("Link copied ✓")}catch(e){prompt("Copy this link",url)}};
 async function save(blob,name){
   if(IAB&&navigator.canShare&&window.File){try{var f=new File([blob],name,{type:blob.type||"application/octet-stream"});

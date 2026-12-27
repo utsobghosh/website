@@ -965,7 +965,7 @@ function toggleMenu(a,path){var m=$("nvMenu");if(m){var same=m.__a===a;m.remove(
  m.onclick=function(e){var t=e.target.closest("a");if(!t)return;if(t.classList.contains("dis")){e.preventDefault();return}setTimeout(function(){m.remove()},50)};
  vOv.appendChild(m)}
 document.addEventListener("click",function(e){var m=$("nvMenu");if(m&&!(e.target.closest&&e.target.closest(".nvopen,#nvMenu")))m.remove()});
-function goFS(){var d=document.documentElement;try{if(!document.fullscreenElement&&d.requestFullscreen)d.requestFullscreen().catch(function(){var f=$("nvF");if(f)f.textContent="Press F11 for full screen"})}catch(x){}}
+function goFS(){var d=document.documentElement;try{if(!document.fullscreenElement&&d.requestFullscreen)d.requestFullscreen().catch(function(){var f=$("nvF");if(f)f.style.display="none"})}catch(x){}}
 /* resume reading: the last page of each PDF is kept on this phone (page numbers only, the 30 newest PDFs, about 2 KB; page 1 is not kept) */
 var RS_KEY="nvResume",RS_MAX=30,rsPath="",rsFlush=null;
 function rsLoad(){try{var a=JSON.parse(localStorage.getItem(RS_KEY)||"[]");return Array.isArray(a)?a:[]}catch(e){return[]}}

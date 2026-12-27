@@ -188,6 +188,7 @@ function openAI() { leaveAll(); if (window.__askFull) window.__askFull(); }   //
      { icon: "📑", label: "Group", sub: [ { icon:"📄", label:"Item", url:"x.html" }, ... ] }   -> a folder that opens inside the menu */
 var MENU_ITEMS = [
   { icon: "🤖", label: "AI", desc: "Ask the AI", act: "ai" },
+  { icon: "🔗", label: "Share this page", desc: "Send a link to what is open now", act: "share" },
   { icon: "📁", label: "Other files", desc: "Calendar, routine and more", act: "files" },
   { icon: "📑", label: "PDF editors", desc: "Make, merge and arrange PDFs", sub: [
       { icon: "🖼️", label: "Photos → PDF", tool: "ppOpen" },
@@ -207,7 +208,7 @@ var mb = d.createElement("button"); mb.type = "button"; mb.id = "nMenuBtn"; mb.s
 function closeDrawer(now) { var w = d.querySelector(".sdw"), k = d.querySelector(".sdb"); if (!w) return false; if (now) { w.remove(); if (k) k.remove(); return true; } w.classList.remove("on"); if (k) k.classList.remove("on"); setTimeout(function () { w.remove(); if (k) k.remove(); }, 230); return true; }
 function runItem(it) {
   closeDrawer(true);
-  if (it.act === "ai") openAI(); else if (it.act === "files") { if (window.__aiCtx) window.__aiCtx.browse(); } else if (it.url) openUrl(it);
+  if (it.act === "share") { if (window.__shareLink) window.__shareLink(location.href); } else if (it.act === "ai") openAI(); else if (it.act === "files") { if (window.__aiCtx) window.__aiCtx.browse(); } else if (it.url) openUrl(it);
   else if (it.tool) { go("tools"); setTimeout(function () { click($(it.tool)); }, 30); }
   else if (it.go) click(bar.querySelector('button[data-g="' + it.go + '"]'));
 }
@@ -220,6 +221,18 @@ function drawerBtn(it, host) {
   if (it.sub) { var box = d.createElement("div"); box.className = "sub"; host.appendChild(box); it.sub.forEach(function (x) { drawerBtn(x, box); }); b.onclick = function () { b.classList.toggle("open"); box.classList.toggle("open"); }; }
   else b.onclick = function () { runItem(it); };
 }
+var sharing = false;
+function updateShare() {
+  if (sharing) return;
+  sharing = true;   // the server checks the admin PIN again
+  var say = function (m) { if (window.__toast) window.__toast(m); else alert(m); };
+  say("Updating share links…");
+  fetch(SCRIPT_URL, { method: "POST", body: JSON.stringify({ action: "sharepages", pin: svGet("pin") || "" }) }).then(function (r) { return r.json(); }).then(function (r) {
+    if (!r || !r.ok) throw new Error(r && r.error || "no answer");
+    sharing = false; alert(r.changed || r.removed ? "Done: " + r.changed + " added or renamed, " + r.removed + " removed. The new links work in a few minutes (reload the page then)." : "Share links are already up to date.");
+  }).catch(function (e) { sharing = false; alert("Could not update share links: " + e.message); });
+}
+window.__updateShare = updateShare;   // used by the admin Update links button in library.js
 function openDrawer() {
   if (closeDrawer(true)) return;
   var k = d.createElement("div"), w = d.createElement("div"); k.className = "sdb"; w.className = "sdw"; w.setAttribute("role", "dialog"); w.setAttribute("aria-label", "Menu");

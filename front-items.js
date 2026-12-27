@@ -129,7 +129,7 @@ async function send(op,extra){var p=pin();if(!p)return false;var body={action:"f
  catch(e){alert("Could not save: "+(e.message||e));return false}}
 function btn(t,fn,cls){var b=document.createElement("button");b.type="button";b.className=cls||"s";b.textContent=t;b.style.cssText="padding:4px 10px;margin:0";b.onclick=fn;return b}
 function modal(html){var m=document.createElement("div");m.className="modal";m.innerHTML='<div class="mbox" style="max-height:88vh;overflow:auto;width:100%;max-width:460px;text-align:left">'+html+"</div>";document.body.appendChild(m);return m}
-function guessMime(n){n=String(n).toLowerCase();return /\.pdf$/.test(n)?"application/pdf":/\.jpe?g$/.test(n)?"image/jpeg":/\.png$/.test(n)?"image/png":/\.webp$/.test(n)?"image/webp":/\.docx$/.test(n)?"application/vnd.openxmlformats-officedocument.wordprocessingml.document":/\.pptx$/.test(n)?"application/vnd.openxmlformats-officedocument.presentationml.presentation":""}
+function guessMime(n){n=String(n).toLowerCase();return /\.pdf$/.test(n)?"application/pdf":/\.jpe?g$/.test(n)?"image/jpeg":/\.png$/.test(n)?"image/png":/\.xlsx$/.test(n)?"application/vnd.openxmlformats-officedocument.spreadsheetml.sheet":/\.zip$/.test(n)?"application/zip":/\.txt$/.test(n)?"text/plain":/\.webp$/.test(n)?"image/webp":/\.docx$/.test(n)?"application/vnd.openxmlformats-officedocument.wordprocessingml.document":/\.pptx$/.test(n)?"application/vnd.openxmlformats-officedocument.presentationml.presentation":""}
 // ===== cover-page dialog: bigger, lists the cover-page Drive folder, direct upload into that folder, live preview =====
 var COVER_FOLDER="17UsztoO1QtThje7NK-OXXvJ0X206YEdx";
 (function(){var st=document.createElement("style");st.id="faCss";
@@ -186,11 +186,11 @@ function coverList(fresh){return fetch(SCRIPT_URL+"?folder="+COVER_FOLDER+(fresh
  if(d&&d.error==="private")throw new Error("The cover-page folder is not shared as “Anyone with the link”.");
  throw new Error((d&&d.error)||"Could not read the cover-page folder.")})}
 async function uploadCover(file){
- if(!/\.docx$/i.test(file.name))throw new Error("Please choose a Word .docx file — that is what a cover page must be.");
+ 
  if(file.size>15*1024*1024)throw new Error("The file is too big (max 15 MB).");
  var p=sessPin();if(!p)throw new Error("Admin PIN is missing. Close this and press ✏️ Edit list again.");
  var data=await new Promise(function(res,rej){var fr=new FileReader();fr.onload=function(){res(String(fr.result).split(",")[1]||"")};fr.onerror=function(){rej(new Error("Could not read the file."))};fr.readAsDataURL(file)});
- var r=await(await fetch(SCRIPT_URL,{method:"POST",body:JSON.stringify({action:"coverUpload",pin:p,name:file.name,data:data})})).json();
+ var r=await(await fetch(SCRIPT_URL,{method:"POST",body:JSON.stringify({action:"coverUpload",pin:p,name:file.name,mime:file.type||guessMime(file.name),data:data})})).json();
  if(r&&r.error==="pin"){try{sessionStorage.removeItem("pin")}catch(e){}throw new Error("Wrong admin PIN — reload the page and try again.")}
  if(!r||!r.ok)throw new Error((r&&r.error)||"The Google script does not have the cover-upload part yet. Paste the new code.gs in Apps Script and deploy a New version.");
  r.data=data;return r}
@@ -234,14 +234,14 @@ function fmtSize(b){b=+b||0;return b>=1048576?(b/1048576).toFixed(1)+" MB":Math.
 function openAdd(){
  var files=[],loading=true,err="",ch=null,upBusy=false,msg="";
  var m=bigModal(),box=m.querySelector(".fam");
- box.innerHTML='<div class="fh"><span class="fi">📝</span><div><h3>Add a cover page</h3><p>Pick a Word file from your cover-page folder, or upload a new one.</p></div><button type="button" class="fx" data-a="x" aria-label="Close">✕</button></div>'+
+ box.innerHTML='<div class="fh"><span class="fi">📝</span><div><h3>Add a file</h3><p>Upload any file (cover page, routine, photo…), or pick one already uploaded.</p></div><button type="button" class="fx" data-a="x" aria-label="Close">✕</button></div>'+
   '<div class="fb">'+
-   '<div class="frow1"><div class="fsearch"><input id="faQ" placeholder="Search cover pages…" autocomplete="off"></div><button type="button" class="p fup" id="faUp">📤 Upload cover page</button></div>'+
-   '<input type="file" id="faFile" class="hid" accept=".docx,application/vnd.openxmlformats-officedocument.wordprocessingml.document">'+
+   '<div class="frow1"><div class="fsearch"><input id="faQ" placeholder="Search files…" autocomplete="off"></div><button type="button" class="p fup" id="faUp">📤 Upload file</button></div>'+
+   '<input type="file" id="faFile" class="hid">'+
    '<div class="fstat" id="faStat"></div><div class="flist" id="faL"></div>'+
    '<div class="fsep">or paste a Drive link / file ID</div>'+
    '<input id="faLink" placeholder="https://drive.google.com/file/d/…/view" autocomplete="off">'+
-   '<div class="fnote">Uploads go straight into your cover-page folder in Google Drive (shared “anyone with the link” automatically). <a href="https://drive.google.com/drive/folders/'+COVER_FOLDER+'" target="_blank" rel="noopener">Open the folder ↗</a></div>'+
+   '<div class="fnote">Uploads go straight into your Tools folder in Google Drive (shared “anyone with the link” automatically). <a href="https://drive.google.com/drive/folders/'+COVER_FOLDER+'" target="_blank" rel="noopener">Open the folder ↗</a></div>'+
    '<div class="errmsg hidden ferr" id="faE"></div>'+
   '</div>'+
   '<div class="ff"><button type="button" class="s" data-a="x">Cancel</button><button type="button" class="p" id="faGo">Next →</button></div>';
@@ -251,9 +251,9 @@ function openAdd(){
   var q=($("faQ")?$("faQ").value:"").toLowerCase().trim(),L=$("faL"),st=$("faStat");if(!L)return;
   if(loading){st.innerHTML='<span class="fspin"></span>Loading files from Drive…';L.innerHTML="";st.classList.remove("fok");return}
   var list=files.filter(function(f){return!q||String(f.p).toLowerCase().indexOf(q)>=0});
-  st.textContent=msg||(files.length?files.length+" Word file"+(files.length===1?"":"s")+" in the cover-page folder":"");
+  st.textContent=msg||(files.length?files.length+" file"+(files.length===1?"":"s")+" in the folder":"");
   st.classList.toggle("fok",!!msg);
-  if(!list.length){L.innerHTML='<div class="fempty">'+(files.length?"No file matches “"+esc(q)+"”.":"This folder has no files yet. Press <b>📤 Upload cover page</b> to add your first .docx.")+"</div>";return}
+  if(!list.length){L.innerHTML='<div class="fempty">'+(files.length?"No file matches “"+esc(q)+"”.":"This folder has no files yet. Press <b>📤 Upload file</b> to add your first one.")+"</div>";return}
   L.innerHTML=list.map(function(f){var nm=String(f.p).split("/").pop(),dir=String(f.p).split("/").slice(0,-1).join("/"),sel=ch&&ch.id===f.id;
    return '<button type="button" class="fitem'+(sel?" on":"")+'" data-id="'+esc(f.id)+'"><span class="ic">'+(/\.docx$/i.test(nm)?"📘":"📄")+'</span><span style="min-width:0"><span class="nm">'+esc(nm)+'</span><span class="mt">'+esc(fmtSize(f.s))+" · "+esc(fmtDate(f.t))+(dir?" · "+esc(dir):"")+'</span></span><span class="ck">✓</span></button>'}).join("");
  }
@@ -265,7 +265,7 @@ function openAdd(){
   $("faStat").innerHTML='<span class="fspin"></span>Uploading '+esc(f.name)+" to Drive…";
   try{var r=await uploadCover(f);ch={id:r.id,name:r.name||f.name,thumbId:""};
    $("faStat").innerHTML='<span class="fspin"></span>Making the preview picture…';
-   var th=await docxThumb(r.data).catch(function(){return""});if(th)ch.thumbId=await uploadThumb(th,ch.name,"");
+   var th=/\.docx$/i.test(ch.name)?await docxThumb(r.data).catch(function(){return""}):"";if(th)ch.thumbId=await uploadThumb(th,ch.name,"");
    msg="✅ Uploaded “"+(r.name||f.name)+"”"+(ch.thumbId?" with its preview":"")+" to the folder and selected it. Press Next →";files=await coverList(true).catch(function(){return files.concat([{id:ch.id,p:ch.name,t:Date.now(),s:f.size}])})}
   catch(e){errTxt((e&&e.message)||String(e))}
   upBusy=false;loading=false;renderList()};
@@ -287,7 +287,7 @@ async function step2(m,ch){
   if(f){isDocx=true;fields=scan(await f.async("string"))}}
  catch(e){err=e&&e.message||""}
  var nm0=String(ch.name||"").replace(/\.[A-Za-z0-9]+$/,"")||"Cover page",ext=(/\.[A-Za-z0-9]+$/.exec(ch.name||"")||[isDocx?".docx":""])[0];
- box.innerHTML='<div class="fh"><span class="fi">'+(isDocx?"📘":"📎")+'</span><div><h3>'+esc(ch.name||"Drive file")+'</h3><p>'+(isDocx?"Word file · check the fields and details below":"File from your cover-page folder")+'</p></div><button type="button" class="fx" data-a="x" aria-label="Close">✕</button></div>'+
+ box.innerHTML='<div class="fh"><span class="fi">'+(isDocx?"📘":"📎")+'</span><div><h3>'+esc(ch.name||"Drive file")+'</h3><p>'+(isDocx?"Word file · check the fields and details below":"Students can download this file")+'</p></div><button type="button" class="fx" data-a="x" aria-label="Close">✕</button></div>'+
   '<div class="fb">'+
    '<div class="cols">'+
     '<div>'+

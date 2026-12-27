@@ -189,7 +189,7 @@ function folderUrl() { var x = shown(), n = IDX[x]; return "https://drive.google
 function headHtml() {
   var cr = ['<button type="button" class="lbc' + (S.path.length ? "" : " now") + '" data-a="crumb" data-k="-1">🏠 Notes</button>'];
   S.path.forEach(function (id, k) { cr.push('<button type="button" class="lbc' + (k === S.path.length - 1 ? " now" : "") + '" data-a="crumb" data-k="' + k + '">' + esc(name(id)) + "</button>"); });
-  var h = '<div class="lbcrumb">' + cr.join('<span class="lbsep" aria-hidden="true">›</span>') + '<button type="button" class="lbb lbsh2" data-a="sharehere" title="Share a link to this folder" aria-label="Share">📤 Share</button><button type="button" class="lbb lbrf" data-a="refresh" title="Read Drive again" aria-label="Refresh">↻ Refresh</button></div>';
+  var h = '<div class="lbcrumb">' + cr.join('<span class="lbsep" aria-hidden="true">›</span>') + '<button type="button" class="lbb lbsh2" data-a="sharehere" title="Share a link to this folder" aria-label="Share">📤 Share</button>' + (admin() ? '<button type="button" class="lbb lbrf" data-a="refresh" title="Read Drive again" aria-label="Refresh">↻ Refresh</button><button type="button" class="lbb lbrf" style="margin-left:0!important" data-a="links" title="Update share links" aria-label="Update share links">🔗 Update links</button>' : '') + '</div>';
   h += '<input type="search" class="lbsrch" id="lbQ" placeholder="🔍 Search all notes…" autocomplete="off" value="' + esc(S.q) + '">';
   if (admin()) h += '<div class="lbadm"><button type="button" data-a="manage">⚙ Manage</button><button type="button" data-a="upload">＋ Upload</button><button type="button" data-a="mkdir">＋ Folder</button><button type="button" data-a="link">🔗 Add link</button><small style="align-self:center;opacity:.75">Tips: drag on empty space to select several · drag a file or folder onto a folder to move it</small></div>';
   return h;
@@ -307,7 +307,7 @@ function onClick(e) {
   else if (k === "side") { SIDEOFF = !SIDEOFF; try { localStorage.setItem("notesSide", SIDEOFF ? "0" : "1"); } catch (x) {} var tw = document.querySelector("#lib .lbtwo"); if (tw) tw.classList.toggle("lbcol", SIDEOFF); if (!SIDEOFF) lbPeek(); a.textContent = SIDEOFF ? "▶ Show list" : "◀ Hide list"; a.setAttribute("aria-expanded", String(!SIDEOFF)); }
   else if (k === "sharehere") { var cc = cur(); window.__shareLink(cc && cc !== root ? window.__fileLink(fid(IDX[cc] || { i: cc })) : location.origin + location.pathname + "?p=notes", cc && cc !== root ? name(cc) : "Notes"); }
   else if (k === "refresh") { note("Reading Drive…"); load(true).then(function () { paint(); note("Up to date ✓"); }).catch(fail); }
-  else if (!admin()) return;
+  else if (!admin()) return; else if (k === "links") { if (window.__updateShare) window.__updateShare(); }
   else if (k === "txnew") txEdit(cur(), null, "t");
   else if (k === "txfiles") txEdit(cur(), null, "u");
   else if (k === "txedit") txEdit(cur(), a.getAttribute("data-k"));

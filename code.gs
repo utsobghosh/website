@@ -92,6 +92,7 @@ function doPost(e) {
   var b = JSON.parse(e.postData.contents);
   if (b.action === "upload") return json_(handleUpload_(b));
   if (b.action === "fm") return json_(fmAct_(b));   // admin: rename / move / delete / new folder / shortcut / upload from the website (see FILE MANAGER at the bottom)
+  if (b.action === "sharepages") return json_(sharePages_(b));   // admin: rebuild the share preview pages (share-pages.gs)
   if (b.action === "gchat_file") return json_(gcFile_(b));   // group chat file upload (Code-chat.gs): before the lock, it can be slow
   if (b.action === "lib") return json_(libSet_(b));
   if (b.action === "libclean") return json_(libClean_(b));
@@ -778,12 +779,12 @@ function coverUpload_(b) {
   if (String(b.pin || "") !== ADMIN_PIN) return { ok: false, error: "pin" };
   try {
     var name = String(b.name || "cover.docx").replace(/[\\\/|\r\n]/g, " ").trim().slice(0, 120);
-    if (!/\.docx$/i.test(name)) return { ok: false, error: "Only a Word .docx file can be a cover page." };
+    var mime = /\.docx$/i.test(name) ? "application/vnd.openxmlformats-officedocument.wordprocessingml.document" : String(b.mime || "application/octet-stream").slice(0, 100);
     var bytes = Utilities.base64Decode(String(b.data || ""));
     if (!bytes.length) return { ok: false, error: "The file is empty." };
     if (bytes.length > 15 * 1024 * 1024) return { ok: false, error: "The file is too big (max 15 MB)." };
     var folder = DriveApp.getFolderById(COVER_FOLDER_ID);
-    var f = folder.createFile(Utilities.newBlob(bytes, "application/vnd.openxmlformats-officedocument.wordprocessingml.document", name));
+    var f = folder.createFile(Utilities.newBlob(bytes, mime, name));
     try { f.setSharing(DriveApp.Access.ANYONE_WITH_LINK, DriveApp.Permission.VIEW); } catch (e) {}
     try { CacheService.getScriptCache().remove("fo2" + COVER_FOLDER_ID); } catch (e) {}   // so the folder list shows the new file at once on every device
     return { ok: true, id: f.getId(), name: f.getName() };

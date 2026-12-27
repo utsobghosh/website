@@ -6,7 +6,7 @@ Plain JS site on GitHub. Backend: Google Apps Script (code.gs, Code-chat.gs) + G
 |---|---|---|
 | index.html | Page shell, loader list of scripts (new JS files must be added here) | all |
 | style.css (33 KB) | Site-wide styles: theme colors as CSS variables (--accent...), .big and .bigpick buttons, layout; other scripts carry their own CSS | all |
-| app.js (127 KB) | Bear mascot (position/walk in runGuide, wx/wy = its resting spot; window.__bearK, __bearWander, __bearStay), cover page maker, phone/desktop view switch (#vmT), one-row layout of the top floating buttons (CSS in app.js; includes ask-bear.js #kProf), landscape mode (html.land: side tabs, full screen on first tap), print orders, file previews, themes | kawaii-extras.js, code.gs |
+| app.js (127 KB) | Bear mascot (position/walk in runGuide, wx/wy = its resting spot; window.__bearK, __bearWander, __bearStay), cover page maker, phone/desktop view switch (#vmT), one-row layout of the top floating buttons (CSS in app.js; includes ask-bear.js #kProf), landscape mode (html.land: side tabs, view switch upright on the right edge; no automatic full screen), print orders, file previews, themes | kawaii-extras.js, code.gs |
 | appnav.js (67 KB) | Phone bottom bar, tools menu/drawer, Home pin buttons (sizes: pill, M, W, full-width F; hbRender, their CSS is inside this file; also Home text/table blocks = items with t:"text" (hbText, edited with window.__docs from library.js; code.gs cleanHome_ allows them up to 8000 chars); "📂 Add from Notes" = folder picker window.__pickMany in library.js that makes many buttons at once; all saved as url, a folder button is "#lbf=<id>" handled in runHome), tool folders, saved view, back button | notes.js, style.css |
 | auth.js | Google sign-in, email code, password, ID gate | code.gs |
 | ask-bear.js (200 KB) | Profile (ID + picture), Ask AI chat with Gemini, saved chats and quiz answers; window docks right on screens 600px or wider (SIDEW), bottom on narrower phones, side bar = .ak-rz; opened from the chat (FC) it sits exactly in the chat's place with a back button (akBk); its CSS is inside the file | kawaii-extras.js (window.__gem), chat.js (window.__groupChat), index.html (SCRIPT_URL, STUDENTS), code.gs, ai-context.js |
@@ -22,9 +22,10 @@ Plain JS site on GitHub. Backend: Google Apps Script (code.gs, Code-chat.gs) + G
 | photos-pdf.js | Photos to PDF | |
 | docx-pdf.js | Word to PDF/JPG | |
 | drive-notes.js | Loads Drive notes with cache and banner | notes.js |
-| front-items.js | Editable front-screen file list, cover upload | code.gs |
+| front-items.js | Editable Tools file list; upload of any file type (15 MB); items get share pages s/t-<id>.html | code.gs |
 | kawaii-extras.js (50 KB) | Theme packs, bear mood and Gemini messages, "Done!" cards, special bear moves (camera, detective, painter, hide and seek, walking feet) and keepBear (puts the bear back on screen); the bear's base position/wander code is in app.js | app.js (window.__bearK), index.html |
 | library.js (97 KB) | Library tab, Drive folder browser, admin file management; folder tabs edited on a Docs-style page with a toolbar (txEdit, edHtml; edRead saves the page as text, txHtml shows it; a table is saved as \| a \| b \| lines; a text's id starts t = own tab, u = above files, d = below files), the Manage menu | code.gs |
+| share-pages.gs | Apps Script: writes s/<id>.html + s/list.json to GitHub (name-only link preview); admin "Update links" button in library.js runs it; unlisted items share the normal link | code.gs (doPost sharepages), app.js (__sharePage), appnav.js |
 | mine.js | My shortcuts (starred notes) | notes.js |
 | seat-plan.js | Section-wise seat plan generator | |
 | viewer-mode.js | Small viewer-mode helper | |
