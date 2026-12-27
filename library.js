@@ -156,6 +156,7 @@ function autoSel() { for (var g = 0; g < 4; g++) { var gs = view(cur()).groups; 
 var SIDEOFF = false; try { SIDEOFF = localStorage.getItem("notesSide") === "0"; } catch (e) {}
 var VMODE = "cmp"; try { if (localStorage.getItem("notesView") === "det") VMODE = "det"; } catch (e) {}
 function paint() {
+  if (L.syncUrl) setTimeout(L.syncUrl, 0);
   if (!visible()) return; var el = $("lib");
   if (E && E.f === cur() && !S.q && !S.other && $("lbEd") && $("lbEd").getAttribute("data-f") === E.f) return;
   if (S.other) { paintOther(el); return; }
@@ -188,7 +189,7 @@ function folderUrl() { var x = shown(), n = IDX[x]; return "https://drive.google
 function headHtml() {
   var cr = ['<button type="button" class="lbc' + (S.path.length ? "" : " now") + '" data-a="crumb" data-k="-1">🏠 Notes</button>'];
   S.path.forEach(function (id, k) { cr.push('<button type="button" class="lbc' + (k === S.path.length - 1 ? " now" : "") + '" data-a="crumb" data-k="' + k + '">' + esc(name(id)) + "</button>"); });
-  var h = '<div class="lbcrumb">' + cr.join('<span class="lbsep" aria-hidden="true">›</span>') + '<button type="button" class="lbb lbrf" data-a="refresh" title="Read Drive again" aria-label="Refresh">↻ Refresh</button></div>';
+  var h = '<div class="lbcrumb">' + cr.join('<span class="lbsep" aria-hidden="true">›</span>') + '<button type="button" class="lbb lbsh2" data-a="sharehere" title="Share a link to this folder" aria-label="Share">📤 Share</button><button type="button" class="lbb lbrf" data-a="refresh" title="Read Drive again" aria-label="Refresh">↻ Refresh</button></div>';
   h += '<input type="search" class="lbsrch" id="lbQ" placeholder="🔍 Search all notes…" autocomplete="off" value="' + esc(S.q) + '">';
   if (admin()) h += '<div class="lbadm"><button type="button" data-a="manage">⚙ Manage</button><button type="button" data-a="upload">＋ Upload</button><button type="button" data-a="mkdir">＋ Folder</button><button type="button" data-a="link">🔗 Add link</button><small style="align-self:center;opacity:.75">Tips: drag on empty space to select several · drag a file or folder onto a folder to move it</small></div>';
   return h;
@@ -212,7 +213,7 @@ function fileHtml(n, where) {
   var sub = [e.toUpperCase(), n.t ? when(n.t) : "", n.s ? mb(n.s) : ""].filter(Boolean).join(" · ") + (where ? " · " + where : "");
   var dl = "https://drive.google.com/uc?export=download&id=" + encodeURIComponent(fid(n));
   return '<div class="nfw lbr' + (admin() ? " lbA" : "") + (dim ? " dim" : "") + pick(n.i) + '" data-id="' + esc(n.i) + '"><button type="button" class="nft" data-more="1" title="Open / download…" aria-label="Show open and download buttons">⋯</button>' +
-    '<button type="button" class="nfs' + (star ? " on" : "") + '" data-star="' + esc(p) + '" aria-label="Save to My shortcuts">' + (star ? "★" : "☆") + '</button>' + more(n.i) +
+    '<button type="button" class="nfs' + (star ? " on" : "") + '" data-star="' + esc(p) + '" aria-label="Save to My shortcuts">' + (star ? "★" : "☆") + '</button><button type="button" class="nfs lbshare" data-share="' + esc(n.i) + '" aria-label="Share link" title="Share link">📤</button>' + more(n.i) +
     '<a class="nf' + (pf ? " pr" : "") + '"' + (pf ? ' style="--pc:' + esc(C.pcol(pf)) + '" data-pr="' + pf + '"' : "") + ' target="_blank" rel="noopener" data-p="' + esc(p) + '" data-n="' + esc(nm) + '" href="' + esc(viewable(p) ? "#" : url) + '"><b>' + icon(n) + " " + esc(nm) + (n.sc ? " 🔗" : "") + "</b><small>" + esc(sub) + "</small></a>" +
     '<div class="nfb">' + (viewable(p) ? '<a class="nfa nfv" target="_blank" rel="noopener" data-p="' + esc(p) + '" data-n="' + esc(nm) + '" href="#">📖 View here' + E + "</a>" : "") + '<a class="nfa" target="_blank" rel="noopener" href="' + esc(url) + '">↗ Open' + E + '</a><a class="nfa" target="_blank" rel="noopener" href="' + esc(dl) + '">⬇ Download' + E + '</a><button type="button" class="nfa" data-cp="' + esc(url) + '">🔗 Copy link</button></div></div>';
 }
@@ -304,6 +305,7 @@ function onClick(e) {
   else if (k === "dcopy") { var du = folderUrl(); (navigator.clipboard && navigator.clipboard.writeText ? navigator.clipboard.writeText(du) : Promise.reject()).then(function () { note("Drive link copied ✓"); }, function () { prompt("Copy this link", du); }); }
   else if (k === "crumb") { var ck = +a.getAttribute("data-k"); S.path = S.path.slice(0, ck + 1); S.tab = "files"; S.q = ""; S.sel = {}; if (ck >= 0 || view(root).groups.length) autoSel(); paint(); }
   else if (k === "side") { SIDEOFF = !SIDEOFF; try { localStorage.setItem("notesSide", SIDEOFF ? "0" : "1"); } catch (x) {} var tw = document.querySelector("#lib .lbtwo"); if (tw) tw.classList.toggle("lbcol", SIDEOFF); if (!SIDEOFF) lbPeek(); a.textContent = SIDEOFF ? "▶ Show list" : "◀ Hide list"; a.setAttribute("aria-expanded", String(!SIDEOFF)); }
+  else if (k === "sharehere") { var cc = cur(); window.__shareLink(cc && cc !== root ? window.__fileLink(fid(IDX[cc] || { i: cc })) : location.origin + location.pathname + "?p=notes", cc && cc !== root ? name(cc) : "Notes"); }
   else if (k === "refresh") { note("Reading Drive…"); load(true).then(function () { paint(); note("Up to date ✓"); }).catch(fail); }
   else if (!admin()) return;
   else if (k === "txnew") txEdit(cur(), null, "t");
@@ -378,7 +380,8 @@ function fm(op, a) { return post(Object.assign({ action: "fm", pin: pin(), op: o
 function setLib(rows) {
   rows.forEach(function (rw) { var id = real(rw.id), c = LIB[id] || (LIB[id] = {}); Object.keys(rw.set).forEach(function (k) { var v = rw.set[k]; if (v === null || v === "" || v === false) delete c[k]; else c[k] = v === true ? 1 : v; }); if (!Object.keys(c).length) delete LIB[id]; });
   CNT = {}; writeCache();
-  return post({ action: "lib", pin: pin(), rows: rows }).then(function (r) { if (!r || !r.ok) throw new Error(r && r.error === "pin" ? "The admin PIN was not accepted." : (r && r.error) || "Could not save."); });
+  var parts = []; for (var q = 0; q < rows.length; q += 250) parts.push(rows.slice(q, q + 250));   // the server takes at most 300 per save
+  return parts.reduce(function (pr, part) { return pr.then(function () { return post({ action: "lib", pin: pin(), rows: part }).then(function (r) { if (!r || !r.ok) throw new Error(r && r.error === "pin" ? "The admin PIN was not accepted." : (r && r.error) || "Could not save."); }); }); }, Promise.resolve());
 }
 function changed() { return load(true).then(function () { CNT = {}; S.sel = {}; S.selMode = false; paint(); }); }
 function rename(id) { var n = IDX[id], v = prompt("New name", n.n); if (v == null || !v.trim() || v === n.n) return; note("Renaming…"); fm("rename", { id: id, name: v }).then(changed).then(function () { note("Renamed ✓"); }).catch(fail); }
@@ -775,6 +778,10 @@ L.folders = function () {   // { "folder/path": folder id } (the AI shows the te
   T.nodes.forEach(function (n) { if (!n.f || n.sc || n.i === root) return; var a = [n], p = IDX[n.p], g = 0, bad = false; while (p && p.i !== root && g++ < 20) { a.unshift(p); p = IDX[p.p]; } a.forEach(function (x) { if (/^bin$/i.test(String(x.n).trim())) bad = true; }); if (!bad) out[a.map(function (x) { return disp(x.n); }).join("/")] = n.i; });
   return out;
 };
+L.syncUrl = function () {   // the address bar shows the folder you are in
+  if (!visible() || !window.__urlSet) return; var c = cur();
+  window.__urlSet({ p: "notes", nf: c && c !== root ? fid(IDX[c] || { i: c }) : "", tool: "" });
+};
 L.openFile = function (id) {   // like goTo, but with the viewer already open the page behind stays where it is
   var n = IDX[id];
   if (!n || n.f || !(window.__nvOpen && window.__nvOpen()) || !viewable(pOf(n))) { L.goTo(id); return; }
@@ -789,6 +796,23 @@ L.goTo = function (id) {   // a folder opens in Notes; a file opens in the viewe
   if (viewable(p)) setTimeout(function () { var a = document.createElement("a"); a.className = "nfv"; a.href = "#"; a.style.display = "none"; a.setAttribute("data-p", p); a.setAttribute("data-n", disp(n.n)); document.body.appendChild(a); a.click(); a.remove(); }, 0);
   else window.open(driveUrl(n), "_blank");
 };
+document.addEventListener("click", function (e) {   // 📤 on a file: share a link that opens it in this website
+  var b = e.target.closest && e.target.closest("[data-share]"); if (!b) return; e.preventDefault(); e.stopPropagation();
+  var n = IDX[b.getAttribute("data-share")]; if (!n || !window.__shareLink) return;
+  window.__shareLink(window.__fileLink(fid(n)), disp(n.n));
+}, true);
+(function openShared() {   // a shared link (?nf=<Drive file id>) opens the file in the viewer over the Home page; it keeps working after the file is moved in Drive
+  var m = /[?&]nf=([\w-]{10,})/.exec(window.__url0 || location.search) || /^#nf=([\w-]{10,})/.exec(location.hash); if (!m) return; var tries = 0;
+  (function wait() {
+    if (!T) { if (tries++ < 80) setTimeout(wait, 250); return; }
+    var n = null; T.nodes.forEach(function (x) { if (!n && !x.sc && fid(x) === m[1]) n = x; }); if (!n) T.nodes.forEach(function (x) { if (!n && fid(x) === m[1]) n = x; });
+    if (!n) { note("That file is not on this website any more.", 1); return; }
+    var p = pOf(n);
+    if (!n.f && viewable(p)) { window.show(["s1"]); setTimeout(function () { var a = document.createElement("a"); a.className = "nfv"; a.href = "#"; a.style.display = "none"; a.setAttribute("data-p", p); a.setAttribute("data-n", disp(n.n)); document.body.appendChild(a); a.click(); a.remove(); }, 0); }
+    else L.goTo(n.i);
+    window.__urlOn = true;
+  })();
+})();
 L.pick = function (cb) {   // a small tree of Notes: tap a folder or a file, then Choose -> cb({id, n, f})
   if (!T) { note("Notes are still loading, try again in a moment.", 1); return; }
   var open = {}, sel = "", o = document.createElement("div"); o.className = "lbov"; o.id = "lbPk2";
@@ -897,6 +921,7 @@ function folderMenu(x) {
   it.push(["＋ New folder here", function () { mkdir(x); }]);
   it.push(["↕ Order of the items here", function () { reorder(x); }]);
   it.push(["Folders inside show as…", function () { kidsAs(x); }]);
+  if (!isRoot) it.push(["📤 Share link of this folder", function () { window.__shareLink(window.__fileLink(fid(IDX[x] || { i: x })), name(x)); }]);
   if (!isRoot) { it.push(["Show this folder as…", function () { showAs(x); }]); it.push(["Rename…", function () { rename(x); }]); it.push(["Move to…", function () { moveDlg([x]); }]); it.push(["🎨 Icon & colour…", function () { lookDlg(x); }]); }
   if (!isRoot) it.push(["Tabs & text…", function () { txMenu(cur()); }]);
   it.push(["Open in Drive", function () { window.open("https://drive.google.com/drive/folders/" + (isRoot ? x : (n.sc ? n.r : real(x))), "_blank"); }]);
@@ -950,7 +975,7 @@ function uploadFiles(files, parent) {
 function css() {
   if ($("lbCss")) return; var s = document.createElement("style"); s.id = "lbCss";
   s.textContent =
-    ".lbtw{overflow-x:auto;margin:6px 0}.lbtb{border-collapse:collapse;min-width:60%}.lbpal{flex:1 0 100%;padding:8px 10px;margin-top:6px;border:1px solid var(--line,#ccc);border-radius:12px;background:var(--panel)}.lbebar>div.lbpal{display:block}#lbEd .lbpal button.lbpc{width:88px;min-width:0;height:auto;display:inline-flex;flex-direction:column;align-items:center;gap:3px;border-radius:12px;margin:3px;padding:8px 4px}.lbpc span{font-size:19px;font-weight:700;padding:0 10px;border-radius:5px;line-height:1.4}.lbpc small{font-size:11px;opacity:.85}#lbEd .lbpal button.lbrm{color:#e53935;font-weight:700}.lbpage p,.lbtx p,.nsyl p{margin:0 0 .3em!important;line-height:1.45!important}.lbpage h4,.lbtx h4{margin:.5em 0 .2em!important}.lbpage ul,.lbpage ol,.lbtx ul,.lbtx ol{margin:.2em 0!important}.lbpage a,.lbtx a,.lbtb a{color:color-mix(in srgb,var(--accent) 55%,var(--text))}.lbtb .lbtir th{background:color-mix(in srgb,var(--accent) 32%,transparent);text-align:center;font-size:1.05em}#lbEd .lbpal button.lbpw{width:auto;height:auto;border-radius:999px;padding:6px 12px;background:var(--panel)}#lbPalC{width:56px;height:40px;padding:0;border:0;background:none;vertical-align:middle}.lbtw{overflow-x:auto}.lbtb{width:100%;min-width:0}.lbfr{margin:4px 0}.lbtb th,.lbtb td{border:1.5px solid var(--tb,color-mix(in srgb,currentColor 55%,transparent));padding:3px 6px;line-height:1.3;text-align:left;vertical-align:middle;min-width:0;overflow-wrap:break-word}.lbtb td a,.lbtb th a{overflow-wrap:anywhere;word-break:break-all}.lbtb td *,.lbtb th *{margin:0}.lbtb th{background:color-mix(in srgb,var(--accent) 22%,transparent)}.lbtb [contenteditable]:focus{outline:2px solid var(--accent2,#8a4dff);outline-offset:-2px}" +
+    ".lbtw{overflow-x:auto;margin:6px 0}.lbtb{border-collapse:collapse;min-width:60%}.nfs.lbshare{right:46px;font-size:19px}.nflist.cmp .nfs.lbshare{right:66px;font-size:16px}.nfw.org .nfs.lbshare{right:84px}.nflist.cmp .nfw.org .nfs.lbshare{right:100px}.nfw .nf{padding-right:84px}.nfw.org .nf{padding-right:126px}.lbcrumb .lbsh2{margin-left:auto!important;margin-right:6px}.lbcrumb .lbsh2+.lbrf{margin-left:0!important}.lbpal{flex:1 0 100%;padding:8px 10px;margin-top:6px;border:1px solid var(--line,#ccc);border-radius:12px;background:var(--panel)}.lbebar>div.lbpal{display:block}#lbEd .lbpal button.lbpc{width:88px;min-width:0;height:auto;display:inline-flex;flex-direction:column;align-items:center;gap:3px;border-radius:12px;margin:3px;padding:8px 4px}.lbpc span{font-size:19px;font-weight:700;padding:0 10px;border-radius:5px;line-height:1.4}.lbpc small{font-size:11px;opacity:.85}#lbEd .lbpal button.lbrm{color:#e53935;font-weight:700}.lbpage p,.lbtx p,.nsyl p{margin:0 0 .3em!important;line-height:1.45!important}.lbpage h4,.lbtx h4{margin:.5em 0 .2em!important}.lbpage ul,.lbpage ol,.lbtx ul,.lbtx ol{margin:.2em 0!important}.lbpage a,.lbtx a,.lbtb a{color:color-mix(in srgb,var(--accent) 55%,var(--text))}.lbtb .lbtir th{background:color-mix(in srgb,var(--accent) 32%,transparent);text-align:center;font-size:1.05em}#lbEd .lbpal button.lbpw{width:auto;height:auto;border-radius:999px;padding:6px 12px;background:var(--panel)}#lbPalC{width:56px;height:40px;padding:0;border:0;background:none;vertical-align:middle}.lbtw{overflow-x:auto}.lbtb{width:100%;min-width:0}.lbfr{margin:4px 0}.lbtb th,.lbtb td{border:1.5px solid var(--tb,color-mix(in srgb,currentColor 55%,transparent));padding:3px 6px;line-height:1.3;text-align:left;vertical-align:middle;min-width:0;overflow-wrap:break-word}.lbtb td a,.lbtb th a{overflow-wrap:anywhere;word-break:break-all}.lbtb td *,.lbtb th *{margin:0}.lbtb th{background:color-mix(in srgb,var(--accent) 22%,transparent)}.lbtb [contenteditable]:focus{outline:2px solid var(--accent2,#8a4dff);outline-offset:-2px}" +
     ".lbebar{position:sticky;top:0;z-index:5;display:flex;gap:6px;flex-wrap:wrap;padding:8px 0;background:var(--panel)}#lbEd button,.lbenew{padding:7px 12px;border:1px solid var(--line);border-radius:10px;background:var(--panel);color:inherit;font:inherit;font-size:13px;font-weight:600;cursor:pointer;margin:0}#lbEd button.p{background:var(--accent);border-color:var(--accent);color:var(--onaccent,#fff)}#lbEd button.lbred{color:#e53935;margin-left:auto}.lbenew{margin:0 0 8px;border-style:dashed}" +
     ".lbepl{display:block;margin:6px 0;font-size:14px;font-weight:600}.lbepl select{font:inherit;padding:6px;border-radius:8px;border:1px solid var(--line);background:var(--panel);color:inherit;max-width:100%}#lbEd{width:100%;text-align:left}.lbgrid{display:grid!important;grid-template-columns:repeat(8,26px);gap:3px;margin-top:6px}.lbgrid[hidden]{display:none!important}#lbEd .lbgrid button{min-width:0;width:26px;height:26px;padding:0;border-radius:4px;border:1.5px solid color-mix(in srgb,currentColor 45%,transparent)}#lbEd .lbgrid button.on{background:var(--accent)}.lbgrid small{grid-column:1/-1}.lbknife{cursor:crosshair;touch-action:none;user-select:none}.mbox.lbpk{width:min(620px,94vw);max-width:none;max-height:90vh;overflow:auto;text-align:left}.lbpk input[type=checkbox]{width:20px;height:20px;flex:0 0 auto;margin:0}.lbpkc button,.lbpkr button{background:none;border:0;color:inherit;font:inherit;cursor:pointer;padding:6px}.lbpks{width:100%;box-sizing:border-box;margin:6px 0}.lbpkl{height:34vh;overflow:auto;border:1px solid var(--line);border-radius:10px}.lbpkr{display:flex;gap:8px;align-items:center;padding:2px 10px}.lbpkr button{flex:1;text-align:left;overflow-wrap:anywhere}.lbpkx{display:flex;gap:4px;flex-wrap:wrap;align-items:center;margin-top:8px}.lbpkx input{flex:1 1 160px;min-width:0;margin:0}.lbpkx select{font:inherit;font-size:13px;max-width:45%}.lbpkb{position:sticky;bottom:0;padding-top:8px;background:var(--panel)}.lbebar>div{display:flex;gap:4px;flex-wrap:wrap}.lbebar>div[hidden]{display:none}.lbebar>.lbett{margin-top:4px}#lbEd button{min-width:36px}.lbet{width:100%;box-sizing:border-box;padding:10px;margin:0 0 8px;border:0;border-bottom:2px solid var(--line);background:transparent;color:inherit;font:700 20px system-ui,sans-serif}.lbpage{min-height:45vh;padding:18px!important;margin:0 0 10px;border:1px solid var(--line);border-radius:6px;background:var(--panel);font-size:16px;line-height:1.6;outline:0;cursor:text;overflow-wrap:break-word;box-shadow:0 2px 10px rgba(0,0,0,.18)}.lbpage:focus{border-color:var(--accent2,#8a4dff)}" +
     "body.lbOn #sn .nhead,body.lbOn #sn #nSearch,body.lbOn #sn .nwrap,body.lbOn #sn .handnote{display:none!important}body.lbNotes #student>h1,body.lbNotes #student>.sub,body.lbNotes #student>.tabs{display:none}" +

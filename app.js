@@ -356,6 +356,15 @@ async function buildDocx(list){
  return zip.generateAsync({type:"blob",mimeType:"application/vnd.openxmlformats-officedocument.wordprocessingml.document"});
 }
 var UA=navigator.userAgent||"",IOS=/iPhone|iPad|iPod/i.test(UA),IAB=/FBAN|FBAV|FB_IAB|Messenger|Instagram|Line\/|Snapchat|TikTok|WhatsApp|Telegram|Twitter|LinkedInApp|MicroMessenger|; wv\)/i.test(UA)||(IOS&&!/Safari\//i.test(UA));   // IAB = page is open inside another app (Messenger etc.)
+// ----- every page / folder / file / tool gets its own link in the address bar (?p=tab  ?nf=folder-or-file id  ?tool=tool id) -----
+window.__url0=location.search;   // what the link said when the page opened (read once, used to open the right place)
+window.__urlOn=!/[?&](nf|p|tool)=/.test(location.search);   // do not overwrite a shared link before it has been opened
+setTimeout(function(){window.__urlOn=true},3500);
+window.__urlSet=function(o){if(!window.__urlOn)return;try{var q=new URLSearchParams(location.search);Object.keys(o).forEach(function(k){if(o[k])q.set(k,o[k]);else q.delete(k)});var s=q.toString();history.replaceState(history.state,"",location.pathname+(s?"?"+s:"")+location.hash)}catch(e){}};
+window.__toast=function(m){var t=document.createElement("div");t.textContent=m;t.style.cssText="position:fixed;left:50%;bottom:24px;transform:translateX(-50%);z-index:100000;background:#222;color:#fff;padding:9px 16px;border-radius:12px;font:600 14px system-ui,sans-serif;max-width:90vw;text-align:center";document.body.appendChild(t);setTimeout(function(){t.remove()},2600)};
+window.__fileLink=function(id){return location.origin+location.pathname+"?nf="+encodeURIComponent(id)};   // a link that opens this folder or file inside the website
+window.__shareLink=async function(url,title){if(navigator.share){try{await navigator.share({title:title||"Notes",url:url});return}catch(e){if(e&&e.name==="AbortError")return}}
+  try{await navigator.clipboard.writeText(url);window.__toast("Link copied ✓")}catch(e){prompt("Copy this link",url)}};
 async function save(blob,name){
   if(IAB&&navigator.canShare&&window.File){try{var f=new File([blob],name,{type:blob.type||"application/octet-stream"});
     if(navigator.canShare({files:[f]})){await navigator.share({files:[f],title:name});return}}catch(e){if(e&&e.name==="AbortError")return}}   // share sheet lets them save to Files / Drive
@@ -363,12 +372,16 @@ async function save(blob,name){
 function optOf(t){var i;t=baseOpt(t);if(isUp(t))for(i=0;i<OPTIONS.length;i++)if(OPTIONS[i].upload)return OPTIONS[i];for(i=0;i<OPTIONS.length;i++)if(OPTIONS[i].title===t)return OPTIONS[i];for(i=0;i<OPTIONS.length;i++)if(String(t).indexOf(OPTIONS[i].title)===0)return OPTIONS[i];for(i=0;i<OPTIONS.length;i++)if(!OPTIONS[i].img)return OPTIONS[i];return OPTIONS[0]}   // order text -> option (unknown/old title -> the Word cover page)
 function tabOf(o,t){t=baseOpt(t);var a=o.tabs||[];for(var i=0;i<a.length;i++)if(String(t).indexOf(a[i].label)>=0)return a[i];return a[0]}   // order text -> which tab/picture
 function imgBlob(k){var b=atob(IMAGES[k].split(",")[1]),u=new Uint8Array(b.length);for(var i=0;i<b.length;i++)u[i]=b.charCodeAt(i);return new Blob([u],{type:"image/jpeg"})}
-if(IAB&&!IOS){$("iab").classList.remove("hidden");
-  $("iab").innerHTML='<b>📱 You opened this inside Messenger (or another app).</b><div class="tiny" style="margin-top:2px">Its built-in browser can block downloads and the file picker. Open it in your real browser:</div>'+guideSteps()+
-   '<div class="frow">'+(IOS?'<button type="button" class="s" id="iabGc">🌐 Chrome app (if you have it)</button>':'<button type="button" class="p" id="iabOpen">🌐 Open in Chrome</button><button type="button" class="s" id="iabOpen2">🌍 Other browser</button>')+'<button type="button" class="s" id="iabCopy">📋 Copy link</button></div>';
-  if($("iabOpen"))$("iabOpen").onclick=function(){location.href=chromeUrl()};
-  if($("iabOpen2"))$("iabOpen2").onclick=function(){location.href=browserUrl()};
-  if($("iabGc"))$("iabGc").onclick=function(){location.href=iosChromeUrl()};
+if(IAB&&!IOS&&!sessionStorage.getItem("iabX")){var ib=$("iab");ib.classList.remove("hidden");ib.style.position="relative";
+  var bs="display:block;width:100%;margin:6px 0 0;padding:10px 12px;font-size:15px;min-height:0;text-align:center;box-sizing:border-box";
+  ib.innerHTML='<button type="button" id="iabX" aria-label="Close" style="position:absolute;top:4px;right:6px;margin:0;padding:2px 9px;min-height:0;font-size:16px;line-height:1.2">✕</button>'+
+   '<div style="padding-right:30px;font-size:13px;line-height:1.35">You opened this inside Messenger (or another app). Its built-in browser may not be able to download or upload files. Press <b>Open in Chrome</b> to open this website inside Chrome.</div>'+
+   '<button type="button" class="p" id="iabOpen" style="'+bs+'">🌐 Open in Chrome</button><button type="button" class="s" id="iabOpen2" style="'+bs+'">🌍 Other browser</button><button type="button" class="s" id="iabCopy" style="'+bs+'">📋 Copy link of this website</button>'+
+   '<div id="iabHint" class="tiny" style="display:none;margin-top:6px">Still stuck? Tap <b>⋮</b> (top right) and choose <b>Open in browser</b>.</div>';
+  function iabHint(){$("iabHint").style.display="block"}
+  $("iabX").onclick=function(){try{sessionStorage.setItem("iabX","1")}catch(x){}ib.classList.add("hidden")};
+  $("iabOpen").onclick=function(){iabHint();location.href=chromeUrl()};
+  $("iabOpen2").onclick=function(){iabHint();location.href=browserUrl()};
   $("iabCopy").onclick=function(){copyLink(this)}}
 // ----- Step-by-step help for people stuck inside Messenger -----
 function browserUrl(){return "intent://"+location.host+location.pathname+location.search+"#Intent;scheme=https;action=android.intent.action.VIEW;end"}   // any browser (Android shows a chooser)
@@ -403,18 +416,8 @@ addDlHelp($("dlOk"));addDlHelp($("dlPrev"));addDlHelp($("ppOk"));
 // Android: we try to jump to Chrome automatically (once). iPhone: apps cannot force this, so a full screen tells them to tap ••• > Open in Safari.
 // A full-screen "Open in your browser" page stays until they leave or press "Continue here anyway".
 function chromeUrl(){return "intent://"+location.host+location.pathname+location.search+"#Intent;scheme=https;package=com.android.chrome;end"}
-if(IAB&&!IOS&&!sessionStorage.getItem("iabSkip")){   // iPhone: uploads and downloads work inside Messenger, so no full-screen warning there
-  var g=document.createElement("div");g.id="iabGate";g.style.cssText="position:fixed;inset:0;z-index:10001;background:var(--bg,#fff);color:inherit;display:flex;align-items:center;justify-content:center;padding:20px;overflow:auto";
-  g.innerHTML='<div class="card" style="max-width:440px"><div style="font-size:42px;text-align:center">🌐</div><b style="font-size:19px;display:block;text-align:center">Open this page in your browser</b><p class="note" style="text-align:center;margin:6px 0 0">Messenger’s built-in browser can’t save files or open the file picker.</p>'+guideSteps()+
-   '<div class="frow">'+(IOS?'<button type="button" class="s" id="gateGc">🌐 Chrome app (if you have it)</button>':'<button type="button" class="p" id="gateOpen">🌐 Open in Chrome</button><button type="button" class="s" id="gateOpen2">🌍 Other browser</button>')+'<button type="button" class="s" id="gateCopy">📋 Copy link</button></div>'+
-   '<p class="tiny" style="margin-top:14px;text-align:center"><a href="#" id="gateSkip">Continue here anyway</a></p></div>';
-  document.body.appendChild(g);
-  if($("gateOpen"))$("gateOpen").onclick=function(){location.href=chromeUrl()};
-  if($("gateOpen2"))$("gateOpen2").onclick=function(){location.href=browserUrl()};
-  if($("gateGc"))$("gateGc").onclick=function(){location.href=iosChromeUrl()};
-  $("gateCopy").onclick=function(){copyLink(this)};
-  $("gateSkip").onclick=function(e){e.preventDefault();try{sessionStorage.setItem("iabSkip","1")}catch(x){}g.remove()};
-  if(!IOS&&!sessionStorage.getItem("iabTried")){try{sessionStorage.setItem("iabTried","1")}catch(x){}setTimeout(function(){location.href=chromeUrl()},400)}}
+// (the full-screen "open in your browser" page and the automatic jump to Chrome were removed: shared links now open right here)
+
 async function dlFile(o,rec,tab){if(o.upload){   // uploaded file: fetch it from Drive through the Google script and save it
   var fid=driveIdOf(rec.option),fn=dispOpt(rec.option).replace(/^Upload:\s*/,"");
   try{if(!fid)throw new Error("no file link");
@@ -427,7 +430,7 @@ async function dlFile(o,rec,tab){if(o.upload){   // uploaded file: fetch it from
 function renderPic(){$("stage").innerHTML='<div class="tabs" style="margin:0 0 10px">'+cur.opt.tabs.map(function(t,i){return '<button class="tab'+(t===cur.tab?' on':'')+'" data-t="'+i+'">'+esc(t.label)+'</button>'}).join("")+'</div><img src="'+IMAGES[cur.tab.key]+'" alt="'+esc(cur.opt.title+" - "+cur.tab.label)+'" style="display:block;width:100%;height:auto">';
  Array.prototype.forEach.call($("stage").querySelectorAll("[data-t]"),function(bt){bt.onclick=function(){cur.tab=cur.opt.tabs[+bt.getAttribute("data-t")];renderPic()}})}
 function fileWord(o){return o&&o.img?"photo":"docs file"}
-function show(ids){["s1","su","sp","s2","s3","c1"].forEach(function(i){$(i).classList.toggle("hidden",ids.indexOf(i)<0)})}
+function show(ids){["s1","su","sp","s2","s3","c1"].forEach(function(i){$(i).classList.toggle("hidden",ids.indexOf(i)<0)});if(ids.indexOf("s1")>=0&&window.__urlSet)window.__urlSet({tool:""})}
 // ----- Preview zoom: the whole page fits on the screen, and 🔍− / 🔍+ / Fit page buttons let you change it -----
 var pvBase=1,pvMul=1;
 function pvBar(){var b=$("pvZoom");if(b)return b;b=document.createElement("div");b.id="pvZoom";b.className="hidden";
@@ -461,7 +464,7 @@ function fit(reset){
 window.addEventListener("resize",function(){fit(false)});
 
 function renderOpts(){$("opts").innerHTML="";var optN=0;OPTIONS.forEach(function(o){if(o.upload||o.hid)return;var n=optN++,b=document.createElement("button");b.className="opt";b.setAttribute("data-oid",o.id);b.innerHTML='<img class="thumb" data-t="'+esc(o.id)+'" alt="" hidden><span class="tx"><b class="n">'+(n+1)+'.</b> '+esc(o.title)+'<small>'+esc(o.desc)+'</small></span>';
- b.onclick=function(){if(o.kind==="file"){window.__frontDl&&window.__frontDl(o,b);return}cur.opt=o;if(window.__frontFields)window.__frontFields(o);if(o.kind==="cover"&&window.__frontTpl)window.__frontTpl(o).catch(function(){});cur.tab=o.tabs?o.tabs[0]:null;cur.file=null;cur.pages=1;$("note").value="";cur.late=false;
+ b.onclick=function(){if(o.kind==="file"){window.__frontDl&&window.__frontDl(o,b);return}cur.opt=o;if(window.__urlSet)window.__urlSet({tool:o.id});if(window.__frontFields)window.__frontFields(o);if(o.kind==="cover"&&window.__frontTpl)window.__frontTpl(o).catch(function(){});cur.tab=o.tabs?o.tabs[0]:null;cur.file=null;cur.pages=1;$("note").value="";cur.late=false;
   if(o.img){cur.skip=true;cur.late=true;proceed("-","-");return}   // photo (exam routine): no personal info up front; the ID is asked only when "send to print" is pressed (and not at all when logged in)
   cur.skip=false;
   /* Cover page: ALWAYS show the "About you" card first, so the person can check / change the details (e.g. downloading it for a friend). If the boxes are empty and someone is logged in, fill them with the logged-in details. */

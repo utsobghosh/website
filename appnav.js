@@ -959,6 +959,18 @@ function bearLift() {
   if (r.bottom > nt - 2 && r.top > 0) b.style.top = Math.max(4, Math.round(nt - r.height - 6)) + "px";
 }
 setTimeout(bearLift, 1800); window.addEventListener("resize", function () { setTimeout(bearLift, 400); });
+/* ----- a link opens the right tab / tool ----- */
+setTimeout(function openFromLink() {
+  var u = window.__url0 || "", p = /[?&]p=(home|notes|saved|print|tools)/.exec(u), t = /[?&]tool=([\w-]+)/.exec(u), tries = 0;
+  if (!p && !t) return;
+  if (p && !/[?&]nf=/.test(u) && !t) { if (p[1] === "saved") { var sb = bar.querySelector('button[data-g="saved"]'); if (sb) sb.click(); } else go(p[1]); window.__urlOn = true; return; }
+  if (t) (function wait() {
+    var b = d.querySelector('#opts [data-oid="' + t[1] + '"]');
+    if (!b) { if (tries++ < 40) setTimeout(wait, 250); return; }
+    go("tools"); var o = typeof OPTIONS !== "undefined" ? OPTIONS.filter(function (x) { return x.id === t[1]; })[0] : null;
+    if (!o || o.kind !== "file") setTimeout(function () { b.click(); window.__urlOn = true; }, 200); else window.__urlOn = true;
+  })();
+}, 900);
 /* ----- switching views ----- */
 function setView(v) {
   VIEW = v; d.body.setAttribute("data-v", v === "notes" ? VIEW_PREV() : v); mark(); d.body.classList.toggle("s1on", s1on());
@@ -977,7 +989,14 @@ function go(v) {
   PREV = v; if (inNotes() && $("nBack")) click($("nBack")); if (!s1on() && window.show) window.show(["s1"]);
   setView(v); window.scrollTo({ top: 0, behavior: "smooth" });
 }
+function urlTab() {   // the address bar follows the tab
+  var a = mineOpen() ? "saved" : inNotes() ? "notes" : d.body.getAttribute("data-v") || "home";
+  if (a === "notes" && window.__lib && window.__lib.syncUrl) { window.__lib.syncUrl(); return; }
+  if (window.__urlSet) window.__urlSet({ p: a === "home" ? "" : a, nf: "" });
+}
+window.__urlRefresh = function () { urlTab(); };
 function mark() {
+  setTimeout(urlTab, 0);
   var a = mineOpen() ? "saved" : inNotes() ? "notes" : d.body.getAttribute("data-v") || "home";
   [].forEach.call(bar.querySelectorAll("button[data-g]"), function (b) { b.classList.toggle("on", b.getAttribute("data-g") === a); });
 }
