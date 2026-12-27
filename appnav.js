@@ -188,7 +188,7 @@ function openAI() { leaveAll(); if (window.__askFull) window.__askFull(); }   //
      { icon: "📑", label: "Group", sub: [ { icon:"📄", label:"Item", url:"x.html" }, ... ] }   -> a folder that opens inside the menu */
 var MENU_ITEMS = [
   { icon: "🤖", label: "AI", desc: "Ask the AI", act: "ai" },
-  { icon: "🔗", label: "Share this page", desc: "Send a link to what is open now", act: "share" },
+  { icon: "share", label: "Share this page", desc: "Send a link to what is open now", act: "share" },
   { icon: "📁", label: "Other files", desc: "Calendar, routine and more", act: "files" },
   { icon: "📑", label: "PDF editors", desc: "Make, merge and arrange PDFs", sub: [
       { icon: "🖼️", label: "Photos → PDF", tool: "ppOpen" },
@@ -216,6 +216,7 @@ function drawerBtn(it, host) {
   var b = d.createElement("button"); b.type = "button"; b.className = "si";
   b.innerHTML = '<span class="ic"></span><span class="tx"></span>' + (it.sub ? '<span class="car">›</span>' : '');
   b.querySelector(".ic").textContent = it.icon || "•";
+  if (it.icon === "share") b.querySelector(".ic").innerHTML = '<svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" aria-hidden="true" style="vertical-align:-4px;flex:none"><circle cx="18" cy="5" r="3"/><circle cx="6" cy="12" r="3"/><circle cx="18" cy="19" r="3"/><path d="M8.6 10.6l6.8-4.2M8.6 13.4l6.8 4.2"/></svg>';
   var tx = b.querySelector(".tx"); tx.appendChild(d.createTextNode(it.label)); if (it.desc) { var sm = d.createElement("small"); sm.textContent = it.desc; tx.appendChild(sm); }
   host.appendChild(b);
   if (it.sub) { var box = d.createElement("div"); box.className = "sub"; host.appendChild(box); it.sub.forEach(function (x) { drawerBtn(x, box); }); b.onclick = function () { b.classList.toggle("open"); box.classList.toggle("open"); }; }
