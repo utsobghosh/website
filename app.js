@@ -363,7 +363,9 @@ setTimeout(function(){window.__urlOn=true},3500);
 window.__urlSet=function(o){if(!window.__urlOn)return;try{var q=new URLSearchParams(location.search);Object.keys(o).forEach(function(k){if(o[k])q.set(k,o[k]);else q.delete(k)});var s=q.toString();history.replaceState(history.state,"",location.pathname+(s?"?"+s:"")+location.hash)}catch(e){}};
 // ----- pinch in = zoom out toward the desktop layout (more fits on the screen); a small ruler at the top shows the level -----
 (function(){
-  var mv=document.querySelector('meta[name="viewport"]'),ORIG=mv?mv.getAttribute("content"):"",z=1,base=0,ui=null,hideT=0,g=null;
+  var mv=document.querySelector('meta[name="viewport"]'),ORIG=mv?mv.getAttribute("content"):"",z=1,base=0,ui=null,hideT=0,g=null,DESK=false;
+  function deskMode(){return z===1&&window.innerWidth>760&&window.matchMedia&&matchMedia("(pointer: coarse)").matches}   // "Request desktop site" (or a tablet): the browser's own pinch is better
+  DESK=deskMode();
   function vvs(){return window.visualViewport?window.visualViewport.scale:1}
   function dist(e){var a=e.touches[0],b=e.touches[1];return Math.hypot(a.clientX-b.clientX,a.clientY-b.clientY)}
   function clamp(v){return Math.max(.25,Math.min(1,v))}
@@ -374,25 +376,26 @@ window.__urlSet=function(o){if(!window.__urlOn)return;try{var q=new URLSearchPar
     var r=ui.querySelector("input"),b=ui.querySelector("b");
     r.oninput=function(){b.textContent=r.value+"%";clearTimeout(hideT)};
     r.onchange=function(){apply(r.value/100)};
-    b.onclick=function(){apply(1)};
+    b.onclick=function(){if(z<1&&r.style.display==="none")show(z);else apply(1)};
     return ui}
-  function show(v){var u=ensure(),r=u.querySelector("input"),b=u.querySelector("b");r.value=Math.round(v*100);b.textContent=Math.round(v*100)+"%";
-    u.style.display="flex";u.style.transform="translateX(-50%) scale("+(1/Math.min(z,1)).toFixed(3)+")";clearTimeout(hideT);hideT=setTimeout(function(){u.style.display="none"},2200)}
+  function show(v,long){var u=ensure(),r=u.querySelector("input"),b=u.querySelector("b");r.value=Math.round(v*100);b.textContent=Math.round(v*100)+"%";
+    u.style.display="flex";u.style.opacity="1";[].forEach.call(u.querySelectorAll("span,input"),function(x){x.style.display=""});u.style.transform="translateX(-50%) scale("+(1/Math.min(z,1)).toFixed(3)+")";clearTimeout(hideT);hideT=setTimeout(compact,long?7000:2200)}
+  function compact(){var u=ensure();if(z<1){[].forEach.call(u.querySelectorAll("span,input"),function(x){x.style.display="none"});u.style.opacity=".75";u.style.display="flex";u.style.transform="translateX(-50%) scale("+(1/z).toFixed(3)+")";u.querySelector("b").textContent=Math.round(z*100)+"%"}else u.style.display="none"}
   function apply(v){v=clamp(Math.round(v*20)/20);if(v===z){show(z);return}
     if(z===1)base=window.innerWidth;z=v;
-    if(mv){if(z===1)mv.setAttribute("content",ORIG);else mv.setAttribute("content","width="+Math.round(base/z)+", initial-scale="+z+", minimum-scale=.25, maximum-scale=5")}
+    if(mv){if(z===1)mv.setAttribute("content",ORIG);else mv.setAttribute("content","width="+Math.round(base/z)+", initial-scale="+z+", minimum-scale="+z+", maximum-scale=5")}
     try{sessionStorage.setItem("pzoom",z)}catch(e){}
     setTimeout(function(){show(z)},120)}
-  document.addEventListener("touchstart",function(e){g=e.touches.length===2?{d:dist(e),z0:z,r:1,nat:vvs()}:null},{passive:true});
+  document.addEventListener("touchstart",function(e){if(z===1)DESK=deskMode();g=!DESK&&e.touches.length===2?{d:dist(e),z0:z,r:1,nat:vvs()}:null},{passive:true});
   document.addEventListener("touchmove",function(e){
     if(!g||e.touches.length!==2||g.nat>g.z0+.03)return;   // already zoomed in the normal way: leave it to the browser
     var r=dist(e)/g.d; g.r=r;
-    if(g.z0===1&&r>1)return;   // spreading at 100%: normal zoom in
+    if(r>=1)return;   // spreading = the browser's normal zoom in (works in the zoomed-out view too)
     e.preventDefault();show(clamp(g.z0*r))},{passive:false});
-  document.addEventListener("touchend",function(e){if(g&&e.touches.length<2){var t=clamp(g.z0*g.r),on=g.nat<=g.z0+.03&&Math.abs(g.r-1)>.05&&!(g.z0===1&&g.r>1);g=null;if(on)apply(t)}},{passive:true});
+  document.addEventListener("touchend",function(e){if(g&&e.touches.length<2){var t=clamp(g.z0*g.r),on=g.nat<=g.z0+.03&&g.r<0.95;g=null;if(on)apply(t)}},{passive:true});
   window.addEventListener("orientationchange",function(){if(z<1){z=1;if(mv)mv.setAttribute("content",ORIG)}});
   try{var s0=parseFloat(sessionStorage.getItem("pzoom"));if(s0&&s0<1)window.addEventListener("load",function(){apply(s0)})}catch(e){}
-  window.__pageZoom=apply;
+  window.__pageZoom=apply;window.__pageZoomUI=function(){show(z,true)};
 })();
 window.__toast=function(m){var t=document.createElement("div");t.textContent=m;t.style.cssText="position:fixed;left:50%;bottom:24px;transform:translateX(-50%);z-index:100000;background:#222;color:#fff;padding:9px 16px;border-radius:12px;font:600 14px system-ui,sans-serif;max-width:90vw;text-align:center";document.body.appendChild(t);setTimeout(function(){t.remove()},2600)};
 window.__fileLink=function(id){return location.origin+location.pathname+"?nf="+encodeURIComponent(id)};   // a link that opens this folder or file inside the website
