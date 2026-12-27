@@ -188,7 +188,6 @@ function openAI() { leaveAll(); if (window.__askFull) window.__askFull(); }   //
      { icon: "📑", label: "Group", sub: [ { icon:"📄", label:"Item", url:"x.html" }, ... ] }   -> a folder that opens inside the menu */
 var MENU_ITEMS = [
   { icon: "🤖", label: "AI", desc: "Ask the AI", act: "ai" },
-  { icon: "🔎", label: "Page zoom", desc: "Zoom out to fit more on the screen (slider)", act: "zoom" },
   { icon: "📁", label: "Other files", desc: "Calendar, routine and more", act: "files" },
   { icon: "📑", label: "PDF editors", desc: "Make, merge and arrange PDFs", sub: [
       { icon: "🖼️", label: "Photos → PDF", tool: "ppOpen" },
@@ -208,7 +207,7 @@ var mb = d.createElement("button"); mb.type = "button"; mb.id = "nMenuBtn"; mb.s
 function closeDrawer(now) { var w = d.querySelector(".sdw"), k = d.querySelector(".sdb"); if (!w) return false; if (now) { w.remove(); if (k) k.remove(); return true; } w.classList.remove("on"); if (k) k.classList.remove("on"); setTimeout(function () { w.remove(); if (k) k.remove(); }, 230); return true; }
 function runItem(it) {
   closeDrawer(true);
-  if (it.act === "zoom") { if (window.__pageZoomUI) window.__pageZoomUI(); } else if (it.act === "ai") openAI(); else if (it.act === "files") { if (window.__aiCtx) window.__aiCtx.browse(); } else if (it.url) openUrl(it);
+  if (it.act === "ai") openAI(); else if (it.act === "files") { if (window.__aiCtx) window.__aiCtx.browse(); } else if (it.url) openUrl(it);
   else if (it.tool) { go("tools"); setTimeout(function () { click($(it.tool)); }, 30); }
   else if (it.go) click(bar.querySelector('button[data-g="' + it.go + '"]'));
 }
@@ -226,7 +225,16 @@ function openDrawer() {
   var k = d.createElement("div"), w = d.createElement("div"); k.className = "sdb"; w.className = "sdw"; w.setAttribute("role", "dialog"); w.setAttribute("aria-label", "Menu");
   w.innerHTML = '<div class="sdh"><b>☰ Menu</b><button type="button" aria-label="Close">✕</button></div>';
   MENU_ITEMS.forEach(function (it) { drawerBtn(it, w); });
-  w.querySelector(".sdh button").onclick = function () { closeDrawer(); }; k.onclick = function () { closeDrawer(); };
+  w.querySelector(".sdh button").onclick = function () { closeDrawer(); };
+  // ✕ sits exactly where ☰ was tapped, so the same spot opens and closes the menu
+  var r = mb.getBoundingClientRect(), x = w.querySelector(".sdh button"), h = w.querySelector(".sdh");
+  if (r.width) {
+    w.querySelector(".sdh b").textContent = "Menu";
+    x.style.cssText = "position:absolute;left:" + r.left + "px;top:" + r.top + "px;width:" + r.width + "px;height:" + r.height + "px;margin:0;transform:none";
+    w.style.paddingTop = r.top + "px"; h.style.height = r.height + "px";
+    if (r.left < 60) h.style.paddingLeft = (r.left + r.width) + "px";   // title moves right of the ✕
+  }
+ k.onclick = function () { closeDrawer(); };
   d.body.appendChild(k); d.body.appendChild(w); void w.offsetWidth; k.classList.add("on"); w.classList.add("on");
 }
 mb.onclick = openDrawer;

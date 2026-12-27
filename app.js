@@ -361,41 +361,94 @@ window.__url0=location.search;   // what the link said when the page opened (rea
 window.__urlOn=!/[?&](nf|p|tool)=/.test(location.search);   // do not overwrite a shared link before it has been opened
 setTimeout(function(){window.__urlOn=true},3500);
 window.__urlSet=function(o){if(!window.__urlOn)return;try{var q=new URLSearchParams(location.search);Object.keys(o).forEach(function(k){if(o[k])q.set(k,o[k]);else q.delete(k)});var s=q.toString();history.replaceState(history.state,"",location.pathname+(s?"?"+s:"")+location.hash)}catch(e){}};
-// ----- pinch in = zoom out toward the desktop layout (more fits on the screen); a small ruler at the top shows the level -----
+// ----- phone / desktop view switch (100% <-> about 50%). No custom pinch code: pinching is left to the browser -----
 (function(){
-  var mv=document.querySelector('meta[name="viewport"]'),ORIG=mv?mv.getAttribute("content"):"",z=1,base=0,ui=null,hideT=0,g=null,DESK=false;
-  function deskMode(){return z===1&&window.innerWidth>760&&window.matchMedia&&matchMedia("(pointer: coarse)").matches}   // "Request desktop site" (or a tablet): the browser's own pinch is better
-  DESK=deskMode();
-  function vvs(){return window.visualViewport?window.visualViewport.scale:1}
-  function dist(e){var a=e.touches[0],b=e.touches[1];return Math.hypot(a.clientX-b.clientX,a.clientY-b.clientY)}
-  function clamp(v){return Math.max(.25,Math.min(1,v))}
-  function ensure(){if(ui)return ui;ui=document.createElement("div");ui.id="zmR";
-    ui.style.cssText="position:fixed;top:2px;left:50%;transform-origin:top center;z-index:2147483000;background:rgba(20,20,30,.82);color:#fff;border-radius:999px;padding:3px 12px;display:none;align-items:center;gap:8px;font:700 12px system-ui,sans-serif;white-space:nowrap";
-    ui.innerHTML='<span>25</span><input type="range" min="25" max="100" step="5" value="100" aria-label="Page zoom" style="width:150px;height:14px;margin:0"><b style="min-width:42px;text-align:right;cursor:pointer" title="Back to 100%">100%</b>';
-    document.body.appendChild(ui);
-    var r=ui.querySelector("input"),b=ui.querySelector("b");
-    r.oninput=function(){b.textContent=r.value+"%";clearTimeout(hideT)};
-    r.onchange=function(){apply(r.value/100)};
-    b.onclick=function(){if(z<1&&r.style.display==="none")show(z);else apply(1)};
-    return ui}
-  function show(v,long){var u=ensure(),r=u.querySelector("input"),b=u.querySelector("b");r.value=Math.round(v*100);b.textContent=Math.round(v*100)+"%";
-    u.style.display="flex";u.style.opacity="1";[].forEach.call(u.querySelectorAll("span,input"),function(x){x.style.display=""});u.style.transform="translateX(-50%) scale("+(1/Math.min(z,1)).toFixed(3)+")";clearTimeout(hideT);hideT=setTimeout(compact,long?7000:2200)}
-  function compact(){var u=ensure();if(z<1){[].forEach.call(u.querySelectorAll("span,input"),function(x){x.style.display="none"});u.style.opacity=".75";u.style.display="flex";u.style.transform="translateX(-50%) scale("+(1/z).toFixed(3)+")";u.querySelector("b").textContent=Math.round(z*100)+"%"}else u.style.display="none"}
-  function apply(v){v=clamp(Math.round(v*20)/20);if(v===z){show(z);return}
-    if(z===1)base=window.innerWidth;z=v;
-    if(mv){if(z===1)mv.setAttribute("content",ORIG);else mv.setAttribute("content","width="+Math.round(base/z)+", initial-scale="+z+", minimum-scale="+z+", maximum-scale=5")}
-    try{sessionStorage.setItem("pzoom",z)}catch(e){}
-    setTimeout(function(){show(z)},120)}
-  document.addEventListener("touchstart",function(e){if(z===1)DESK=deskMode();g=!DESK&&e.touches.length===2?{d:dist(e),z0:z,r:1,nat:vvs()}:null},{passive:true});
-  document.addEventListener("touchmove",function(e){
-    if(!g||e.touches.length!==2||g.nat>g.z0+.03)return;   // already zoomed in the normal way: leave it to the browser
-    var r=dist(e)/g.d; g.r=r;
-    if(r>=1)return;   // spreading = the browser's normal zoom in (works in the zoomed-out view too)
-    e.preventDefault();show(clamp(g.z0*r))},{passive:false});
-  document.addEventListener("touchend",function(e){if(g&&e.touches.length<2){var t=clamp(g.z0*g.r),on=g.nat<=g.z0+.03&&g.r<0.95;g=null;if(on)apply(t)}},{passive:true});
-  window.addEventListener("orientationchange",function(){if(z<1){z=1;if(mv)mv.setAttribute("content",ORIG)}});
-  try{var s0=parseFloat(sessionStorage.getItem("pzoom"));if(s0&&s0<1)window.addEventListener("load",function(){apply(s0)})}catch(e){}
-  window.__pageZoom=apply;window.__pageZoomUI=function(){show(z,true)};
+  var mv=document.querySelector('meta[name="viewport"]');if(!mv)return;
+  var ORIG=mv.getAttribute("content"),desk=false,base=0,t=0;
+  function saved(){try{return localStorage.getItem("viewMode")==="desk"}catch(e){return false}}
+  var st=document.createElement("style");
+  st.textContent="#vmT{position:fixed;top:calc(env(safe-area-inset-top,0px) + var(--vmTop,4px));left:94px;z-index:8995;display:flex;width:70px;height:36px;box-sizing:border-box;margin:0;padding:2px;border-radius:999px;border:1px solid var(--line,rgba(0,0,0,.15));background:var(--panel,#fff);color:var(--text,#222);box-shadow:0 3px 10px rgba(0,0,0,.25);cursor:pointer;transform-origin:top left;touch-action:manipulation;-webkit-tap-highlight-color:transparent}"+
+   "#vmT i{position:absolute;top:2px;left:2px;width:32px;height:28px;border-radius:999px;background:var(--accent,#ff9ec4);transition:transform .2s}"+
+   "#vmT svg{position:relative;width:32px;height:28px;padding:5px 7px;box-sizing:border-box;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round;opacity:.55}"+
+   "#vmT[aria-checked=false] svg:nth-of-type(1),#vmT[aria-checked=true] svg:nth-of-type(2){opacity:1;stroke:#2a1a2e}"+
+   "#vmT[aria-checked=true] i{transform:translateX(32px)}"+
+   "@media (prefers-reduced-motion:reduce){#vmT i{transition:none}}"+
+   "body:has(.nv:not(.hidden)) #vmT,body:has(#admin:not(.hidden)) #vmT{display:none}";
+  document.head.appendChild(st);
+  var b=document.createElement("button");b.type="button";b.id="vmT";b.setAttribute("role","switch");b.setAttribute("aria-label","Desktop view");b.setAttribute("aria-checked","false");
+  b.innerHTML='<i></i><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="6" y="2" width="12" height="20" rx="3"/><path d="M11 18h2"/></svg><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="2" y="3" width="20" height="14" rx="2"/><path d="M8 21h8M12 17v4"/></svg>';
+  document.body.appendChild(b);
+  // keep the switch the same finger size (and easy to find) in both views
+  function place(){b.setAttribute("aria-checked",String(desk));
+    var k=desk&&base?document.documentElement.clientWidth/base:1,big=k>1.3;   // measured: PC browsers and phone-frame extensions ignore the width, so nothing is resized there
+    b.style.left=big?"50%":"";b.style.transformOrigin=big?"top center":"";
+    b.style.transform=big?"translateX(-50%) scale("+k.toFixed(3)+")":"";
+    document.body.style.paddingTop=big?Math.round(38*k)+"px":"";   // desktop view: room for the enlarged switch above the title
+    b.style.setProperty("--vmTop",big?Math.round(4*k)+"px":"4px")}
+  function phone(){desk=false;
+    // iPhone Safari keeps the old scale unless it is locked for a moment
+    mv.setAttribute("content",ORIG+", minimum-scale=1, maximum-scale=1");
+    clearTimeout(t);t=setTimeout(function(){mv.setAttribute("content",ORIG)},350);place()}
+  function desktop(){clearTimeout(t);
+    if(!desk){mv.setAttribute("content",ORIG)}
+    var w=document.documentElement.clientWidth,W=Math.max(800,w*2),s=(w/W).toFixed(3);   // at least 800 wide, so the desktop layout really starts
+    desk=true;base=w;
+    mv.setAttribute("content","width="+W+", initial-scale="+s+", minimum-scale="+s+", maximum-scale=5, viewport-fit=cover");place();setTimeout(place,400)}
+  // already wide (tablet, or the browser's own "Desktop site" on Android): no switch needed
+  function check(){var wide=!desk&&document.documentElement.clientWidth>760;b.hidden=wide;b.style.display=wide?"none":"";return wide}
+  window.addEventListener("resize",place);
+  b.onclick=function(){var on=!desk;try{localStorage.setItem("viewMode",on?"desk":"phone")}catch(e){}if(on)desktop();else phone()};
+  window.addEventListener("orientationchange",function(){phone();setTimeout(function(){if(!check()&&saved())desktop()},600)});
+  if(!check()&&saved())desktop();
+})();
+// ----- one top row: ☰ 🎨 [phone|desktop] on the left, profile chip + moon on the right (restyles only; each button still works as before). #kProf = the profile chip from ask-bear.js -----
+(function(){
+  var T="calc(env(safe-area-inset-top,0px) + 4px)",st=document.createElement("style");
+  st.textContent="html body #nMenuBtn{left:10px!important;top:"+T+"!important;width:36px;height:36px;font-size:18px}"+
+   "html body #kThemeBtn{left:52px!important;top:"+T+"!important;margin:0}"+
+   "html body #sky .moonbadge{top:"+T+";right:10px;width:36px;height:36px}html body #sky .moonbadge svg{left:7px;top:6px;width:22px;height:22px}"+
+   "html body #kProf{top:"+T+"!important;right:52px!important;height:36px;padding:1px 10px 1px 2px;max-width:calc(100vw - 224px)!important;overflow:hidden}"+
+   "html body #kProfAv,html body #kProfAv>*{width:28px!important;height:28px!important;flex:none}"+
+   "@media(max-width:760px){html body #vmT{position:absolute}html body .wrap{margin-top:0;padding-top:44px!important}}";   // the old second row (☰) is gone, so the title moves up
+  document.head.appendChild(st);
+})();
+// ----- when the sticky "← Back" button reaches the top row, Back stays on the left and ☰ moves beside it (two separate buttons) -----
+(function(){
+  var st=document.createElement("style"),q=0;
+  st.textContent="html body #gBack{top:calc(env(safe-area-inset-top,0px) + 4px);min-height:36px}";
+  document.head.appendChild(st);
+  function fit(){q=0;var g=document.getElementById("gBack"),m=document.getElementById("nMenuBtn");if(!g||!m)return;
+    var r=g.getBoundingClientRect();
+    if(r.width>0&&r.top<44&&r.bottom>0&&r.left<120){m.style.setProperty("left",(r.right+6)+"px","important");m.style.setProperty("top",(r.top+(r.height-36)/2)+"px","important")}
+    else{m.style.removeProperty("left");m.style.removeProperty("top")}}
+  function later(){if(!q)q=requestAnimationFrame(fit)}
+  document.addEventListener("scroll",later,{passive:true,capture:true});window.addEventListener("resize",later);
+  document.addEventListener("click",function(){setTimeout(later,80)},true);setInterval(later,500);
+})();
+// ----- phone held sideways: slim side tabs (never at the bottom) + full screen; rotating back leaves full screen -----
+(function(){
+  var L="env(safe-area-inset-left,0px)",st=document.createElement("style"),land=false,mine=false,h=document.documentElement;
+  function at(px){return"calc("+L+" + "+px+"px)"}
+  st.textContent="html.land body{padding-left:"+at(60)+"!important;padding-bottom:0!important}"+
+   "html.land #nBar{flex-direction:column;justify-content:center;left:0;right:auto;top:0;bottom:0;transform:none;box-sizing:border-box;width:"+at(56)+";padding:4px 4px 4px "+at(4)+";gap:2px;border:0;border-right:1px solid var(--line,rgba(0,0,0,.12));border-radius:0;box-shadow:none}"+
+   "html.land #nBar button{flex:0 1 46px;justify-content:center;padding:2px 0;font-size:10px;min-height:0}html.land #nBar button span{font-size:18px}"+
+   "html.land body #nMenuBtn{left:"+at(66)+"!important}html.land body #kThemeBtn{left:"+at(108)+"!important}html.land #vmT{left:"+at(150)+"}"+
+   "html.land body .wrap{margin-top:0;padding-top:44px!important}";
+  document.head.appendChild(st);
+  function phoneSideways(){
+    var touch=window.matchMedia&&matchMedia("(pointer: coarse)").matches,w=window.innerWidth,ht=window.innerHeight;
+    return w>ht&&(ht<=520||(touch&&Math.min(screen.width,screen.height)<=520))}
+  function update(){
+    var a=document.activeElement;if(a&&/^(INPUT|TEXTAREA)$/.test(a.tagName))return;   // the keyboard makes a tall screen look wide: ignore that
+    land=phoneSideways();h.classList.toggle("land",land);
+    if(!land&&mine){mine=false;if(document.fullscreenElement)document.exitFullscreen().catch(function(){})}}
+  // browsers only allow full screen from a tap, so the first tap while sideways switches it on (iPhone Safari does not allow it at all)
+  var tried=false;
+  document.addEventListener("click",function(){
+    if(!land||tried||document.fullscreenElement||!h.requestFullscreen)return;
+    tried=true;h.requestFullscreen({navigationUI:"hide"}).then(function(){mine=true}).catch(function(){})},true);
+  function later(){setTimeout(function(){update();if(!land)tried=false},150)}
+  window.addEventListener("resize",later);window.addEventListener("orientationchange",later);update();
 })();
 window.__toast=function(m){var t=document.createElement("div");t.textContent=m;t.style.cssText="position:fixed;left:50%;bottom:24px;transform:translateX(-50%);z-index:100000;background:#222;color:#fff;padding:9px 16px;border-radius:12px;font:600 14px system-ui,sans-serif;max-width:90vw;text-align:center";document.body.appendChild(t);setTimeout(function(){t.remove()},2600)};
 window.__fileLink=function(id){return location.origin+location.pathname+"?nf="+encodeURIComponent(id)};   // a link that opens this folder or file inside the website
