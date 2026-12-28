@@ -467,18 +467,24 @@ async function save(blob,name){
 function optOf(t){var i;t=baseOpt(t);if(isUp(t))for(i=0;i<OPTIONS.length;i++)if(OPTIONS[i].upload)return OPTIONS[i];for(i=0;i<OPTIONS.length;i++)if(OPTIONS[i].title===t)return OPTIONS[i];for(i=0;i<OPTIONS.length;i++)if(String(t).indexOf(OPTIONS[i].title)===0)return OPTIONS[i];for(i=0;i<OPTIONS.length;i++)if(!OPTIONS[i].img)return OPTIONS[i];return OPTIONS[0]}   // order text -> option (unknown/old title -> the Word cover page)
 function tabOf(o,t){t=baseOpt(t);var a=o.tabs||[];for(var i=0;i<a.length;i++)if(String(t).indexOf(a[i].label)>=0)return a[i];return a[0]}   // order text -> which tab/picture
 function imgBlob(k){var b=atob(IMAGES[k].split(",")[1]),u=new Uint8Array(b.length);for(var i=0;i<b.length;i++)u[i]=b.charCodeAt(i);return new Blob([u],{type:"image/jpeg"})}
-// Android, inside Messenger etc.: ask to move to the real browser (uploads/downloads often fail there). File and folder links (?nf=) just open.
-if(IAB&&!IOS&&!/[?&]nf=/.test(window.__url0||"")&&!sessionStorage.getItem("iabX")){
-  var go=document.createElement("div");go.id="iabFull";go.setAttribute("role","dialog");go.setAttribute("aria-label","Open in your browser");
-  go.style.cssText="position:fixed;inset:0;z-index:999999;display:flex;align-items:center;justify-content:center;padding:20px;background:rgba(20,10,30,.88)";
-  var gb="display:block;width:100%;margin:10px 0 0;padding:13px;font-size:16px;border-radius:14px;box-sizing:border-box";
-  go.innerHTML='<div style="max-width:340px;background:var(--panel,#fff);color:var(--text,#222);border-radius:20px;padding:20px;text-align:center;font-size:14px;line-height:1.45"><b style="font-size:18px">Open in your browser</b><p style="margin:8px 0 0">Downloading and uploading can fail inside Messenger.</p>'+
-    '<button type="button" class="p" id="iabGo" style="'+gb+'">🌐 Open in Chrome</button><button type="button" class="s" id="iabStay" style="'+gb+'">Continue here</button><p style="margin:10px 0 0;font-size:12px;opacity:.75">Nothing happened? Tap <b>⋮</b> at the top right, then <b>Open in browser</b>.</p></div>';
-  document.body.appendChild(go);
-  $("iabGo").onclick=function(){location.href=chromeUrl()};
-  $("iabStay").onclick=function(){try{sessionStorage.setItem("iabX","1")}catch(x){}go.remove()};
-  // first visit from Messenger / Facebook: try to switch by itself, once
-  if(/FBAN|FBAV|FB_IAB|Messenger/i.test(UA)&&!sessionStorage.getItem("iabAuto")){try{sessionStorage.setItem("iabAuto","1")}catch(x){}setTimeout(function(){location.href=chromeUrl()},700)}}
+if(IAB&&!IOS&&!sessionStorage.getItem("iabX")){var ib=$("iab");ib.classList.remove("hidden");ib.style.position="relative";
+  var bs="display:block;width:100%;margin:6px 0 0;padding:10px 12px;font-size:15px;min-height:0;text-align:center;box-sizing:border-box";
+  ib.innerHTML='<button type="button" id="iabX" aria-label="Close" style="position:absolute;top:4px;right:6px;margin:0;padding:2px 9px;min-height:0;font-size:16px;line-height:1.2">✕</button>'+
+   '<div style="padding-right:30px;font-size:13px;line-height:1.35">You opened this inside Messenger (or another app). Its built-in browser may not be able to download or upload files. Press <b>Open in Chrome</b> to open this website inside Chrome.</div>'+
+   '<button type="button" class="p" id="iabOpen" style="'+bs+'">🌐 Open in Chrome</button><button type="button" class="s" id="iabOpen2" style="'+bs+'">🌍 Other browser</button><button type="button" class="s" id="iabCopy" style="'+bs+'">📋 Copy link of this website</button>'+
+   '<div id="iabHint" class="tiny" style="display:none;margin-top:6px">Still stuck? Tap <b>⋮</b> (top right) and choose <b>Open in browser</b>.</div>';
+  function iabHint(){$("iabHint").style.display="block"}
+  $("iabX").onclick=function(){try{sessionStorage.setItem("iabX","1")}catch(x){}ib.classList.add("hidden")};
+  $("iabOpen").onclick=function(){iabHint();location.href=chromeUrl()};
+  $("iabOpen2").onclick=function(){iabHint();location.href=browserUrl()};
+  $("iabCopy").onclick=function(){copyLink(this)}
+  // recoloured so it stands out
+  var ist=document.createElement("style");ist.textContent="#iab{padding:14px!important;background:linear-gradient(135deg,#ff3d81,#ff8a00)!important;color:#fff!important;border:3px solid #fff!important;border-radius:16px;box-shadow:0 6px 20px rgba(255,61,129,.55)}#iab b,#iab .tiny,#iab #iabX{color:#fff!important}#iab #iabX{background:transparent!important;border:0!important;box-shadow:none!important}"+
+    "#iab #iabOpen{background:#fff!important;color:#c2185b!important;font-weight:800;font-size:18px!important;border:0!important;animation:iabp 1.3s ease-in-out infinite}#iab #iabOpen2,#iab #iabCopy{background:rgba(0,0,0,.22)!important;color:#fff!important;border:1px solid rgba(255,255,255,.7)!important}@keyframes iabp{50%{transform:scale(1.04)}}@media (prefers-reduced-motion:reduce){#iab #iabOpen{animation:none}}";
+  document.head.appendChild(ist)}
+// opening the website itself (not a file or folder link) inside Messenger: try the browser once, so Messenger asks "leave app?"
+if(IAB&&!IOS&&/FBAN|FBAV|FB_IAB|Messenger/i.test(UA)&&!/[?&]nf=/.test(window.__url0||"")&&!sessionStorage.getItem("iabAuto")){
+  try{sessionStorage.setItem("iabAuto","1")}catch(x){}setTimeout(function(){location.href=chromeUrl()},700)}
 // ----- Step-by-step help for people stuck inside Messenger -----
 function browserUrl(){return "intent://"+location.host+location.pathname+location.search+"#Intent;scheme=https;action=android.intent.action.VIEW;end"}   // any browser (Android shows a chooser)
 function iosChromeUrl(){return "googlechromes://"+location.host+location.pathname+location.search}                                              // iPhone: only works if the Chrome app is installed
@@ -526,8 +532,10 @@ async function dlFile(o,rec,tab){if(o.upload){   // uploaded file: fetch it from
 function renderPic(){$("stage").innerHTML='<div class="tabs" style="margin:0 0 10px">'+cur.opt.tabs.map(function(t,i){return '<button class="tab'+(t===cur.tab?' on':'')+'" data-t="'+i+'">'+esc(t.label)+'</button>'}).join("")+'</div><img src="'+IMAGES[cur.tab.key]+'" alt="'+esc(cur.opt.title+" - "+cur.tab.label)+'" style="display:block;width:100%;height:auto">';
  Array.prototype.forEach.call($("stage").querySelectorAll("[data-t]"),function(bt){bt.onclick=function(){cur.tab=cur.opt.tabs[+bt.getAttribute("data-t")];renderPic()}})}
 function fileWord(o){return o&&o.img?"photo":"docs file"}
-function toolShare(ids){var b=$("toolSh"),f=$(ids[0]);if(!b){b=document.createElement("button");b.type="button";b.id="toolSh";b.className="s";b.innerHTML='<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" aria-hidden="true" style="vertical-align:-4px"><circle cx="18" cy="5" r="3"/><circle cx="6" cy="12" r="3"/><circle cx="18" cy="19" r="3"/><path d="M8.6 10.6l6.8-4.2M8.6 13.4l6.8 4.2"/></svg> Share this page';b.style.cssText="display:block;margin:0 0 10px auto;padding:8px 14px;font-size:14px;min-height:0;width:auto";b.onclick=function(){window.__shareLink(location.href)}}if(ids.indexOf("s1")>=0||!f||!/[?&]tool=/.test(location.search)){b.remove();return}f.parentNode.insertBefore(b,f)}
-function show(ids){["s1","su","sp","s2","s3","c1"].forEach(function(i){$(i).classList.toggle("hidden",ids.indexOf(i)<0)});toolShare(ids);if(ids.indexOf("s1")>=0&&window.__urlSet)window.__urlSet({tool:""})}
+function toolShare(){var on=/[?&]tool=/.test(location.search);["suBack","ppBack","peBack","back1","back2"].forEach(function(id){var back=$(id);if(!back)return;var b=$(id+"Sh");
+  if(!b){b=document.createElement("button");b.type="button";b.id=id+"Sh";b.className="s";b.innerHTML='<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" aria-hidden="true" style="vertical-align:-4px"><circle cx="18" cy="5" r="3"/><circle cx="6" cy="12" r="3"/><circle cx="18" cy="19" r="3"/><path d="M8.6 10.6l6.8-4.2M8.6 13.4l6.8 4.2"/></svg> Share';b.setAttribute("aria-label","Share this page");b.onclick=function(){window.__shareLink(location.href)};back.parentNode.insertBefore(b,back.nextSibling);back.parentNode.insertBefore(document.createTextNode(" "),b)}
+  b.style.display=on?"":"none"})}
+function show(ids){["s1","su","sp","s2","s3","c1"].forEach(function(i){$(i).classList.toggle("hidden",ids.indexOf(i)<0)});toolShare();if(ids.indexOf("s1")>=0&&window.__urlSet)window.__urlSet({tool:""})}
 // ----- Preview zoom: the whole page fits on the screen, and 🔍− / 🔍+ / Fit page buttons let you change it -----
 var pvBase=1,pvMul=1;
 function pvBar(){var b=$("pvZoom");if(b)return b;b=document.createElement("div");b.id="pvZoom";b.className="hidden";

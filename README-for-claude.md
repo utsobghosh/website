@@ -47,5 +47,5 @@ This is a short index of the site. Use your own judgment to keep it accurate: wh
 
 ## Current behaviour (newest)
 - Pinch-to-zoom-out and the % ruler were REMOVED; the phone/desktop switch (app.js) replaced them.
-- Android inside Messenger: full-screen "Open in your browser" prompt with "Continue here"; skipped for ?nf= links. Full screen is hidden in in-app browsers.
+- Android inside Messenger: small bright box (#iab) with "Open in Chrome", page stays visible; also tries Chrome once by itself (Messenger shows its own "leave app?" prompt), not for ?nf= links. Full screen is hidden in in-app browsers.
 - Share buttons use a three-dot share icon. Viewer shows Save + Share buttons when they fit, otherwise ⋮. Tool screens have "Share this page".
