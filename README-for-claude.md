@@ -37,3 +37,15 @@ Drive notes tree: "Class Records", "ct-mid-final" (semester folders), semester f
 
 ## For any AI reading this
 This is a short index of the site. Use your own judgment to keep it accurate: when you learn something real about a file or feature, update the index, adding, fixing, or removing rows as needed, and keep it short. Only give back the updated README when you actually changed it. No secrets.
+
+## Other features (from an earlier AI's notes; check the code before relying on details)
+- appnav.js: button design sheet (Design tab: presets, tile pickers, theme colours + darker/brighter slider); picture borders on an SVG overlay that bends round corners; multi-select with group move, bulk design edit, copy design, "Deleted buttons" restore; folder Icon & colour (with effects) applies to all selected folders.
+- library.js: text frames (🖼), text colour, highlight, table title row, header on/off, table border colour. Home text/table blocks are full width.
+- Links: ?p= tab, ?nf= folder or file, ?tool= tool (app.js, appnav.js, library.js, notes.js).
+- Viewer: ⋮ menu. code.gs passes button fields c, st, sh, lk, pv, wd; text blocks up to 8000 characters.
+- style.css: no phone side padding.
+
+## Current behaviour (newest)
+- Pinch-to-zoom-out and the % ruler were REMOVED; the phone/desktop switch (app.js) replaced them.
+- Android inside Messenger: full-screen "Open in your browser" prompt with "Continue here"; skipped for ?nf= links. Full screen is hidden in in-app browsers.
+- Share buttons use a three-dot share icon. Viewer shows Save + Share buttons when they fit, otherwise ⋮. Tool screens have "Share this page".
