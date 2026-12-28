@@ -836,7 +836,7 @@ function infoFor(p){return(window.NOTES_INFO||[]).filter(function(e){return e.ke
 /* used by the bear quiz (kawaii-extras.js): which topics are open right now? viewer open = that note's topics; Notes screen open = the chosen subject's topics; else null */
 window.__notesOpen=function(){if(vOv&&!vOv.classList.contains("hidden"))return{viewer:true,blocks:window.__nvInf||[],label:($("nvT")||{}).textContent||""};
  var sn=$("sn");if(sn&&!sn.classList.contains("hidden")&&curCat){var ci=infoForCat(curCat);if(curExtra&&ci.indexOf(curExtra)<0)ci=[curExtra].concat(ci);var c=ALL.filter(function(x){return x.id===curCat})[0];return{blocks:ci,label:c?c.label:""}}return null};
-var stL=document.createElement("style");stL.textContent=".nsrch{width:100%;box-sizing:border-box;margin:10px 0 0;padding:11px 14px;border:2px solid var(--line);border-radius:14px;background:var(--panel);color:inherit;font:inherit;font-size:15px;outline:0}.nsrch:focus{border-color:var(--accent2,#8a4dff)}.nvld{display:flex;flex-direction:column;align-items:center;gap:6px;padding:48px 16px;color:#fff;text-align:center}.nvld .bb{font-size:56px;line-height:1;animation:nvhp .7s ease-in-out infinite}.nvld .sh{width:36px;height:7px;border-radius:50%;background:rgba(255,255,255,.28);animation:nvsh .7s ease-in-out infinite}.nvld .tx{font-weight:700;font-size:18px;margin-top:10px}.nvld .d{animation:nvdt 1.2s infinite}.nvld .d:nth-child(2){animation-delay:.2s}.nvld .d:nth-child(3){animation-delay:.4s}.nvld .sp{letter-spacing:6px;animation:nvsp 1.6s ease-in-out infinite}.nvld small{opacity:.6;font-size:12px}@keyframes nvhp{0%,100%{transform:translateY(0) rotate(-6deg)}50%{transform:translateY(-22px) rotate(6deg)}}@keyframes nvsh{0%,100%{transform:scale(1)}50%{transform:scale(.55);opacity:.5}}@keyframes nvdt{0%,60%,100%{opacity:.2}30%{opacity:1}}@keyframes nvsp{0%,100%{opacity:.35}50%{opacity:1}}";document.head.appendChild(stL);
+var stL=document.createElement("style");stL.textContent=".nsrch{width:100%;box-sizing:border-box;margin:10px 0 0;padding:11px 14px;border:2px solid var(--line);border-radius:14px;background:var(--panel);color:inherit;font:inherit;font-size:15px;outline:0}.nsrch:focus{border-color:var(--accent2,#8a4dff)}.nvld .nvgo{display:none!important}.ldsc2{width:100%;max-width:1300px;margin:0 auto;flex:none}.ldsc2 svg{display:block}.nv .nvld{justify-content:center;box-sizing:border-box;min-height:calc(100vh - 120px);min-height:calc(100dvh - 120px);padding:0 0 13vh}.nv .nvld .tx{font-size:clamp(19px,3.6vmin,36px);margin-top:14px}.nvld{display:flex;flex-direction:column;align-items:center;gap:6px;padding:48px 16px;color:#fff;text-align:center}.nvld .bb{font-size:56px;line-height:1;animation:nvhp .7s ease-in-out infinite}.nvld .sh{width:36px;height:7px;border-radius:50%;background:rgba(255,255,255,.28);animation:nvsh .7s ease-in-out infinite}.nvld .tx{font-weight:700;font-size:18px;margin-top:10px}.nvld .d{animation:nvdt 1.2s infinite}.nvld .d:nth-child(2){animation-delay:.2s}.nvld .d:nth-child(3){animation-delay:.4s}.nvld .sp{letter-spacing:6px;animation:nvsp 1.6s ease-in-out infinite}.nvld small{opacity:.6;font-size:12px}@keyframes nvhp{0%,100%{transform:translateY(0) rotate(-6deg)}50%{transform:translateY(-22px) rotate(6deg)}}@keyframes nvsh{0%,100%{transform:scale(1)}50%{transform:scale(.55);opacity:.5}}@keyframes nvdt{0%,60%,100%{opacity:.2}30%{opacity:1}}@keyframes nvsp{0%,100%{opacity:.35}50%{opacity:1}}";document.head.appendChild(stL);
 var stO=document.createElement("style");stO.textContent=".nv .nvinfo.open{position:absolute!important;left:0;right:0;z-index:5;max-height:60vh!important;overflow:auto!important;flex:none!important;border:0!important;border-bottom:3px solid var(--accent2,#8a4dff)!important;box-shadow:0 14px 28px rgba(0,0,0,.55)}.nv:has(.nvinfo.open){grid-template-columns:minmax(0,1fr)!important}.nv:has(.nvinfo.open) .nvb{display:block!important;grid-column:1/-1!important;grid-row:3!important}.nvinfo.open .nvib{max-height:none!important}";document.head.appendChild(stO);   // Topics: opens as a drop-down OVER the file (never squeezes it into a left column)
 /* ===== study buddy: tiny bear at the bottom-left edge of the viewer. No timer. Cheers at 25% / 60% / the end, tap it for a cute message. ===== */
 var budSeen={},budT=0,BUD_MSG=["Study time! 📖","Drink some water 💧","You're doing great 🌸","One page at a time 🌷","Stretch a little 🧘","I'm proud of you 🧸"];
@@ -956,7 +956,98 @@ async function getBuf(path,url){   // Drive files come through the Apps Script (
  if(!t||t==="denied"||t.length<50)throw new Error("Drive file not available");
  var s=atob(t),u=new Uint8Array(s.length);for(var i=0;i<s.length;i++)u[i]=s.charCodeAt(i);
  var bu=URL.createObjectURL(new Blob([u],{type:f.m||"application/pdf"}));$("nvD").href=bu;$("nvO").href=bu;$("nvD").style.visibility=$("nvO").style.visibility="";return u.buffer}
-var LD_SCENE='<div class="ldsc"><div class="ldpile"><i></i><i></i><i></i></div><div class="ldwk"><div class="ldbb"><span class="ldbr">🧸</span><span class="ldnt">📄</span></div></div></div>';
+/* loading animation: a helper bear hops up and stacks page after page on your bear, who gets squashed like a cartoon. No reading needed; stops by itself when the file appears. */
+function ldBear(box){
+  var host=box.querySelector(".ldsc2");if(!host)return;
+  var home=document.getElementById("bear"),cs=getComputedStyle(home||document.documentElement);
+  function col(n,d){return(cs.getPropertyValue(n)||"").trim()||d}
+  var FUR=col("--fur","#c98d5f"),FUR2=col("--fur2","#b27a50"),EAR=col("--ear","#f6a9bd"),MUZ=col("--muz","#fbe6cf"),INK="#3a2420";
+  function E(cx,cy,rx,ry,f,x){return'<ellipse cx="'+cx+'" cy="'+cy+'" rx="'+rx+'" ry="'+ry+'" fill="'+f+'"'+(x||"")+'/>'}
+  function P(d,w,x){return'<path d="'+d+'" fill="none" stroke="'+INK+'" stroke-width="'+(w||2.4)+'" stroke-linecap="round" stroke-linejoin="round"'+(x||"")+'/>'}
+  function arm(id,x){return'<g class="'+id+'">'+'<rect x="'+(x-7)+'" y="62" width="14" height="29" rx="7" fill="'+FUR2+'"/>'+E(x,86,6,6,EAR)+'</g>'}
+  function O(x){return E(x,40,8,9,"#fff",' stroke="'+INK+'" stroke-width="1.6"')+E(x,41,2.6,2.6,INK)}
+  function swirl(x){return P("M"+x+" 40a2 2 0 1 1 3 1a5 5 0 1 1-8-2a8 8 0 1 1 13 5",1.9)}
+  var face=[
+    E(37,40,4,5,INK)+E(63,40,4,5,INK)+E(38.5,38,1.4,1.4,"#fff")+E(64.5,38,1.4,1.4,"#fff")+P("M43 57q7 7 14 0"),
+    O(37)+O(63)+E(50,60,4,5,INK),
+    P("M32 35l10 6-10 6M68 35l-10 6 10 6",3)+'<rect x="40" y="56" width="20" height="9" rx="4" fill="#fff" stroke="'+INK+'" stroke-width="1.8"/>'+P("M41 60.5h18M46 56v9M54 56v9",1.2),
+    swirl(36)+swirl(64)+P("M40 58q5-4 10 0t10 0")+'<path d="M50 59q0 14 7 13t3-13z" fill="#ff7d9c" stroke="'+INK+'" stroke-width="1.6"/>'];
+  function puff(x,y){return'<g class="puff" data-x="'+x+'" data-y="'+y+'">'+E(0,0,6,5,"#fff")+E(6,-2,5,4,"#fff")+E(-4,-3,4,4,"#fff")+'</g>'}
+  // the helper: a small bear with a cheeky closed-eye grin
+  var mini=E(36,101,11,8,FUR2,' class="m1"')+E(64,101,11,8,FUR2,' class="m2"')+E(50,80,24,23,FUR)+E(50,84,13,13,MUZ)+
+    E(26,22,11,11,FUR2)+E(26,22,6,6,EAR)+E(74,22,11,11,FUR2)+E(74,22,6,6,EAR)+E(50,44,32,29,FUR)+E(50,53,15,11,MUZ)+E(50,49,5,3.4,INK)+
+    P("M33 42q5-7 10 0M57 42q5-7 10 0")+P("M44 56q6 7 12 0")+E(29,52,5,3,EAR)+E(71,52,5,3,EAR)+
+    '<rect x="17" y="18" width="12" height="52" rx="6" fill="'+FUR2+'" transform="rotate(-14 26 68)"/><rect x="71" y="18" width="12" height="52" rx="6" fill="'+FUR2+'" transform="rotate(14 74 68)"/>';
+  host.innerHTML='<svg viewBox="0 0 250 290" width="100%" height="100%" aria-hidden="true"><g class="world"><rect class="gnd" x="0" y="272" height="7" rx="3.5" fill="rgba(255,255,255,.2)"/><g class="src"></g>'+
+    E(100,272,62,7,"rgba(0,0,0,.35)",' class="shd"')+
+    '<g class="bear"><g transform="translate(40,142) scale(1.2)">'+
+      E(33,98,12,9,FUR2)+E(67,98,12,9,FUR2)+E(33,100,6.5,4.5,EAR)+E(67,100,6.5,4.5,EAR)+E(50,80,28,25,FUR)+E(50,84,16,16,MUZ)+arm("aL",27)+
+      '<g class="eL">'+E(24,20,11,11,FUR2)+E(24,20,6,6,EAR)+'</g><g class="eR">'+E(76,20,11,11,FUR2)+E(76,20,6,6,EAR)+'</g>'+
+      E(50,44,35,32,FUR)+E(50,54,17,13,MUZ)+E(50,49,6,4,INK)+E(26,53,6,3.6,EAR,' class="bl" opacity=".55"')+E(74,53,6,3.6,EAR,' class="bl" opacity=".55"')+
+      face.map(function(f,i){return'<g class="f f'+i+'">'+f+'</g>'}).join("")+
+      arm("aR",73)+'</g></g>'+
+    '<g class="pile"></g><g class="mini">'+mini+'</g><g class="fly"></g><g class="drops" fill="#8fd6ff"><path d="M0 0q6 9 0 12t0-12z"/><path d="M0 0q6 9 0 12t0-12z"/></g>'+puff(0,0)+puff(0,0)+'<g class="stars" opacity="0" font-size="17"><text>⭐</text><text>💫</text></g></g></svg>';
+  var q=function(c){return host.querySelector("."+c)},bear=q("bear"),pile=q("pile"),fly=q("fly"),aL=q("aL"),aR=q("aR"),stars=q("stars"),helper=q("mini"),placed=false;
+  var PAGE='<rect x="-31" y="-10" width="62" height="10" rx="2" fill="#fff" stroke="#b9b3c9" stroke-width="1"/><path d="M-23-6.5h30M-23-3.5h40" stroke="#c9c3da" stroke-width="1.3"/>';
+  var MAX=13,n=0,sy=1,v=0,t0=null,held=null,SRC=200,lastW=0,lastH=0,first=true,calm=window.matchMedia&&matchMedia("(prefers-reduced-motion: reduce)").matches,started=performance.now();
+  function add(parent,html){var g=document.createElementNS("http://www.w3.org/2000/svg","g");g.innerHTML=html;parent.appendChild(g);return g}
+  function headY(){return 272-(272-156)*sy}
+  function layout(){
+    var w=host.clientWidth||250,H=Math.max(230,Math.min(500,window.innerHeight*.52));
+    if(w===lastW&&H===lastH)return;lastW=w;lastH=H;
+    if(w/(H/290)<250)H=w/250*290;
+    var W=w/(H/290),far=Math.min(W,470)-70;SRC=far>260?far:198;
+    var right=SRC>250?SRC+68:235,dx=W/2-(35+right)/2;   // middle of what you actually see
+    var gn=q("gnd");gn.setAttribute("x",SRC>250?5:-dx);gn.setAttribute("width",SRC>250?right+45:W);
+    host.style.height=H+"px";host.firstChild.setAttribute("viewBox","0 0 "+W+" 290");q("world").setAttribute("transform","translate("+dx+" 0)");
+    var src=q("src");src.innerHTML="";src.style.display=SRC>250?"":"none";
+    for(var i=0;i<9;i++){var g=add(src,PAGE);g.setAttribute("transform","translate("+(SRC+6+((i*7)%9-4))+" "+(272-i*9)+") rotate("+((i*5)%7-3)+")")}}
+  function frame(now){
+    if(!host.isConnected)return;
+    layout();
+    var trip=Math.max(0,SRC-198),go=Math.min(900,260+trip*1.7);   // the farther the paper pile, the longer (and faster) the run
+    if(t0===null)t0=now-go;   // first delivery starts next to him, so something lands at once
+    var k=Math.min(n,MAX),HOP=420,el=now-t0,dur=go*2+HOP;
+    // spring: the heavier the pile, the flatter he is (and he bounces like jelly)
+    var goal=1-k*.031;v+=(goal-sy)*.17;v*=.8;sy+=v;
+    var level=k<3?0:k<6?1:k<10?2:3,shake=calm?0:[0,.5,1.6,2.4][level]*Math.sin(now/28),reel=level===3&&!calm?Math.sin(now/190)*4:0;
+    bear.setAttribute("transform","translate("+(100+shake+reel)+" 272) scale("+(1+(1-sy)*.8)+" "+sy+") translate(-100 -272)");
+    for(var i=0;i<4;i++)q("f"+i).style.display=i===level?"":"none";
+    if(level===0&&now%2600<120)q("f0").setAttribute("transform","translate(0 36) scale(1 .12)");else q("f0").removeAttribute("transform");   // blink
+    [].forEach.call(host.querySelectorAll(".bl"),function(b){b.setAttribute("opacity",.5+level*.17);b.setAttribute("rx",6+level*1.6);b.setAttribute("fill",level>1?"#ff5f6d":EAR)});
+    q("eL").setAttribute("transform","rotate("+(-level*9+(level>1?Math.sin(now/90)*5:0))+" 33 30) translate(0 "+level*3+")");q("eR").setAttribute("transform","rotate("+(level*9-(level>1?Math.sin(now/90)*5:0))+" 67 30) translate(0 "+level*3+")");
+    q("shd").setAttribute("rx",62+k*2);
+    // sweat flying off both sides, steam from the ears when it is too much
+    var headTop=272-(272-156)*sy;
+    [].forEach.call(q("drops").childNodes,function(d,i){var a=(now/600+i*.5)%1,dir=i?1:-1;d.setAttribute("opacity",level>=2?1-a:0);d.setAttribute("transform","translate("+(100+dir*(48+a*30))+" "+(headTop+22-a*26+a*a*40)+") rotate("+(-dir*50)+")")});
+    [].forEach.call(host.querySelectorAll(".puff"),function(g,i){var a=(now/500+i*.5)%1,dir=i?1:-1;g.setAttribute("opacity",level===3?1-a:0);g.setAttribute("transform","translate("+(100+dir*(52+a*24))+" "+(headTop+4-a*40)+") scale("+(.6+a*.8)+")")});
+    // the pile sits on his head and sways more as it grows
+    var hy=headY(),sway=calm?0:Math.sin(now/240)*Math.min(n,MAX)*.33;
+    pile.setAttribute("transform","translate("+(100+shake)+" "+hy+") rotate("+sway+")");
+    // his paws flail more and more
+    var flail=calm?0:Math.sin(now/(level>1?60:200))*[4,10,22,34][level];
+    aL.setAttribute("transform","rotate("+(8+level*34+flail)+" 27 66)");aR.setAttribute("transform","rotate("+(-8-level*34+flail)+" 73 66)");
+    // helper: walk in holding a page, hop up, slap it on top, walk back for the next
+    var top=hy-Math.min(pile.childNodes.length,MAX)*9,HOME=198,OUT=Math.max(SRC,250),x,y=0,walk=true,face=-1,hop=-1;
+    if(el<go){var a1=el/go;x=OUT+(HOME-OUT)*a1}
+    else if(el<go+HOP){hop=(el-go)/HOP;walk=false;x=HOME-Math.sin(hop*Math.PI)*34;y=Math.sin(hop*Math.PI)*Math.max(20,182-top)}
+    else{x=HOME+(OUT-HOME)*Math.min(1,(el-go-HOP)/go);face=1}
+    var bob=walk?Math.abs(Math.sin(now/70))*5:0,my=272-y-bob;
+    helper.setAttribute("transform","translate("+x+" "+my+") scale("+(face*.72)+" .72) translate(-50 -109) rotate("+(walk?Math.sin(now/70)*4:0)+" 50 100)");
+    if(!placed&&!held&&el<go+HOP)held=add(fly,PAGE);
+    if(held){if(el>=go+HOP)hop=1;var hx=x,hh=my-66,u2=hop<.2&&hop>=0?0:hop<0?0:Math.min(1,(hop-.2)/.3),e=u2*u2*(3-2*u2);
+      held.setAttribute("transform","translate("+(hx+(100-hx)*e)+" "+(hh+(top-hh)*e-Math.sin(e*Math.PI)*16)+") rotate("+(Math.sin(now/110)*6*(1-e))+")");
+      if(u2>=1){fly.removeChild(held);held=null;placed=true;n++;
+        if(pile.childNodes.length<MAX){var i2=pile.childNodes.length,g=add(pile,PAGE);g.setAttribute("transform","translate("+((i2*7)%11-5)+" "+(-i2*9)+") rotate("+((i2*5)%9-4)+")")}
+        else{var off=add(fly,PAGE),born=now,from=top;(function drop(tm){var d=(tm-born)/700;if(d>=1||!host.isConnected){off.remove();return}off.setAttribute("transform","translate("+(100-78*d)+" "+(from+150*d*d)+") rotate("+(-200*d)+")");requestAnimationFrame(drop)})(now)}
+        v-=.06}}   // the thump
+    stars.setAttribute("opacity",level===3?1:0);
+    [].forEach.call(stars.childNodes,function(s,i){var a=now/300+i*Math.PI;s.setAttribute("x",92+Math.cos(a)*56);s.setAttribute("y",hy+36+Math.sin(a)*12)});
+    if(el>=dur){t0=now;placed=false}
+    requestAnimationFrame(frame)}
+  requestAnimationFrame(frame);
+}
+var LD_SCENE='<div class="ldsc2"></div>';
 /* Open button: Drive link and/or the browser's own viewer. 2 choices = small menu, 1 choice = direct link, none = hidden (e.g. Android + GitHub file) */
 function openOpts(path){var f=FILES.filter(function(x){return x.p===path})[0],d=f&&f.id?"https://drive.google.com/file/d/"+encodeURIComponent(f.id)+"/view":"";return{drive:d,br:isImg(path)||navigator.pdfViewerEnabled===true}}
 function brHref(o){var a=$("nvO");return(o.drive&&a.style.visibility==="hidden")?"":a.href}   /* Drive file: the browser copy exists only after the download finished */
@@ -987,7 +1078,7 @@ async function openV(path,name,pre){window.__nvCur=path;if(window.__urlSet){var 
  var inf=infoFor(path),pn=$("nvInfo");
  window.__nvInf=inf;if(inf.length){pn.className="nvinfo";pn.innerHTML='<div class="nvit"><b>📋 '+esc((inf.length===1&&inf[0].title)||"Topics")+'</b>'+cpBtn('data-cpv="1"')+'<span class="nva">▾</span></div><div class="nvib">'+inf.map(function(e){return(inf.length>1&&e.title?'<div class="nvst">'+esc(e.title)+"</div>":"")+bodyHtml(e)}).join("")+"</div>"}
  else{pn.className="nvinfo hidden";pn.innerHTML=""}
- b.innerHTML='<div class="nvld">'+LD_SCENE+'<div class="tx">Bear is fetching your notes<span class="d">.</span><span class="d">.</span><span class="d">.</span></div><a class="nvgo nvopen" role="button" style="display:none"></a></div>';setOpen(b.querySelector(".nvopen"),path);setOpen($("nvOp"),path);$("nvNav").style.display="none";
+ b.innerHTML='<div class="nvld">'+LD_SCENE+'<div class="tx">Bear is fetching your notes<span class="d">.</span><span class="d">.</span><span class="d">.</span></div><a class="nvgo nvopen" role="button" style="display:none"></a></div>';setOpen(b.querySelector(".nvopen"),path);ldBear(b);setOpen($("nvOp"),path);$("nvNav").style.display="none";
  try{var buf=pre?await pre:await getBuf(path,url);if(pre){var bu0=URL.createObjectURL(new Blob([buf],{type:"application/pdf"}));$("nvD").href=bu0;$("nvO").href=bu0;var oa0=$("nvOp");if(oa0&&oa0.getAttribute("href"))oa0.href=bu0;$("nvD").style.visibility=$("nvO").style.visibility="";if(my!==vTok)return}
   if(isImg(path)){if(my!==vTok)return;b.innerHTML='<div class="nvi" id="nvI"><div class="nvp rdy"><img alt="" style="display:block;width:100%;height:auto" src="'+esc($("nvD").href)+'"></div></div>';return}
   var doc=await openPdf(buf);if(my!==vTok)return;rsPath=path;
@@ -1069,7 +1160,7 @@ window.__testLoading=function(){var o=viewer(),b=$("nvB"),f=FILES.filter(functio
  $("nvT").textContent="🧪 Loading screen test";$("nvD").style.visibility="hidden";$("nvO").href=path?encodeURI(path):"#";$("nvO").style.visibility=(f&&f.id)?"hidden":"";
  $("nvInfo").className="nvinfo hidden";$("nvInfo").innerHTML="";$("nvNav").style.display="none";
  b.innerHTML='<div class="nvld">'+LD_SCENE+'<div class="tx">Bear is fetching your notes<span class="d">.</span><span class="d">.</span><span class="d">.</span></div><a class="nvgo nvopen" role="button" style="display:none"></a></div>';
- setOpen(b.querySelector(".nvopen"),path);setOpen($("nvOp"),path)};
+ setOpen(b.querySelector(".nvopen"),path);ldBear(b);setOpen($("nvOp"),path)};
 document.addEventListener("click",function(e){var b=e.target.closest&&e.target.closest("button[data-cp]");if(!b)return;var u=b.getAttribute("data-cp"),t=b.textContent;   /* copy the file link */
   function ok(){b.textContent="✓ Copied";setTimeout(function(){b.textContent=t},1600)}
   function fb(){var x=document.createElement("textarea");x.value=u;x.style.cssText="position:fixed;opacity:0";document.body.appendChild(x);x.select();try{document.execCommand("copy");ok()}catch(er){b.textContent="Copy failed"}x.remove()}

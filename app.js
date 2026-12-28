@@ -412,7 +412,8 @@ window.__urlSet=function(o){if(!window.__urlOn)return;try{var q=new URLSearchPar
    "html body #sky .moonbadge{top:"+T+";right:10px;width:36px;height:36px}html body #sky .moonbadge svg{left:7px;top:6px;width:22px;height:22px}"+
    "html body #kProf{top:"+T+"!important;right:52px!important;height:36px;padding:1px 10px 1px 2px;max-width:calc(100vw - 224px)!important;overflow:hidden}"+
    "html body #kProfAv,html body #kProfAv>*{width:28px!important;height:28px!important;flex:none}"+
-   "@media(max-width:600px) and (orientation:portrait){html body #kProf{width:36px;padding:1px}html body #kProf .kpt{display:none}}"+
+   "@media(max-width:600px) and (orientation:portrait){html body #vmT:not(.v){left:94px;transform-origin:top left;transform:scale(var(--k))}}"+
+   "html.nomoon body #kProf{right:8px!important;max-width:calc(100vw - 180px)!important}"+
    "@media(max-width:760px){html body #vmT{position:absolute}html body .wrap{margin-top:0;padding-top:44px!important}}";   // the old second row (☰) is gone, so the title moves up
   document.head.appendChild(st);
 })();
@@ -421,7 +422,8 @@ window.__urlSet=function(o){if(!window.__urlOn)return;try{var q=new URLSearchPar
   var st=document.createElement("style"),q=0;
   st.textContent="html body #gBack{top:calc(env(safe-area-inset-top,0px) + 4px);min-height:36px}";
   document.head.appendChild(st);
-  function fit(){q=0;var g=document.getElementById("gBack"),m=document.getElementById("nMenuBtn");if(!g||!m)return;
+  function fit(){q=0;var mn=document.querySelector("#sky .moonbadge"),cs=mn&&getComputedStyle(mn);   // no moon on screen: the profile chip takes the corner
+    document.documentElement.classList.toggle("nomoon",!(mn&&mn.getClientRects().length&&cs.visibility!=="hidden"&&cs.opacity!=="0"));var g=document.getElementById("gBack"),m=document.getElementById("nMenuBtn");if(!g||!m)return;
     var r=g.getBoundingClientRect();
     if(r.width>0&&r.top<44&&r.bottom>0&&r.left<120){m.style.setProperty("left",(r.right+6)+"px","important");m.style.setProperty("top",(r.top+(r.height-36)/2)+"px","important")}
     else{m.style.removeProperty("left");m.style.removeProperty("top")}}
