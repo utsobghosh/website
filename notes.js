@@ -1257,3 +1257,11 @@ window.addEventListener("rolechange",function(){try{refreshAll()}catch(e){}});
 (function(){var s=document.createElement("style");s.textContent=".nf{border:2px solid color-mix(in srgb,var(--accent) 55%,#fff)!important}.nf.pr{border-left-color:var(--pc,var(--accent))!important;border-left-width:5px!important}.nchip{border:2px solid color-mix(in srgb,var(--accent) 45%,#fff)!important}";document.head.appendChild(s)})();
 /* the new Notes view (Drive folders). It stays asleep until the Script property FM_ON = 1 */
 (function(){try{var j=document.createElement("script");j.src="library.js?v="+(window.__V||Date.now());j.async=true;document.head.appendChild(j)}catch(e){}})();
+/* narrow screens: buttons on one row WITH their words, the file name in small letters on its own line underneath */
+(function(){var c=document.createElement("style");c.textContent="@media (max-width:560px){"+
+"html body .nv.nv .nvh.nvh{flex-wrap:wrap!important;row-gap:1px!important;column-gap:3px!important;padding:3px 4px 2px!important}"+
+"html body .nv.nv .nvh.nvh #nvT{order:99!important;flex:1 0 100%!important;text-align:center!important;font-size:10.5px!important;line-height:13px!important;padding:0 4px!important;margin:0!important}"+
+"html body .nv.nv .nvh.nvh>button,html body .nv.nv .nvh.nvh>a{flex:1 1 0!important;min-width:0!important;max-width:none!important;padding:2px 1px!important;font-size:14px!important;line-height:1!important;text-align:center;overflow:hidden}"+
+"html body .nv.nv .nvh.nvh>button .nl,html body .nv.nv .nvh.nvh>a .nl{display:block!important;white-space:nowrap}"+
+"html body .nv.nv .nvh.nvh>#nvM,html body .nv.nv .nvh.nvh>#nvP{flex:0 0 28px!important}}";
+document.head.appendChild(c)})();

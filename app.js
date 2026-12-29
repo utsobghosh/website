@@ -356,6 +356,7 @@ async function buildDocx(list){
  return zip.generateAsync({type:"blob",mimeType:"application/vnd.openxmlformats-officedocument.wordprocessingml.document"});
 }
 var UA=navigator.userAgent||"",IOS=/iPhone|iPad|iPod/i.test(UA),IAB=/FBAN|FBAV|FB_IAB|Messenger|Instagram|Line\/|Snapchat|TikTok|WhatsApp|Telegram|Twitter|LinkedInApp|MicroMessenger|; wv\)/i.test(UA)||(IOS&&!/Safari\//i.test(UA));   // IAB = page is open inside another app (Messenger etc.)
+window.IAB=IAB;   // notes.js reads window.IAB: without this it never knew it was inside Messenger
 // ----- every page / folder / file / tool gets its own link in the address bar (?p=tab  ?nf=folder-or-file id  ?tool=tool id) -----
 window.__url0=location.search;   // what the link said when the page opened (read once, used to open the right place)
 window.__urlOn=!/[?&](nf|p|tool)=/.test(location.search);   // do not overwrite a shared link before it has been opened
