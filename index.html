@@ -455,7 +455,8 @@ const ASSET_FILES = {
 <script>/* opening a shared file or folder link: cover the home page until it is ready */
 if(/[?&]nf=[\w-]{10,}/.test(location.search))(function(){var d=document.createElement("div");d.id="splash";d.style.cssText="position:fixed;inset:0;z-index:9000;background:#1c1c1c;color:#fff;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:14px;font-size:64px";
 d.innerHTML='<style>@keyframes spb{50%{transform:translateY(-14px)}}@keyframes spp{50%{opacity:.25}}</style><span style="animation:spb .8s ease-in-out infinite">🧸</span><span style="font-size:30px;animation:spp 1s infinite">📄</span>';
-document.body.appendChild(d);window.__splashOff=function(){d.remove()};d.onclick=window.__splashOff;setTimeout(window.__splashOff,12000)})();</script>
+document.body.appendChild(d);window.__splashOff=function(){d.remove()};var t=document.createElement("div");t.style.cssText="font:600 19px system-ui,sans-serif;text-align:center;padding:0 24px;overflow-wrap:anywhere";t.textContent="Loading…";d.appendChild(t);
+var id=(/[?&]nf=([\w-]+)/.exec(location.search)||[])[1];fetch("s/list.json",{cache:"no-store"}).then(function(r){return r.json()}).then(function(j){var v=j&&j.n&&j.n[id];if(!v)return;var folder=v.indexOf("📁")===0;t.textContent="Loading "+(folder?"folder ":"")+v.replace(/^\S+ /,"")+"…"}).catch(function(){});d.onclick=window.__splashOff;setTimeout(window.__splashOff,12000)})();</script>
 <div id="warn" class="modal hidden" role="dialog" aria-modal="true" aria-labelledby="warnT">
  <div class="mbox"><div class="micon">⚠️</div><h3 id="warnT"></h3><p id="warnMsg"></p>
   <button class="p wide" id="warnYes"></button>

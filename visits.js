@@ -12,7 +12,14 @@ var DEV=ls("visitDev");
 if(!/^[a-z0-9]{10,24}$/.test(DEV||"")){DEV=(Math.random().toString(36).slice(2)+Date.now().toString(36)+Math.random().toString(36).slice(2)).replace(/[^a-z0-9]/g,"").slice(0,16);ls("visitDev",DEV)}
 function myId(){var v=ls("askId")||"";if(/^\d{8}$/.test(v))return v;
  try{var m=JSON.parse(ls("me")||"null");if(m&&/^\d{8}$/.test(String(m.id)))return String(m.id)}catch(e){}return ""}
-function send(id,add){try{fetch(SCRIPT_URL,{method:"POST",body:JSON.stringify({action:"visit",dev:DEV,id:id,add:add?1:0})}).catch(function(){})}catch(e){}}
+// where this visit came from: the first address (file / folder / tool / tab link) and the app or browser
+function cameFrom(){var q=new URLSearchParams(window.__url0!=null?window.__url0:location.search),u=navigator.userAgent||"",o={}
+;["nf","tool","p"].forEach(function(k){var v=q.get(k);if(v)o[k]=String(v).slice(0,60)})
+;var app=/Instagram/i.test(u)?"Instagram":/WhatsApp/i.test(u)?"WhatsApp":/Telegram/i.test(u)?"Telegram":/FB_IAB|FBAN|FBAV/i.test(u)?(/Messenger|Orca/i.test(u)?"Messenger":"Facebook / Messenger"):/; wv\)/.test(u)?"inside another app":""
+;var br=/Edg/.test(u)?"Edge":/SamsungBrowser/.test(u)?"Samsung Internet":/OPR|Opera/.test(u)?"Opera":/Firefox|FxiOS/.test(u)?"Firefox":/CriOS|Chrome\//.test(u)?"Chrome":/Safari\//.test(u)?"Safari":"browser"
+;var os=/Android/i.test(u)?"Android":/iPhone|iPad|iPod/i.test(u)?"iPhone/iPad":/Windows/i.test(u)?"Windows":/Mac/i.test(u)?"Mac":"other"
+;o.via=(app||br)+" on "+os;return o}
+function send(id,add){try{fetch(SCRIPT_URL,{method:"POST",body:JSON.stringify(Object.assign({action:"visit",dev:DEV,id:id,add:add?1:0},cameFrom()))}).catch(function(){})}catch(e){}}
 
 // ----- counting -----
 // a visit only counts after the page stayed visible for WAIT seconds: 4 in a normal browser, 10 inside another app (Messenger, Instagram...), so quick bounces, link previews and people sent on to their real browser are not counted. The "I am here" signals start after that too.
