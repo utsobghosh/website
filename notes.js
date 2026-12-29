@@ -853,7 +853,7 @@ sh.type="button";sh.id="nvSh";sh.innerHTML='<svg width="18" height="18" viewBox=
 sh.onclick=function(){var id=(/^D\/([\w-]+)/.exec(window.__nvCur||"")||[])[1];window.__shareLink(id?window.__fileLink(id):location.href,t.textContent)};
 h.insertBefore(sh,m);
 var c=document.createElement("style");c.textContent=".nv .nvh #nvSh{display:none}.nv .nvh.roomy #nvSh{display:inline-block}.nv .nvh.roomy #nvS{display:inline-block!important}.nv .nvh.roomy #nvMore{display:none!important}";document.head.appendChild(c);
-if(window.IAB){var nf=vOv.querySelector("#nvF");if(nf)nf.style.display="none"}
+
 var busy=0;function fit(){if(busy||!h.clientWidth)return;busy=1;h.classList.add("roomy");if(h.scrollWidth>h.clientWidth+1||t.clientWidth<70)h.classList.remove("roomy");requestAnimationFrame(function(){busy=0})}
 if(window.ResizeObserver)new ResizeObserver(fit).observe(h);if(window.MutationObserver)new MutationObserver(function(){setTimeout(fit,50)}).observe(t,{childList:true,characterData:true,subtree:true});window.addEventListener("resize",fit)})();
  (function(){var mb=vOv.querySelector("#nvMore");
@@ -904,15 +904,21 @@ var vIO=null,vDoc=null,hdrShow=null;
 var stP=document.createElement("style");stP.textContent=".nvth{filter:none}.nvth.on{animation:none}.nvbe{animation:none}.nvbe.hop{animation:nvbh .6s ease}.nvb{overflow-anchor:none}@media (max-width:560px){.nvh{flex-wrap:wrap;gap:4px;padding:6px}.nvh button,.nvh a{padding:6px 8px;font-size:12px;white-space:nowrap;border-radius:8px}.nvh span{order:9;flex:1 1 100%;font-size:11px;opacity:.85;text-align:center}}@media (max-width:350px){.nvh button,.nvh a{padding:5px 6px;font-size:11px}}.nvp{margin:0 0 .5%}";document.head.appendChild(stP);
 var stH=document.createElement("style");stH.textContent="@media (max-width:560px){.nv .nvh{flex-wrap:nowrap!important;gap:2px!important;padding:3px 4px!important}.nv .nvh button,.nv .nvh a{padding:3px 6px!important;font-size:17px!important;line-height:1.1!important;min-width:0;text-align:center;white-space:nowrap}.nv .nvh .nl{display:block!important;font-size:9.5px!important;font-weight:600;line-height:1.1;margin-top:1px}.nv .nvh #nvT{order:0!important;flex:1 1 auto!important;min-width:0;font-size:11px!important;text-align:left!important;opacity:.85;padding:0 3px}.nv .nvh #nvOp[title=\"Open in Drive\"] .nl{font-size:0!important}.nv .nvh #nvOp[title=\"Open in Drive\"] .nl::after{content:\"Drive\";font-size:9.5px}.nv .nvh #nvF[data-fs] .nl{font-size:0!important}.nv .nvh #nvF[data-fs] .nl::after{content:\"Exit full\";font-size:9.5px}}@media (max-width:329px){.nv .nvh .nl,.nv .nvh #nvOp[title=\"Open in Drive\"] .nl::after{display:none!important}.nv .nvh button,.nv .nvh a{padding:6px 7px!important;font-size:18px!important}}";   /* very narrow phones: icons only, so the buttons always fit */document.head.appendChild(stH);
 var stH2=document.createElement("style");stH2.textContent=".nv .nvh #nvS{display:none!important}.nv .nvh #nvX{flex:0 0 auto!important;min-width:auto!important;max-width:none!important;width:auto!important;overflow:visible!important;text-overflow:clip!important;background:#d32f2f!important;color:#fff!important;border-radius:10px!important}.nv .nvh #nvX .nl{display:block!important;font-size:11px!important;font-weight:700}.nv .nvh #nvMore{font-size:20px!important;font-weight:700;padding:3px 9px!important}";document.head.appendChild(stH2);
-var stPg=document.createElement("style");stPg.textContent=".nvpg{bottom:12px!important;padding:2px 14px!important;font-size:15px!important;font-weight:700!important;line-height:1.3!important;color:var(--onacc,#fff)!important;background:var(--accent,#ff9acb)!important;border:2px solid rgba(255,255,255,.55)!important;box-shadow:0 2px 8px rgba(0,0,0,.3);opacity:0;transition:opacity .35s,transform .15s}.nvpg.on,.nvpg.nvbig{opacity:.95}.nvpg:not(.on):not(.nvbig){pointer-events:none}.nvpg.nvbig{transform:translateX(-50%) scale(1.12)!important;background:var(--accent,#ff9acb)!important}#nvTab{display:none;position:absolute;top:0;left:50%;transform:translateX(-50%);z-index:7;height:18px;padding:0 18px;border:0;border-radius:0 0 12px 12px;background:var(--accent,#ff9acb);color:var(--onacc,#fff);font-size:12px;line-height:16px;opacity:.85;cursor:pointer}.nv.hdrhide #nvTab{display:block}.nv.hdrfly .nvh{position:absolute;top:0;left:0;right:0;z-index:8;box-sizing:border-box;transition:transform .22s ease}.nv.hdrgo .nvh{transform:translateY(-100%)}.nv.hdrfly .nvinfo:not(.open),.nv.hdrhide .nvinfo:not(.open){display:none}.nv.hdrhide .nvh{display:none}.nvic{width:1.2em;height:1.2em;display:inline-block;vertical-align:-.25em}";document.head.appendChild(stPg);   /* page counter: theme-coloured pill, only visible while you scroll or touch the page. Top bar: hides while scrolling down */   /* phones: the top bar of the viewer is ONE slim row (icons only, title in the middle) instead of 3 rows */   /* lighter: no always-running animations / shadows */
-function undraw(d){d.__want=0;if(d.__task){try{d.__task.cancel()}catch(e){}d.__task=null}var c=d.querySelector("canvas");if(c){c.width=c.height=0}d.textContent="";d.classList.remove("rdy");d.__done=0;d.__lo=0;d.__links=0}   /* frees the page picture (memory) when it is far from the screen */
+var stPg=document.createElement("style");stPg.textContent=".nvpg{bottom:12px!important;padding:2px 14px!important;font-size:15px!important;font-weight:700!important;line-height:1.3!important;color:var(--onacc,#fff)!important;background:var(--accent,#ff9acb)!important;border:2px solid rgba(255,255,255,.55)!important;box-shadow:0 2px 8px rgba(0,0,0,.3);opacity:0;transition:opacity .35s,transform .15s}.nvpg.on,.nvpg.nvbig{opacity:.95}.nvpg:not(.on):not(.nvbig){pointer-events:none}.nvpg.nvbig{transform:translateX(-50%) scale(1.12)!important;background:var(--accent,#ff9acb)!important}#nvTab{display:none;position:absolute;top:0;left:50%;transform:translateX(-50%);z-index:7;height:18px;padding:0 18px;border:0;border-radius:0 0 12px 12px;background:var(--accent,#ff9acb);color:var(--onacc,#fff);font-size:12px;line-height:16px;opacity:.85;cursor:pointer}.nv.hdrhide #nvTab{display:block}.nv.hdrfly .nvh{position:absolute;top:0;left:0;right:0;z-index:8;box-sizing:border-box;transition:transform .22s ease}.nv.hdrgo .nvh{transform:translateY(-100%)}.nv.hdrfly.hdrhide .nvh{display:flex}.nv.hdrfly .nvinfo:not(.open),.nv.hdrhide .nvinfo:not(.open){display:none}.nv.hdrhide .nvh{display:none}.nvic{width:1.2em;height:1.2em;display:inline-block;vertical-align:-.25em}";document.head.appendChild(stPg);   /* page counter: theme-coloured pill, only visible while you scroll or touch the page. Top bar: hides while scrolling down */   /* phones: the top bar of the viewer is ONE slim row (icons only, title in the middle) instead of 3 rows */   /* lighter: no always-running animations / shadows */
+var KEPT=[],KEEP_MAX=80;   /* seen pages stay as compressed pictures (about 100-300 KB each instead of 10 MB) so scrolling back is instant */
+function dropKept(d){var im=d.querySelector("img.nvkeep");if(im){URL.revokeObjectURL(im.src);im.remove()}if(d.querySelector("canvas"))return;d.textContent="";d.classList.remove("rdy");d.__done=0;d.__lo=0;d.__links=0}
+function undraw(d){d.__want=0;if(d.__task){try{d.__task.cancel()}catch(e){}d.__task=null}var c=d.querySelector("canvas");if(!c)return;
+ if(!d.__done||!c.width||!c.toBlob){c.width=c.height=0;c.remove();if(!d.querySelector("img.nvkeep")){d.__done=1;dropKept(d)}return}
+ c.toBlob(function(bl){if(d.__want||!bl||!c.parentNode)return;var old=d.querySelector("img.nvkeep");if(old){URL.revokeObjectURL(old.src);old.remove()}
+  var im=new Image();im.className="nvkeep";im.alt="";im.style.cssText="position:absolute;left:0;top:0;width:100%;height:100%";im.src=URL.createObjectURL(bl);d.insertBefore(im,c);c.width=c.height=0;c.remove();
+  var k=KEPT.indexOf(d);if(k>=0)KEPT.splice(k,1);KEPT.push(d);if(KEPT.length>KEEP_MAX){var x=KEPT.shift();if(!x.__want)dropKept(x)}},"image/jpeg",.85)}
 async function drawPg(doc,d,cw,my,hi,tiny){var pg=await doc.getPage(+d.getAttribute("data-n"));if(my!==vTok||!d.__want)return;
  var v0=pg.getViewport({scale:1}),v=pg.getViewport({scale:Math.min(cw*Math.min(window.devicePixelRatio||1,2)*(hi?1.4:(tiny?.4:.6)),1500)/v0.width}),c=document.createElement("canvas");   // hi=false: quick small picture while scrolling; hi=true: sharp picture once scrolling stops
  c.width=Math.round(v.width);c.height=Math.round(v.height);var x=c.getContext("2d",{alpha:false});x.fillStyle="#fff";x.fillRect(0,0,c.width,c.height);
  var t=pg.render({canvasContext:x,viewport:v});d.__task=t;d.__hiR=hi;
  try{await t.promise}catch(er){c.width=c.height=0;return}
  d.__task=null;if(my!==vTok||!d.__want){c.width=c.height=0;return}
- var old=d.querySelector("canvas");d.appendChild(c);if(old){old.width=old.height=0;old.remove()}d.classList.add("rdy");d.__done=1;d.__lo=hi?0:1;
+ var old=d.querySelector("canvas");d.appendChild(c);if(old){old.width=old.height=0;old.remove()}d.classList.add("rdy");d.__done=1;d.__lo=hi?0:1;var ki=d.querySelector("img.nvkeep");if(ki){URL.revokeObjectURL(ki.src);ki.remove()}
  if(!d.__links){d.__links=1;try{var an=await pg.getAnnotations();if(my!==vTok||!d.__want)return;   // clickable links of the PDF: laid over the picture
   an.forEach(function(a){if(a.subtype!=="Link"||!a.rect)return;
    var r=v0.convertToViewportRectangle(a.rect),l=document.createElement("a");l.className="nvl";
@@ -933,12 +939,9 @@ function setupNav(b,host,N){var nav=$("nvNav"),pg=$("nvPg"),tr=$("nvTr"),th=$("n
  function poke(){th.classList.add("on");pg.classList.add("on");clearTimeout(hideT);hideT=setTimeout(function(){if(!drag){th.classList.remove("on");pg.classList.remove("on")}},1700)}
  var lastY=b.scrollTop,acc=0,ign=0,busy=0,TT=240,myTok=vTok;
  function jump(fn){var t0=b.getBoundingClientRect().top;fn();var t1=b.getBoundingClientRect().top;b.scrollTop+=t1-t0;lastY=b.scrollTop;acc=0}   /* the page stays exactly where it is on screen when the bar leaves / joins the layout */
- function hdr(hide){var c=vOv.classList;if(busy||c.contains("hdrhide")===hide)return;busy=1;ign=Date.now()+TT+250;
-  if(hide){jump(function(){c.add("hdrfly")});void vOv.offsetHeight;c.add("hdrgo");   // 1) bar floats over the page, 2) slides up and away
-   setTimeout(function(){busy=0;if(myTok!==vTok)return;c.add("hdrhide");c.remove("hdrfly","hdrgo");lastY=b.scrollTop},TT)}
-  else{c.add("hdrfly","hdrgo");c.remove("hdrhide");void vOv.offsetHeight;c.remove("hdrgo");   // bar slides down over the page, then goes back into the layout
-   setTimeout(function(){busy=0;if(myTok!==vTok)return;jump(function(){c.remove("hdrfly")})},TT)}}
- hdrShow=function(){hdr(false)};vOv.classList.remove("hdrhide","hdrfly","hdrgo");
+ function hdr(hide){var c=vOv.classList;if(c.contains("hdrhide")===hide)return;var h=vOv.querySelector(".nvh");
+    if(!c.contains("hdrfly")){b.style.paddingTop=h.offsetHeight+"px";c.add("hdrfly");void h.offsetHeight}c.toggle("hdrgo",hide);c.toggle("hdrhide",hide);ign=Date.now()+TT}
+  hdrShow=function(){hdr(false)};vOv.classList.remove("hdrhide","hdrfly","hdrgo");
  function hdrLogic(){if(Date.now()<ign){lastY=b.scrollTop;return}var y=b.scrollTop,dy=y-lastY;lastY=y;if(!dy)return;if(dy*acc<0)acc=0;acc+=dy;if(acc>70&&y>100)hdr(true);else if(acc<-18||y<40)hdr(false)}
  var rsT=0;function rsSave(){clearTimeout(rsT);rsT=0;if(rsPath&&myTok===vTok)rsSet(rsPath,pageNow())}rsFlush=rsSave;
  b.onscroll=function(){hdrLogic();if(!raf)raf=requestAnimationFrame(upd);poke();if(b.__sc)b.__sc();clearTimeout(rsT);rsT=setTimeout(rsSave,300)};b.onpointerdown=function(){poke()};
@@ -956,96 +959,118 @@ async function getBuf(path,url){   // Drive files come through the Apps Script (
  if(!t||t==="denied"||t.length<50)throw new Error("Drive file not available");
  var s=atob(t),u=new Uint8Array(s.length);for(var i=0;i<s.length;i++)u[i]=s.charCodeAt(i);
  var bu=URL.createObjectURL(new Blob([u],{type:f.m||"application/pdf"}));$("nvD").href=bu;$("nvO").href=bu;$("nvD").style.visibility=$("nvO").style.visibility="";return u.buffer}
-/* loading animation: a helper bear hops up and stacks page after page on your bear, who gets squashed like a cartoon. No reading needed; stops by itself when the file appears. */
+/* loading animation: your bear picks 3 files up off the ground, a helper bear hops up and adds more, he strains, then drops the lot and sits under the scattered pages. No restart: the helper keeps bringing pages, which pile up on his head until he loses balance and it topples; stops by itself when the file appears. */
 function ldBear(box){
+  box.style.paddingTop="";if(vOv)vOv.classList.remove("hdrhide","hdrfly","hdrgo");
+  var tx=box.querySelector(".tx"),nm=($("nvT")||{}).textContent;if(tx&&nm){tx.textContent="Bear is fetching "+nm+"…";tx.style.overflowWrap="anywhere";tx.style.padding="0 16px"}
   var host=box.querySelector(".ldsc2");if(!host)return;
   var home=document.getElementById("bear"),cs=getComputedStyle(home||document.documentElement);
   function col(n,d){return(cs.getPropertyValue(n)||"").trim()||d}
   var FUR=col("--fur","#c98d5f"),FUR2=col("--fur2","#b27a50"),EAR=col("--ear","#f6a9bd"),MUZ=col("--muz","#fbe6cf"),INK="#3a2420";
   function E(cx,cy,rx,ry,f,x){return'<ellipse cx="'+cx+'" cy="'+cy+'" rx="'+rx+'" ry="'+ry+'" fill="'+f+'"'+(x||"")+'/>'}
-  function P(d,w,x){return'<path d="'+d+'" fill="none" stroke="'+INK+'" stroke-width="'+(w||2.4)+'" stroke-linecap="round" stroke-linejoin="round"'+(x||"")+'/>'}
-  function arm(id,x){return'<g class="'+id+'">'+'<rect x="'+(x-7)+'" y="62" width="14" height="29" rx="7" fill="'+FUR2+'"/>'+E(x,86,6,6,EAR)+'</g>'}
-  function O(x){return E(x,40,8,9,"#fff",' stroke="'+INK+'" stroke-width="1.6"')+E(x,41,2.6,2.6,INK)}
-  function swirl(x){return P("M"+x+" 40a2 2 0 1 1 3 1a5 5 0 1 1-8-2a8 8 0 1 1 13 5",1.9)}
-  var face=[
-    E(37,40,4,5,INK)+E(63,40,4,5,INK)+E(38.5,38,1.4,1.4,"#fff")+E(64.5,38,1.4,1.4,"#fff")+P("M43 57q7 7 14 0"),
-    O(37)+O(63)+E(50,60,4,5,INK),
-    P("M32 35l10 6-10 6M68 35l-10 6 10 6",3)+'<rect x="40" y="56" width="20" height="9" rx="4" fill="#fff" stroke="'+INK+'" stroke-width="1.8"/>'+P("M41 60.5h18M46 56v9M54 56v9",1.2),
-    swirl(36)+swirl(64)+P("M40 58q5-4 10 0t10 0")+'<path d="M50 59q0 14 7 13t3-13z" fill="#ff7d9c" stroke="'+INK+'" stroke-width="1.6"/>'];
-  function puff(x,y){return'<g class="puff" data-x="'+x+'" data-y="'+y+'">'+E(0,0,6,5,"#fff")+E(6,-2,5,4,"#fff")+E(-4,-3,4,4,"#fff")+'</g>'}
-  // the helper: a small bear with a cheeky closed-eye grin
-  var mini=E(36,101,11,8,FUR2,' class="m1"')+E(64,101,11,8,FUR2,' class="m2"')+E(50,80,24,23,FUR)+E(50,84,13,13,MUZ)+
+  function P(d,w){return'<path d="'+d+'" fill="none" stroke="'+INK+'" stroke-width="'+(w||2.4)+'" stroke-linecap="round" stroke-linejoin="round"/>'}
+  var EYES=E(37,40,4,5,INK)+E(63,40,4,5,INK)+E(38.5,38,1.4,1.4,"#fff")+E(64.5,38,1.4,1.4,"#fff");
+  var FACE=[EYES+P("M43 57q7 7 14 0"),                                                  /* calm */
+    EYES+P("M31 31l11 2M69 31l-11 2")+P("M45 59q5 2 10 0"),                             /* concentrating */
+    P("M32 41q5-4 11 0M57 41q6-4 11 0",3)+'<rect x="42" y="56" width="16" height="7" rx="3.5" fill="#fff" stroke="'+INK+'" stroke-width="1.8"/>'+P("M50 56v7",1.2),   /* heaving */
+    E(37,39,5,6.5,INK)+E(63,39,5,6.5,INK)+E(38.5,36.5,1.8,1.8,"#fff")+E(64.5,36.5,1.8,1.8,"#fff")+E(50,61,6,7,INK),   /* oh no */
+    P("M32 40q5 5 11 0M57 40q6 5 11 0",3)+P("M43 58q7 5 14 0")+'<path d="M49 61q1 8 6 6t1-7z" fill="#ff7d9c"/>'];   /* buried, sheepish */
+  var mini=E(36,101,11,8,FUR2)+E(64,101,11,8,FUR2)+E(50,80,24,23,FUR)+E(50,84,13,13,MUZ)+
     E(26,22,11,11,FUR2)+E(26,22,6,6,EAR)+E(74,22,11,11,FUR2)+E(74,22,6,6,EAR)+E(50,44,32,29,FUR)+E(50,53,15,11,MUZ)+E(50,49,5,3.4,INK)+
     P("M33 42q5-7 10 0M57 42q5-7 10 0")+P("M44 56q6 7 12 0")+E(29,52,5,3,EAR)+E(71,52,5,3,EAR)+
     '<rect x="17" y="18" width="12" height="52" rx="6" fill="'+FUR2+'" transform="rotate(-14 26 68)"/><rect x="71" y="18" width="12" height="52" rx="6" fill="'+FUR2+'" transform="rotate(14 74 68)"/>';
+  var ARM='fill="none" stroke="'+FUR2+'" stroke-width="14" stroke-linecap="round"';
   host.innerHTML='<svg viewBox="0 0 250 290" width="100%" height="100%" aria-hidden="true"><g class="world"><rect class="gnd" x="0" y="272" height="7" rx="3.5" fill="rgba(255,255,255,.2)"/><g class="src"></g>'+
-    E(100,272,62,7,"rgba(0,0,0,.35)",' class="shd"')+
+    E(105,272,64,7,"rgba(0,0,0,.35)")+
     '<g class="bear"><g transform="translate(40,142) scale(1.2)">'+
-      E(33,98,12,9,FUR2)+E(67,98,12,9,FUR2)+E(33,100,6.5,4.5,EAR)+E(67,100,6.5,4.5,EAR)+E(50,80,28,25,FUR)+E(50,84,16,16,MUZ)+arm("aL",27)+
-      '<g class="eL">'+E(24,20,11,11,FUR2)+E(24,20,6,6,EAR)+'</g><g class="eR">'+E(76,20,11,11,FUR2)+E(76,20,6,6,EAR)+'</g>'+
-      E(50,44,35,32,FUR)+E(50,54,17,13,MUZ)+E(50,49,6,4,INK)+E(26,53,6,3.6,EAR,' class="bl" opacity=".55"')+E(74,53,6,3.6,EAR,' class="bl" opacity=".55"')+
-      face.map(function(f,i){return'<g class="f f'+i+'">'+f+'</g>'}).join("")+
-      arm("aR",73)+'</g></g>'+
-    '<g class="pile"></g><g class="mini">'+mini+'</g><g class="fly"></g><g class="drops" fill="#8fd6ff"><path d="M0 0q6 9 0 12t0-12z"/><path d="M0 0q6 9 0 12t0-12z"/></g>'+puff(0,0)+puff(0,0)+'<g class="stars" opacity="0" font-size="17"><text>⭐</text><text>💫</text></g></g></svg>';
-  var q=function(c){return host.querySelector("."+c)},bear=q("bear"),pile=q("pile"),fly=q("fly"),aL=q("aL"),aR=q("aR"),stars=q("stars"),helper=q("mini"),placed=false;
-  var PAGE='<rect x="-31" y="-10" width="62" height="10" rx="2" fill="#fff" stroke="#b9b3c9" stroke-width="1"/><path d="M-23-6.5h30M-23-3.5h40" stroke="#c9c3da" stroke-width="1.3"/>';
-  var MAX=13,n=0,sy=1,v=0,t0=null,held=null,SRC=200,lastW=0,lastH=0,first=true,calm=window.matchMedia&&matchMedia("(prefers-reduced-motion: reduce)").matches,started=performance.now();
+      '<g class="ftL">'+E(33,98,12,9,FUR2)+E(33,100,6.5,4.5,EAR)+'</g><g class="ftR">'+E(67,98,12,9,FUR2)+E(67,100,6.5,4.5,EAR)+'</g>'+
+      E(50,80,28,25,FUR)+E(50,84,16,16,MUZ)+
+      E(24,20,11,11,FUR2)+E(24,20,6,6,EAR)+E(76,20,11,11,FUR2)+E(76,20,6,6,EAR)+E(50,44,35,32,FUR)+E(50,54,17,13,MUZ)+E(50,49,6,4,INK)+E(25,53,6,3.6,EAR,' class="bl"')+E(75,53,6,3.6,EAR,' class="bl"')+
+      FACE.map(function(f,i){return'<g class="f f'+i+'">'+f+'</g>'}).join("")+
+      '<path class="aL" '+ARM+'/><path class="aR" '+ARM+'/></g></g>'+
+    '<g class="pile"></g><g class="hands">'+E(0,0,8,7,EAR,' class="h1"')+E(0,0,8,7,EAR,' class="h2"')+'</g><g class="mini">'+mini+'</g><g class="fly"></g></g></svg>';
+  var q=function(c){return host.querySelector("."+c)},bear=q("bear"),pile=q("pile"),fly=q("fly"),helper=q("mini"),aL=q("aL"),aR=q("aR");
+  var PAGE='<rect x="-27" y="-10" width="54" height="10" rx="2" fill="#fff" stroke="#b9b3c9" stroke-width="1"/><path d="M-20-6.5h26M-20-3.5h35" stroke="#c9c3da" stroke-width="1.3"/>';
+  var START=3,MAX=8,PICK=650,floor=[],drops=[],stack=[],TALL=9,topples=0,tipAt=0,i0=null,bonk=0,SRC=200,lastW=0,lastH=0,n=0,sag=0,t0=null,held=null,placed=false,fall=0,loose=[],calm=window.matchMedia&&matchMedia("(prefers-reduced-motion: reduce)").matches;
   function add(parent,html){var g=document.createElementNS("http://www.w3.org/2000/svg","g");g.innerHTML=html;parent.appendChild(g);return g}
-  function headY(){return 272-(272-156)*sy}
+  function at(el,x,y,r){el.setAttribute("transform","translate("+x+" "+y+") rotate("+(r||0)+")")}
+  var FLOOR=[[170,272,-8],[212,272,12],[190,263,6]];       /* where the first 3 files lie */
+  function reset(){pile.innerHTML="";fly.innerHTML="";loose=[];drops=[];stack=[];topples=0;tipAt=0;held=null;placed=false;fall=0;t0=null;i0=null;bonk=0;sag=0;n=0;
+    floor=FLOOR.map(function(p){var g=add(fly,PAGE);at(g,p[0],p[1],p[2]);return g})}
   function layout(){
     var w=host.clientWidth||250,H=Math.max(230,Math.min(500,window.innerHeight*.52));
-    if(w===lastW&&H===lastH)return;lastW=w;lastH=H;
-    if(w/(H/290)<250)H=w/250*290;
-    var W=w/(H/290),far=Math.min(W,470)-70;SRC=far>260?far:198;
-    var right=SRC>250?SRC+68:235,dx=W/2-(35+right)/2;   // middle of what you actually see
-    var gn=q("gnd");gn.setAttribute("x",SRC>250?5:-dx);gn.setAttribute("width",SRC>250?right+45:W);
+    if(w===lastW&&H===lastH)return;lastW=w;lastH=H;if(w/(H/290)<400)H=w/400*290;
+    var W=w/(H/290),far=Math.min(W,470)-125;SRC=far>260?far:215;
+    var right=SRC>250?SRC+62:250,dx=W/2-(10+right)/2;
+    var gn=q("gnd");gn.setAttribute("x",SRC>250?15:-dx);gn.setAttribute("width",SRC>250?right+20:W);
     host.style.height=H+"px";host.firstChild.setAttribute("viewBox","0 0 "+W+" 290");q("world").setAttribute("transform","translate("+dx+" 0)");
     var src=q("src");src.innerHTML="";src.style.display=SRC>250?"":"none";
-    for(var i=0;i<9;i++){var g=add(src,PAGE);g.setAttribute("transform","translate("+(SRC+6+((i*7)%9-4))+" "+(272-i*9)+") rotate("+((i*5)%7-3)+")")}}
+    for(var i=0;i<9;i++)at(add(src,PAGE),SRC+30+((i*7)%9-4),272-i*9,(i*5)%7-3)}
+  /* a point in the bear's own drawing -> the screen drawing */
+  function world(x,y){return[40+x*1.2,142+y*1.2]}
+  function collapse(now){
+    fall=now;var kids=[].slice.call(pile.childNodes);if(held){kids.push(held);placed=true}held=null;
+    /* where each page ends up: on his head, on his tummy, and strewn around */
+    var END=[[88,276,-8],[140,275,12],[46,274,17],[178,276,-20],[72,246,24],[126,252,-28],[98,171,9],[104,262,-6],[160,262,31],[58,265,-30],[118,166,-16]];
+    kids.forEach(function(g,i){var m=/translate\(([-\d.]+)[ ,]+([-\d.]+)\)/.exec(g.getAttribute("transform")||"")||[0,150,150],e=END[i%END.length];fly.appendChild(g);
+      loose.push({g:g,x:+m[1],y:+m[2],ex:e[0],ey:e[1],er:e[2],d:i*35,spin:(i%2?1:-1)*(120+i*25)})})}
   function frame(now){
-    if(!host.isConnected)return;
-    layout();
-    var trip=Math.max(0,SRC-198),go=Math.min(900,260+trip*1.7);   // the farther the paper pile, the longer (and faster) the run
-    if(t0===null)t0=now-go;   // first delivery starts next to him, so something lands at once
-    var k=Math.min(n,MAX),HOP=420,el=now-t0,dur=go*2+HOP;
-    // spring: the heavier the pile, the flatter he is (and he bounces like jelly)
-    var goal=1-k*.031;v+=(goal-sy)*.17;v*=.8;sy+=v;
-    var level=k<3?0:k<6?1:k<10?2:3,shake=calm?0:[0,.5,1.6,2.4][level]*Math.sin(now/28),reel=level===3&&!calm?Math.sin(now/190)*4:0;
-    bear.setAttribute("transform","translate("+(100+shake+reel)+" 272) scale("+(1+(1-sy)*.8)+" "+sy+") translate(-100 -272)");
-    for(var i=0;i<4;i++)q("f"+i).style.display=i===level?"":"none";
-    if(level===0&&now%2600<120)q("f0").setAttribute("transform","translate(0 36) scale(1 .12)");else q("f0").removeAttribute("transform");   // blink
-    [].forEach.call(host.querySelectorAll(".bl"),function(b){b.setAttribute("opacity",.5+level*.17);b.setAttribute("rx",6+level*1.6);b.setAttribute("fill",level>1?"#ff5f6d":EAR)});
-    q("eL").setAttribute("transform","rotate("+(-level*9+(level>1?Math.sin(now/90)*5:0))+" 33 30) translate(0 "+level*3+")");q("eR").setAttribute("transform","rotate("+(level*9-(level>1?Math.sin(now/90)*5:0))+" 67 30) translate(0 "+level*3+")");
-    q("shd").setAttribute("rx",62+k*2);
-    // sweat flying off both sides, steam from the ears when it is too much
-    var headTop=272-(272-156)*sy;
-    [].forEach.call(q("drops").childNodes,function(d,i){var a=(now/600+i*.5)%1,dir=i?1:-1;d.setAttribute("opacity",level>=2?1-a:0);d.setAttribute("transform","translate("+(100+dir*(48+a*30))+" "+(headTop+22-a*26+a*a*40)+") rotate("+(-dir*50)+")")});
-    [].forEach.call(host.querySelectorAll(".puff"),function(g,i){var a=(now/500+i*.5)%1,dir=i?1:-1;g.setAttribute("opacity",level===3?1-a:0);g.setAttribute("transform","translate("+(100+dir*(52+a*24))+" "+(headTop+4-a*40)+") scale("+(.6+a*.8)+")")});
-    // the pile sits on his head and sways more as it grows
-    var hy=headY(),sway=calm?0:Math.sin(now/240)*Math.min(n,MAX)*.33;
-    pile.setAttribute("transform","translate("+(100+shake)+" "+hy+") rotate("+sway+")");
-    // his paws flail more and more
-    var flail=calm?0:Math.sin(now/(level>1?60:200))*[4,10,22,34][level];
-    aL.setAttribute("transform","rotate("+(8+level*34+flail)+" 27 66)");aR.setAttribute("transform","rotate("+(-8-level*34+flail)+" 73 66)");
-    // helper: walk in holding a page, hop up, slap it on top, walk back for the next
-    var top=hy-Math.min(pile.childNodes.length,MAX)*9,HOME=198,OUT=Math.max(SRC,250),x,y=0,walk=true,face=-1,hop=-1;
-    if(el<go){var a1=el/go;x=OUT+(HOME-OUT)*a1}
-    else if(el<go+HOP){hop=(el-go)/HOP;walk=false;x=HOME-Math.sin(hop*Math.PI)*34;y=Math.sin(hop*Math.PI)*Math.max(20,182-top)}
+    if(!host.isConnected)return;layout();
+    var bend=0,pu=0,picking=false;                           /* first: bend down and pick up the files, one by one */
+    if(!fall&&n<START){if(i0===null)i0=now;var s=(now-i0)/PICK;
+      while(n<Math.min(Math.floor(s),START)){fly.removeChild(floor[n]);add(pile,PAGE);n++}
+      if(n<START){picking=true;pu=s-Math.floor(s);bend=pu<.4?pu/.4:1-(pu-.4)/.6}}
+    var go=Math.max(220,Math.min(340,(SRC-198)*1.2+180)),HOP=260;if(t0===null||picking)t0=now;
+    var k=Math.max(0,n-START)/(MAX-START);                       /* 0 = easy, 1 = too much */
+    var level=fall?(now-fall<500||now-bonk<220?3:stack.length>=6?2:stack.length>=3?1:4):k<.25?0:k<.6?1:2;
+    for(var i=0;i<5;i++)q("f"+i).style.display=i===level?"":"none";
+    if(level===0&&now%2400<120)q("f0").setAttribute("transform","translate(0 36) scale(1 .12)");else q("f0").removeAttribute("transform");
+    [].forEach.call(host.querySelectorAll(".bl"),function(b){b.setAttribute("opacity",.45+k*.5);b.setAttribute("rx",6+k*3)});
+    sag+=((fall?1:k)-sag)*.1;
+    var shake=calm||fall?0:Math.sin(now/45)*Math.max(0,k-.35)*3.2;          /* arms and legs tremble */
+    var f=fall?Math.min(1,(now-fall)/320):0,fe=f*f;
+    var sq=1-.09*sag-.13*fe-.06*bend-(now-bonk<220?.05:0), lean=(fall?-4-9*fe:-sag*5+(calm?0:Math.sin(now/260)*sag*1.6))+16*bend;
+    bear.setAttribute("transform","rotate("+lean+" 100 272) translate("+(100+shake*.6)+" 272) scale("+(1+(1-sq)*.7)+" "+sq+") translate(-100 -272)");
+    q("ftL").setAttribute("transform","translate("+(-6*sag-13*fe)+" "+(-9*fe)+") rotate("+(35*fe)+" 33 98)");q("ftR").setAttribute("transform","translate("+(6*sag+13*fe)+" "+(-9*fe)+") rotate("+(-35*fe)+" 67 98)");
+    /* hands hold the pile out in front of him; they sink as it gets heavy, and fly up when he lets go */
+    var hy=80+17*sag+shake*.5+22*bend, hx1=fall?-2+2*(1-fe):68, hx2=fall?104:106, hyy=fall?hy+(90-hy)*fe-34*Math.sin(f*Math.PI):hy;
+    aL.setAttribute("d","M27 68Q"+(fall?12:34)+" "+(fall?hy+(76-hy)*fe:hy+14)+" "+hx1+" "+hyy);aR.setAttribute("d","M73 68Q"+(fall?92:82)+" "+(fall?hy+(76-hy)*fe:hy+12)+" "+hx2+" "+hyy);
+    var h1=world(hx1,hyy),h2=world(hx2,hyy);
+    q("h1").setAttribute("cx",h1[0]);q("h1").setAttribute("cy",h1[1]);q("h2").setAttribute("cx",h2[0]);q("h2").setAttribute("cy",h2[1]);
+    var baseX=world(87,0)[0]+shake+18*bend, baseY=272-(272-world(0,hy)[1])*sq-4;
+    var tip=calm?0:Math.sin(now/230)*sag*.55;                    /* the tower leans further the taller it gets */
+    var count=pile.childNodes.length, topX=baseX+tip*Math.pow(count,1.6)*.5, topY=baseY-count*9;
+    if(!fall)[].forEach.call(pile.childNodes,function(g,i){at(g,baseX+tip*Math.pow(i,1.6)*.5+((i*7)%9-4)*.6,baseY-i*9,tip*i*.8+((i*5)%7-3)*.6)});
+    loose.forEach(function(p){var u=Math.max(0,Math.min(1,(now-fall-p.d)/650));at(p.g,p.x+(p.ex-p.x)*u,p.y+(p.ey-p.y)*u*u-Math.sin(u*Math.PI)*46,p.er+p.spin*(1-u)*(u>0?1:0))});
+    /* the helper: run over with a page, hop, put it on top, run back */
+    var el=now-t0,dur=go*2+HOP,HOME=206,OUT=Math.max(SRC+20,262),x=OUT,y=0,walk=!picking,face=-1,hop=-1;
+    if(picking){var g=floor[n],p=FLOOR[n],m=Math.max(0,(pu-.4)/.6);   /* the file travels from the ground into his hands */
+      at(g,p[0]+(baseX-p[0])*m,p[1]+(baseY-n*9-p[1])*m,p[2]*(1-m))}
+    var sway=0;
+    if(fall){var h=stack.length/TALL;sway=(calm?.15:Math.sin(now/240))*h*h*.9;   /* the taller the pile, the harder it sways */
+      stack.forEach(function(g,i){at(g,98+sway*Math.pow(i,1.6)+((i*7)%9-4)*.6,171-i*9,sway*i*2+((i*5)%7-3))});
+      topX=98+sway*Math.pow(stack.length,1.6);topY=171-stack.length*9}
+    if(el<go)x=OUT+(HOME-OUT)*(el/go);
+    else if(el<go+HOP){hop=(el-go)/HOP;walk=false;x=HOME-Math.sin(hop*Math.PI)*30;y=Math.sin(hop*Math.PI)*Math.max(16,186-topY)}
     else{x=HOME+(OUT-HOME)*Math.min(1,(el-go-HOP)/go);face=1}
     var bob=walk?Math.abs(Math.sin(now/70))*5:0,my=272-y-bob;
     helper.setAttribute("transform","translate("+x+" "+my+") scale("+(face*.72)+" .72) translate(-50 -109) rotate("+(walk?Math.sin(now/70)*4:0)+" 50 100)");
-    if(!placed&&!held&&el<go+HOP)held=add(fly,PAGE);
-    if(held){if(el>=go+HOP)hop=1;var hx=x,hh=my-66,u2=hop<.2&&hop>=0?0:hop<0?0:Math.min(1,(hop-.2)/.3),e=u2*u2*(3-2*u2);
-      held.setAttribute("transform","translate("+(hx+(100-hx)*e)+" "+(hh+(top-hh)*e-Math.sin(e*Math.PI)*16)+") rotate("+(Math.sin(now/110)*6*(1-e))+")");
-      if(u2>=1){fly.removeChild(held);held=null;placed=true;n++;
-        if(pile.childNodes.length<MAX){var i2=pile.childNodes.length,g=add(pile,PAGE);g.setAttribute("transform","translate("+((i2*7)%11-5)+" "+(-i2*9)+") rotate("+((i2*5)%9-4)+")")}
-        else{var off=add(fly,PAGE),born=now,from=top;(function drop(tm){var d=(tm-born)/700;if(d>=1||!host.isConnected){off.remove();return}off.setAttribute("transform","translate("+(100-78*d)+" "+(from+150*d*d)+") rotate("+(-200*d)+")");requestAnimationFrame(drop)})(now)}
-        v-=.06}}   // the thump
-    stars.setAttribute("opacity",level===3?1:0);
-    [].forEach.call(stars.childNodes,function(s,i){var a=now/300+i*Math.PI;s.setAttribute("x",92+Math.cos(a)*56);s.setAttribute("y",hy+36+Math.sin(a)*12)});
+    if(!picking&&!placed&&!held&&el<go+HOP)held=add(fly,PAGE);
+    if(held){var u2=hop<0?(el>=go+HOP?1:0):Math.max(0,Math.min(1,(hop-.15)/.35)),e=u2*u2*(3-2*u2),sx=x,sy=my-66;
+      at(held,sx+(topX-sx)*e,sy+(topY-sy)*e-Math.sin(e*Math.PI)*14,Math.sin(now/110)*5*(1-e));
+      if(u2>=1){placed=true;
+        if(fall){bonk=now;stack.push(held);held=null;at(stack[stack.length-1],topX,topY);
+          if(stack.length>=TALL&&!tipAt)tipAt=now+450}
+        else{fly.removeChild(held);held=null;n++;add(pile,PAGE);at(pile.lastChild,topX,topY);sag+=.08;if(n>=MAX)collapse(now)}}}
+    if(tipAt&&now>=tipAt){var side=topples++%2?1:-1;tipAt=0;bonk=now+250;          /* balance lost: the whole pile goes over to one side */
+      stack.forEach(function(g,i){drops.push({g:g,t:now+i*30,side:side,x:98+sway*Math.pow(i,1.6),y:171-i*9,
+        ex:100+side*(50+i*9),ey:276-(i*5)%9,er:(i*37)%50-25})});stack=[];
+      while(drops.length>14)fly.removeChild(drops.shift().g)}
+    drops.forEach(function(p){var u=Math.max(0,Math.min(1,(now-p.t)/750));
+      at(p.g,p.x+(p.ex-p.x)*u,p.y+(p.ey-p.y)*u*u-Math.sin(u*Math.PI)*22,(p.er+p.side*360)*u)});
     if(el>=dur){t0=now;placed=false}
     requestAnimationFrame(frame)}
-  requestAnimationFrame(frame);
+  reset();requestAnimationFrame(frame);
 }
 var LD_SCENE='<div class="ldsc2"></div>';
 /* Open button: Drive link and/or the browser's own viewer. 2 choices = small menu, 1 choice = direct link, none = hidden (e.g. Android + GitHub file) */
@@ -1064,7 +1089,7 @@ function toggleMenu(a,path){var m=$("nvMenu");if(m){var same=m.__a===a;m.remove(
  m.onclick=function(e){var t=e.target.closest("a");if(!t)return;if(t.classList.contains("dis")){e.preventDefault();return}setTimeout(function(){m.remove()},50)};
  vOv.appendChild(m)}
 document.addEventListener("click",function(e){var m=$("nvMenu");if(m&&!(e.target.closest&&e.target.closest(".nvopen,#nvMenu")))m.remove()});
-function goFS(){var d=document.documentElement;try{if(!document.fullscreenElement&&d.requestFullscreen)d.requestFullscreen().catch(function(){var f=$("nvF");if(f)f.style.display="none"})}catch(x){}}
+function goFS(){var d=document.documentElement;try{if(!document.fullscreenElement&&d.requestFullscreen)d.requestFullscreen().catch(function(){})}catch(x){}}   /* from a link the browser refuses; the Full screen button stays */
 /* resume reading: the last page of each PDF is kept on this phone (page numbers only, the 30 newest PDFs, about 2 KB; page 1 is not kept) */
 var RS_KEY="nvResume",RS_MAX=30,rsPath="",rsFlush=null;
 function rsLoad(){try{var a=JSON.parse(localStorage.getItem(RS_KEY)||"[]");return Array.isArray(a)?a:[]}catch(e){return[]}}
@@ -1084,6 +1109,7 @@ async function openV(path,name,pre){window.__nvCur=path;if(window.__urlSet){var 
   var doc=await openPdf(buf);if(my!==vTok)return;rsPath=path;
   var p1=await doc.getPage(1),v1=p1.getViewport({scale:1}),cw=b.clientWidth||360;
   b.innerHTML='<div class="nvi" id="nvI"></div>';var host=$("nvI");vZ=Math.min(1,900/cw);host.style.setProperty("--z",vZ);
+  KEPT.forEach(function(d){var i=d.querySelector("img.nvkeep");if(i)URL.revokeObjectURL(i.src)});KEPT=[];
   if(vIO)vIO.disconnect();if(vDoc&&vDoc!==doc){try{vDoc.destroy()}catch(er){}}vDoc=doc;
   var want=[],busy=false,tm=0,pl=0,vq=0,lastTop=b.scrollTop,dir=1,lastSc=0,vel=0,sT=b.scrollTop,sTm=Date.now();
   function pump(){clearTimeout(tm);tm=0;if(busy||my!==vTok||b.__pin)return;var br=b.getBoundingClientRect(),cy=br.top+br.height/2,idle=Date.now()-lastSc>=130,best=null,bd=1e9,miss=false;var fast=!idle&&vel>1.8;   /* flinging fast: nothing is drawn, so the scroll stays smooth; pages show "loading" text and are drawn when it slows down */
@@ -1095,9 +1121,15 @@ async function openV(path,name,pre){window.__nvCur=path;if(window.__urlSet){var 
    drawPg(doc,best,cw,my,idle,fast).catch(function(){}).then(function(){best.__rend=0;busy=false;if(my===vTok)pump()})}
   b.__sc=function(){lastSc=Date.now();if(!vq)vq=requestAnimationFrame(function(){vq=0;var n=Date.now(),dt=n-sTm,y=b.scrollTop;if(dt>0)vel=vel*.6+Math.abs(y-sT)/dt*.4;sT=y;sTm=n});clearTimeout(tm);tm=setTimeout(pump,150);if(!pl)pl=setTimeout(function(){pl=0;pump()},220);want.forEach(function(e){if(e.__rend&&e.__hiR&&e.__task){try{e.__task.cancel()}catch(x){}}})};   // scrolling stopped -> sharpen
   var io=vIO=new IntersectionObserver(function(es){es.forEach(function(e){var d=e.target;
-   if(e.isIntersecting){if(!d.__want){d.__want=1;want.push(d)}}
-   else if(d.__want){want=want.filter(function(x){return x!==d});undraw(d)}});pump()},{root:b,rootMargin:"120% 0px"});
+   if(e.isIntersecting){if(!d.__want||d.__bg){d.__bg=0;d.__want=1;want.push(d)}}
+   else if(d.__want){want=want.filter(function(x){return x!==d});undraw(d)}});pump()},{root:b,rootMargin:"170% 0px"});
   for(var i=1;i<=doc.numPages;i++){var d=document.createElement("div");d.className="nvp";d.setAttribute("data-n",i);d.style.aspectRatio=v1.width+" / "+v1.height;host.appendChild(d);io.observe(d)}
+  (async function(){var ch=host.children;function nap(ms){return new Promise(function(r){setTimeout(r,ms)})}
+   while(my===vTok&&KEPT.length<KEEP_MAX){await nap(350);if(Date.now()-lastSc<900||[].some.call(ch,function(d){return d.__want&&(!d.__done||d.__lo)}))continue;
+    var top=b.scrollTop,best=null,bd=1e12;[].forEach.call(ch,function(d){if(!d.__done&&!d.__want){var x=Math.abs(d.offsetTop-top);if(x<bd){bd=x;best=d}}});
+    if(!best){if([].every.call(ch,function(d){return d.__done}))return;continue}
+    best.__want=1;best.__bg=1;try{await drawPg(doc,best,host.clientWidth||b.clientWidth,my,true)}catch(er){}   /* sharp: it is never redrawn */
+    if(best.__bg){best.__bg=0;undraw(best)}}})();
   (async function(){var ch=host.children;   // every page gets its REAL size (page 1 may differ); pages above the screen keep your place
    for(var i=2;i<=doc.numPages;i++){if(my!==vTok)return;while(Date.now()-lastSc<250&&my===vTok)await new Promise(function(r){setTimeout(r,150)});
     try{var pg=await doc.getPage(i),vp=pg.getViewport({scale:1}),el=ch[i-1];if(!el)continue;var ar=vp.width+" / "+vp.height;
@@ -1152,7 +1184,7 @@ window.__nvImage=function(src,name,dlHref,del){   /* shows any picture (a url, o
  var o=viewer(),my=++vTok,b=$("nvB");embOff();b.style.touchAction="";budSeen={};clearTimeout(budT);vZ=1;o.classList.remove("hidden");document.documentElement.style.overflow="hidden";goFS();
  $("nvT").textContent=name||"";nvDel(del);var sb=$("nvS");if(sb)sb.style.display="none";$("nvO").href="#";$("nvOp").style.display="none";$("nvNav").style.display="none";$("nvInfo").className="nvinfo hidden";$("nvInfo").innerHTML="";window.__nvInf=[];
  $("nvD").removeAttribute("href");$("nvD").setAttribute("download",name||"image");$("nvD").style.visibility=dlHref?"":"hidden";if(dlHref)$("nvD").href=dlHref;
- b.innerHTML='<div class="nvld">'+LD_SCENE+'<div class="tx">Bear is fetching your picture<span class="d">.</span><span class="d">.</span><span class="d">.</span></div></div>';
+ b.innerHTML='<div class="nvld">'+LD_SCENE+'<div class="tx">Bear is fetching your picture<span class="d">.</span><span class="d">.</span><span class="d">.</span></div></div>';ldBear(b);
  Promise.resolve(src).then(function(u){if(my!==vTok)return;b.innerHTML='<div class="nvi" id="nvI"><div class="nvp rdy"><img alt="" style="display:block;width:100%;height:auto"></div></div>';b.querySelector("img").src=u;if(!dlHref){$("nvD").href=u;$("nvD").style.visibility=""}})
  .catch(function(){if(my===vTok)b.innerHTML='<p class="nvm">Could not show this picture here.</p>'})};
 window.__testLoading=function(){var o=viewer(),b=$("nvB"),f=FILES.filter(function(x){return x.id})[0]||FILES[0],path=f?f.p:"";   /* admin test button: shows the loading screen only, it never finishes (press Close) */

@@ -452,6 +452,10 @@ const ASSET_FILES = {
 <script src="https://cdn.jsdelivr.net/npm/docx-preview@0.3.3/dist/docx-preview.min.js"></script>
 <link rel="stylesheet" href="style.css?v=11"><script>/* manual Light/Dark choice (profile menu): set before anything paints; also makes every "prefers dark?" check in the other scripts follow the choice */try{var __m=localStorage.getItem("themeMode");if(__m==="light"||__m==="dark"){document.documentElement.setAttribute("data-theme",__m);var __o=window.matchMedia.bind(window);window.matchMedia=function(q){if(/prefers-color-scheme\s*:\s*dark/.test(q)){return{matches:__m==="dark",media:q,onchange:null,addListener:function(){},removeListener:function(){},addEventListener:function(){},removeEventListener:function(){},dispatchEvent:function(){return false}}}return __o(q)}}}catch(e){}</script><script>/* paint the saved theme immediately (no colour flash on load) */try{var v=JSON.parse(localStorage.getItem("themeVars")||"null");if(v&&v._d===(matchMedia("(prefers-color-scheme: dark)").matches?1:0))for(var n in v)if(n[0]==="-")document.documentElement.style.setProperty(n,v[n])}catch(e){}</script>
 </head><body>
+<script>/* opening a shared file or folder link: cover the home page until it is ready */
+if(/[?&]nf=[\w-]{10,}/.test(location.search))(function(){var d=document.createElement("div");d.id="splash";d.style.cssText="position:fixed;inset:0;z-index:9000;background:#1c1c1c;color:#fff;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:14px;font-size:64px";
+d.innerHTML='<style>@keyframes spb{50%{transform:translateY(-14px)}}@keyframes spp{50%{opacity:.25}}</style><span style="animation:spb .8s ease-in-out infinite">🧸</span><span style="font-size:30px;animation:spp 1s infinite">📄</span>';
+document.body.appendChild(d);window.__splashOff=function(){d.remove()};d.onclick=window.__splashOff;setTimeout(window.__splashOff,12000)})();</script>
 <div id="warn" class="modal hidden" role="dialog" aria-modal="true" aria-labelledby="warnT">
  <div class="mbox"><div class="micon">⚠️</div><h3 id="warnT"></h3><p id="warnMsg"></p>
   <button class="p wide" id="warnYes"></button>
@@ -529,7 +533,7 @@ window.__V=Date.now();
 ["mine.js","notes.js","notes-admin.js","notes-info.js","photos-pdf.js","pdf-edit.js","docx-pdf.js","kawaii-extras.js","ai-context.js","ask-bear.js","auth.js","chat.js","appnav.js"].forEach(function(f){var l=document.createElement("link");l.rel="preload";l.as="script";l.href=f+"?v="+window.__V;document.head.appendChild(l)});
 </script>
 <script src="front-items.js?v=6"></script>
-<script src="app.js?v=27"></script>
+<script src="app.js?v=28"></script>
 <script src="viewer-mode.js?v=1"></script>
 <script>
 /* app.js builds the page only after the pictures have loaded, and these extra scripts need what it builds (see the

@@ -802,14 +802,19 @@ document.addEventListener("click", function (e) {   // 📤 on a file: share a l
   window.__shareLink(window.__fileLink(fid(n)), disp(n.n));
 }, true);
 (function openShared() {   // a shared link (?nf=<Drive file id>) opens the file in the viewer over the Home page; it keeps working after the file is moved in Drive
-  var m = /[?&]nf=([\w-]{10,})/.exec(window.__url0 || location.search) || /^#nf=([\w-]{10,})/.exec(location.hash); if (!m) return; var tries = 0;
+  var m = /[?&]nf=([\w-]{10,})/.exec(window.__url0 || location.search) || /^#nf=([\w-]{10,})/.exec(location.hash); if (!m) return; var tries = 0, done = false;
+  function off() { if (window.__splashOff) window.__splashOff(); }
+  function show1(p, name) { done = true; window.show(["s1"]); (function go(t) { if (!window.__nvOpen && t < 40) { setTimeout(function () { go(t + 1); }, 100); return; } var a = document.createElement("a"); a.className = "nfv"; a.href = "#"; a.style.display = "none"; a.setAttribute("data-p", p); a.setAttribute("data-n", name); document.body.appendChild(a); a.click(); a.remove(); off(); })(0); window.__urlOn = true; }
+  // the share list already knows the file's name, so a file can open before the folders have loaded
+  if (window.__shareReady) window.__shareReady.then(function (l) { var nm = String((l && l[m[1]]) || "").replace(/^\S+ /, ""); if (!done && viewable(nm)) show1("D/" + m[1] + "." + ext({ n: nm }), disp(nm)); });
   (function wait() {
+    if (done) return;
     if (!T) { if (tries++ < 80) setTimeout(wait, 250); return; }
     var n = null; T.nodes.forEach(function (x) { if (!n && !x.sc && fid(x) === m[1]) n = x; }); if (!n) T.nodes.forEach(function (x) { if (!n && fid(x) === m[1]) n = x; });
-    if (!n) { note("That file is not on this website any more.", 1); return; }
+    if (!n) { off(); note("That file is not on this website any more.", 1); return; }
     var p = pOf(n);
-    if (!n.f && viewable(p)) { window.show(["s1"]); setTimeout(function () { var a = document.createElement("a"); a.className = "nfv"; a.href = "#"; a.style.display = "none"; a.setAttribute("data-p", p); a.setAttribute("data-n", disp(n.n)); document.body.appendChild(a); a.click(); a.remove(); }, 0); }
-    else L.goTo(n.i);
+    if (!n.f && viewable(p)) { show1(p, disp(n.n)); return; }
+    L.goTo(n.i); off();
     window.__urlOn = true;
   })();
 })();

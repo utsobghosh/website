@@ -454,7 +454,7 @@ window.__toast=function(m){var t=document.createElement("div");t.textContent=m;t
 window.__fileLink=function(id){return location.origin+location.pathname+"?nf="+encodeURIComponent(id)};   // a link that opens this folder or file inside the website
 // ----- share pages: a file/folder with a page in s/ (see share-pages.gs) is shared as that page; anything else as the normal link -----
 var SHARE_LIST={};
-fetch("s/list.json",{cache:"no-store"}).then(function(r){return r.ok?r.json():null}).then(function(j){if(j&&j.n)SHARE_LIST=j.n}).catch(function(){});
+window.__shareReady=fetch("s/list.json",{cache:"no-store"}).then(function(r){return r.ok?r.json():null}).then(function(j){if(j&&j.n)SHARE_LIST=j.n;return SHARE_LIST}).catch(function(){return SHARE_LIST});
 window.__sharePage=function(url){try{var u=new URL(url,location.href),id=u.searchParams.get("nf"),tool=u.searchParams.get("tool");if(!id&&tool)id="t-"+tool;
   if(id&&Object.prototype.hasOwnProperty.call(SHARE_LIST,id))return u.origin+u.pathname.replace(/[^\/]*$/,"")+"s/"+id+".html"}catch(e){}return url};
 (function(){var f;Object.defineProperty(window,"__shareLink",{configurable:true,get:function(){return f},   // notes.js sets its own __shareLink later: wrap that one too
