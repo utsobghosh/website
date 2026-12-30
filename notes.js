@@ -869,7 +869,11 @@ if(window.ResizeObserver)new ResizeObserver(fit).observe(h);if(window.MutationOb
    [].forEach.call(m.querySelectorAll("button"),function(b){b.style.cssText="display:block;width:100%;text-align:left;margin:0;padding:10px 12px;border:0;background:none;color:inherit;font:600 15px system-ui,sans-serif;cursor:pointer;border-radius:8px;box-shadow:none"});
    m.onclick=function(ev){var b=ev.target.closest("button");if(!b)return;m.remove();if(b.getAttribute("data-k")==="s"){if(st)st.click()}else{var id=(/^D\/([\w-]+)/.exec(window.__nvCur||"")||[])[1];window.__shareLink(id?window.__fileLink(id):location.origin+location.pathname,vOv.querySelector("#nvT").textContent)}};
    document.body.appendChild(m);setTimeout(function(){document.addEventListener("click",function(){m.remove()},{once:true})},0)};
-  var dl=vOv.querySelector("#nvD");if(dl)dl.addEventListener("click",function(){if(window.IAB&&window.iabSheet)setTimeout(window.iabSheet,1500);else if(window.IAB)toast("Downloads can fail inside Messenger. Tap ⋮ and open in your browser, then try again.")});
+  var dl=vOv.querySelector("#nvD");if(dl)dl.addEventListener("click",function(e){
+  // Android inside Messenger: give the download to Chrome (Messenger asks "leave app?"), because downloading in here often does nothing
+  if(window.IAB&&!(window.APP&&window.APP.IOS)&&/Android/i.test(navigator.userAgent)){var m=/[?&]id=([\w-]+)/.exec(dl.href)||/^D\/([\w-]+)/.exec(window.__nvCur||"");
+    if(m){e.preventDefault();var u="drive.google.com/uc?export=download&id="+m[1];location.href="intent://"+u+"#Intent;scheme=https;package=com.android.chrome;S.browser_fallback_url="+encodeURIComponent("https://"+u)+";end";return}}
+  if(window.IAB&&window.iabSheet)setTimeout(window.iabSheet,1500);else if(window.IAB)toast("Downloads can fail inside Messenger. Tap ⋮ and open in your browser, then try again.")});
  })();
  vOv.insertAdjacentHTML("beforeend",'<div class="nvbud"><span class="nvbe" id="nvBe">🧸</span><span class="nvbm" id="nvBm"></span></div>');
  vOv.querySelector("#nvBe").onclick=function(){budSay((window.bearPick&&window.bearPick("study"))||BUD_MSG[Math.floor(Math.random()*BUD_MSG.length)],1)};
@@ -1098,10 +1102,10 @@ function rsSet(p,n){try{var a=rsLoad().filter(function(x){return x[0]!==p});if(n
 document.addEventListener("visibilitychange",function(){if(document.hidden&&rsFlush)rsFlush()});window.addEventListener("pagehide",function(){if(rsFlush)rsFlush()});document.addEventListener("click",function(e){if(rsFlush&&e.target.closest&&e.target.closest("#nvX"))rsFlush()},true);   // saved when the viewer is closed, whatever else is attached to the Close button
 var ownReader=0;
 async function openV(path,name,pre){
-  // inside Messenger etc.: Drive's own viewer shows PDF pages almost at once, in this same page. Our reader has to download the whole file first.
-  var own=ownReader;ownReader=0;
-  if(window.IAB&&!pre&&!own&&/\.pdf$/i.test(path)){var fe=FILES.filter(function(x){return x.p===path})[0],um0=/^D\/([\w-]+)/.exec(path),did=(fe&&fe.id)||(um0&&um0[1]);
-    if(did){window.__nvCur=path;if(window.__urlSet&&um0)window.__urlSet({nf:um0[1]});if(rsFlush){rsFlush();rsFlush=null}rsPath="";if(openEmb(path,name,{id:did})){goFS();return}}}window.__nvCur=path;if(window.__urlSet){var um=/^D\/([\w-]+)/.exec(path);if(um)window.__urlSet({nf:um[1]})}if(rsFlush){rsFlush();rsFlush=null}rsPath="";if($("nvDel"))nvDel(null);var _sb=$("nvS");if(_sb)_sb.style.display="";embOff();$("nvB")&&($("nvB").style.touchAction="");budSeen={};clearTimeout(budT);
+  // Drive PDFs open in Drive's own viewer page, in this same tab (no new tab; the phone's Back button returns here)
+  if(!pre&&/\.pdf$/i.test(path)){var fe=FILES.filter(function(x){return x.p===path})[0],um0=/^D\/([\w-]+)/.exec(path),did=(fe&&fe.id)||(um0&&um0[1]);
+    if(did){var url0="https://drive.google.com/file/d/"+encodeURIComponent(did)+"/view",u0=String(window.__url0||"");if(window.__splashOff)window.__splashOff();
+      if(!window.__linkDone&&u0.indexOf("nf="+did)>=0){window.__linkDone=1;location.replace(url0)}else location.href=url0;return}}window.__nvCur=path;if(window.__urlSet){var um=/^D\/([\w-]+)/.exec(path);if(um)window.__urlSet({nf:um[1]})}if(rsFlush){rsFlush();rsFlush=null}rsPath="";if($("nvDel"))nvDel(null);var _sb=$("nvS");if(_sb)_sb.style.display="";embOff();$("nvB")&&($("nvB").style.touchAction="");budSeen={};clearTimeout(budT);
  var o=viewer(),my=++vTok,b=$("nvB"),url=encodeURI(path);vZ=1;o.classList.remove("hidden");document.documentElement.style.overflow="hidden";
  goFS();   // full screen: hides the browser tabs/address bar (not on iPhone Safari)
  $("nvT").textContent=name;var sb=$("nvS");if(sb){sb.setAttribute("data-star",path);syncStars()}$("nvD").href=url;$("nvD").setAttribute("download",name+(isImg(path)?path.slice(path.lastIndexOf(".")):".pdf"));$("nvO").href=url;$("nvO").style.display=(isImg(path)||navigator.pdfViewerEnabled===true)?"":"none";$("nvD").style.visibility=$("nvO").style.visibility=FILES.some(function(x){return x.p===path&&x.id})?"hidden":"";   // Drive files have no real link until they are downloaded: buttons appear when ready   // "Open" only where the browser can really show PDFs (not phones)
@@ -1170,7 +1174,6 @@ function openEmb(path,name,ff){if($("nvDel"))nvDel(null);var _sb=$("nvS");if(_sb
  b.innerHTML='<div id="nvE" style="display:flex;flex-direction:column;height:100%;min-height:60vh"><div style="flex:1;min-height:0;position:relative;overflow:hidden;background:#000"><button type="button" id="nvEx" onclick="document.getElementById(\'nvX\').click()">\u2715</button><iframe id="nvEf" src="https://drive.google.com/file/d/'+id+'/preview" allow="autoplay; fullscreen" allowfullscreen style="position:absolute;left:0;top:0;width:100%;height:100%;border:0;transform-origin:0 0"></iframe></div><a id="nvEb" href="https://drive.google.com/file/d/'+id+'/view" target="_blank" rel="noopener" style="display:block;padding:4px 8px;background:#000;color:#aaa;text-align:center;font:500 12px system-ui,sans-serif;text-decoration:none">\u2601\ufe0f Not '+(eVid?'playing':'showing')+'? Open in Drive</a></div>';
  o.classList.remove("hdrhide","hdrfly","hdrgo");o.classList.toggle("embp",!!ff);b.style.paddingTop="";
  if(ff){$("nvEb").remove();   // PDF: Drive's viewer zooms with two fingers by itself, so no ➖➕ and no extra line underneath
-  if(window.IAB&&!(window.APP&&window.APP.IOS))$("nvD").style.visibility="hidden",$("nvD").classList.add("nodl");
   var hb=$("nvHide"),tab=$("nvTab");
   if(!hb){hb=document.createElement("button");hb.type="button";hb.id="nvHide";hb.innerHTML='\u25B2<span class="nl"> Hide</span>';hb.onclick=function(){vOv.classList.add("hdrhide")};o.querySelector(".nvh").insertBefore(hb,$("nvT"))}
   if(!tab){tab=document.createElement("button");tab.type="button";tab.id="nvTab";tab.textContent="\u25BE";tab.setAttribute("aria-label","Show the top bar");o.appendChild(tab)}
@@ -1271,3 +1274,15 @@ window.addEventListener("rolechange",function(){try{refreshAll()}catch(e){}});
 "html body .nv.nv .nvh.nvh>button .nl,html body .nv.nv .nvh.nvh>a .nl{display:block!important;white-space:nowrap}"+
 "html body .nv.nv .nvh.nvh>#nvM,html body .nv.nv .nvh.nvh>#nvP{flex:0 0 28px!important}}";
 document.head.appendChild(c)})();
+
+/* "Last opened" button at the top of the home screen */
+(function(){var KEY="lastFile";
+function draw(){var home=document.getElementById("s1");if(!home)return;var v=null;try{v=JSON.parse(localStorage.getItem(KEY)||"null")}catch(e){}if(!v||!v.p||!v.n)return;
+ var a=document.getElementById("lastOpen");
+ if(!a){a=document.createElement("a");a.id="lastOpen";a.className="nfv";a.href="#";a.style.cssText="display:flex;align-items:center;gap:8px;margin:0 0 10px;padding:10px 14px;border:2px solid var(--accent,#ff9acb);border-radius:14px;text-decoration:none;color:inherit;font-weight:700;font-size:14px;min-width:0";
+  a.innerHTML='<span>\uD83D\uDD52</span><span style="opacity:.7;font-weight:600;white-space:nowrap">Last opened</span><span class="t" style="flex:1;min-width:0;overflow:hidden;white-space:nowrap;text-overflow:ellipsis"></span><span>\u203A</span>';home.insertBefore(a,home.firstChild)}
+ else if(home.firstChild!==a)home.insertBefore(a,home.firstChild);
+ a.setAttribute("data-p",v.p);a.setAttribute("data-n",v.n);a.querySelector(".t").textContent=v.n}
+document.addEventListener("click",function(e){var a=e.target.closest&&e.target.closest("a.nchip,a.nf,a.nfv,a.npin");if(!a)return;var p=a.getAttribute("data-p"),n=a.getAttribute("data-n")||(a.textContent||"").trim();
+ if(p&&n){try{localStorage.setItem(KEY,JSON.stringify({p:p,n:n.slice(0,100)}))}catch(x){}setTimeout(draw,0)}},true);
+window.addEventListener("pageshow",draw);draw();setTimeout(draw,1500);setTimeout(draw,4000)})();
